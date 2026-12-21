@@ -1,0 +1,67 @@
+name: Wrong price / Väärä hinta
+description: A pump price shown in BensaTutka does not match the real station sign
+title: "[Price]: "
+labels: ["wrong-price", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Fastest fix: open the station in the app and tap **Wrong** (or **Accurate**) so the community can correct it right away. Use this form for repeated or suspicious cases (e.g. troll prices, stale prices, wrong discounts).
+        Nopein korjaus: avaa asema sovelluksessa ja paina **Väärin**.
+  - type: input
+    id: station
+    attributes:
+      label: Station / Asema
+      placeholder: e.g. Neste Express Tampere Hervanta
+    validations:
+      required: true
+  - type: dropdown
+    id: fuel
+    attributes:
+      label: Fuel / Polttoaine
+      options:
+        - 95E10
+        - 98E5
+        - Diesel
+        - RE85
+        - Other / many
+    validations:
+      required: true
+  - type: input
+    id: shown
+    attributes:
+      label: Price shown in BensaTutka (€/L) / Sovelluksessa näkyvä hinta
+      placeholder: "1.749"
+    validations:
+      required: true
+  - type: input
+    id: real
+    attributes:
+      label: Real price at the pump (€/L) / Oikea hinta
+      placeholder: "1.829"
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is wrong? / Mikä on vialla?
+      options:
+        - Price is wrong / outdated
+        - Looks like a troll or fake report
+        - Discount / loyalty calculation is wrong
+        - Net-savings or distance calculation is wrong
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: reporter
+    attributes:
+      label: Reporter handle (if shown) / Ilmoittajan nimimerkki
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence (optional) / Todiste (valinnainen)
+      description: Photo of the pump sign, receipt, or screenshot. Please hide licence plates and personal info.
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics / Tekniset tiedot
+      render: text

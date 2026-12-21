@@ -28,6 +28,7 @@ import { AppleMapsIcon, GoogleMapsIcon, WazeIcon } from './BrandIcons';
 import { AuthFormPanel } from './AuthFormPanel';
 import { DriverAvatar, RankCrest } from './RankBadges';
 import { isAppleDevice } from '../services/externalGeo';
+import { buildBugReportUrl } from '../services/bugReport';
 import { ToggleSwitch } from './ToggleSwitch';
 
 interface SettingsViewProps {
@@ -664,12 +665,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span>BensaTutka · OpenStreetMap · OpenFreeMap</span>
             <a
-              href="https://github.com/FIMARx/BensaTutka/issues/new/choose"
+              href={buildBugReportUrl({
+                lang,
+                theme: `${theme} (system: ${systemTheme})`,
+                locationMode,
+                stationCount,
+                signedIn: Boolean(account),
+              })}
               target="_blank"
               rel="noopener noreferrer"
               className="font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:underline transition-colors"
             >
               {fi ? 'Ilmoita bugi / palaute' : 'Report a bug · GitHub'}
+            </a>
+          </div>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span>
+              {fi ? 'Versio' : 'Build'} {__APP_COMMIT__}
+            </span>
+            <a
+              href="https://github.com/FIMARx/BensaTutka/discussions"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:underline transition-colors"
+            >
+              {fi ? 'Ideat ja keskustelu' : 'Ideas & discussion'}
             </a>
           </div>
           <div>

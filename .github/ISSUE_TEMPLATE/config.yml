@@ -1,5 +1,11 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
+  - name: Ideas & questions / Ideat ja kysymykset
+    url: https://github.com/FIMARx/BensaTutka/discussions
+    about: Ask a question or share an idea (no bug needed)
+  - name: Security vulnerability / Tietoturvahaavoittuvuus
+    url: https://github.com/FIMARx/BensaTutka/security/advisories/new
+    about: Report privately. Please do NOT open a public issue for security problems.
   - name: BensaTutka Live App
     url: https://bensatutka.fi
     about: Open BensaTutka in your browser

@@ -1,14 +1,47 @@
 name: Bug report / Ilmoita bugi
-description: Report something that broke or looks wrong in BensaTutka
+description: Something broke or looks wrong in BensaTutka
 title: "[Bug]: "
-labels: ["bug"]
+labels: ["bug", "triage"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping! / Kiitos avusta!
+        **Wrong or suspicious fuel price?** Please use the **Wrong** button on the station in the app, or the "Wrong price" form. This form is for app bugs.
   - type: textarea
     id: what-happened
     attributes:
       label: What happened? / Mitä tapahtui?
       description: Briefly describe the bug.
-      placeholder: e.g. Clicking station X did not open the price panel...
+      placeholder: e.g. Tapping a station did not open the price panel...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect? / Mitä odotit tapahtuvan?
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Toistovaiheet
+      placeholder: |
+        1. Open Explore
+        2. Tap ...
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where in the app? / Missä kohtaa?
+      options:
+        - Explore / map (Asemat)
+        - Route (Reitti)
+        - Radar (Tutka)
+        - Discounts (Edut)
+        - Garage (Autotalli)
+        - Community / XP / leaderboard
+        - Report price / camera OCR
+        - Sign in / account / email verification
+        - Settings
+        - Other
     validations:
       required: true
   - type: dropdown
@@ -23,14 +56,20 @@ body:
     validations:
       required: true
   - type: textarea
-    id: steps
+    id: diagnostics
     attributes:
-      label: Steps to reproduce / Toistovaiheet
-      placeholder: |
-        1. Open Explore
-        2. Tap ...
+      label: Diagnostics / Tekniset tiedot
+      description: Filled in automatically when you open this form from the app (Settings → Report a bug). Contains no email, username, or exact location.
+      render: text
   - type: textarea
     id: screenshots
     attributes:
-      label: Screenshot (optional) / Kuvakaappaus (valinnainen)
-      description: Paste or drag a screenshot here if helpful.
+      label: Screenshot or screen recording (optional) / Kuvakaappaus (valinnainen)
+      description: Paste or drag a file here. Please hide any personal info.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting / Ennen lähetystä
+      options:
+        - label: I searched existing issues for a duplicate / Etsin vastaavaa ilmoitusta
+          required: true

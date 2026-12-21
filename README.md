@@ -23,3 +23,8 @@ Smart Finnish fuel price radar built with React, TypeScript, Vite, MapLibre GL, 
 - `npm test` — run Vitest unit tests
 - `npm run build` — typecheck and build `dist/`
 - `npm run deploy` — build and deploy to Cloudflare Workers (`wrangler.jsonc`)
+
+## Reporting bugs & contributing
+- In the app: **Settings → Report a bug** (pre-fills technical details, no personal data).
+- Wrong price, missing station, or idea: see [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md).
+
