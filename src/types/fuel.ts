@@ -1,0 +1,285 @@
+export type FuelType = '95E10' | '98E5' | 'diesel' | 'RE85';
+
+export type StationBrand = 'Neste' | 'Neste Express' | 'St1' | 'ABC' | 'SEO';
+
+export type StationPerk =
+  | '24_7'
+  | 'car_wash'
+  | 'touchless_wash'
+  | 'free_air'
+  | 'vacuum'
+  | 'high_flow_diesel'
+  | 'shop_cafe'
+  | 'ev_fast';
+
+export type TrustStatus = 'verified' | 'caution' | 'suspected_troll';
+
+export type ThemePreference = 'system' | 'dark' | 'light';
+
+export type ActiveTab = 'map' | 'route' | 'radar' | 'ranks' | 'discounts' | 'garage' | 'settings';
+
+export type RankTierId =
+  | 'bronze'
+  | 'silver'
+  | 'gold'
+  | 'platinum'
+  | 'emerald'
+  | 'crystal'
+  | 'master'
+  | 'champion'
+  | 'titan'
+  | 'legend';
+
+export type RankDivision = 'III' | 'II' | 'I' | null;
+
+export type BadgeId =
+  | 'contributor'
+  | 'pylon_sniper'
+  | 'bounty_hunter'
+  | 'troll_slayer'
+  | 'explorer'
+  | 'mayor'
+  | 'week_warrior'
+  | 'tank_master';
+
+export interface DriverAccount {
+  email: string;
+  handle: string;
+  emailVerified?: boolean;
+  trustScore: number;
+  reportsCount: number;
+  signedInAt: string;
+  avatarDataUrl?: string;
+  xp?: number;
+  weeklyUpdates?: number;
+  streakDays?: number;
+  lastReportDateIso?: string;
+  photoReportsCount?: number;
+  staleBountiesCount?: number;
+  trollsFlaggedCount?: number;
+  visitedStationIds?: string[];
+  visitedCities?: string[];
+  stationUpdateCounts?: Record<string, number>;
+  communitySavedEur?: number;
+  unlockedBadges?: BadgeId[];
+}
+
+export interface FillUpLog {
+  id: string;
+  carId: string;
+  stationId?: string;
+  stationName: string;
+  fuelType: FuelType;
+  liters: number;
+  pricePerLiter: number;
+  totalEur: number;
+  savedVsMedianEur: number;
+  odometerKm?: number;
+  loggedAt: string;
+}
+
+export interface XpCelebrationEvent {
+  id: number;
+  xpGained: number;
+  title: string;
+  subtitle: string;
+  reasons: string[];
+  leveledUp?: boolean;
+  newLevel?: number;
+  promotedTier?: RankTierId;
+  promotedLabel?: string;
+  newTownUnlocked?: string;
+  claimedMayorStation?: string;
+  completedQuests?: string[];
+  unlockedBadges: BadgeId[];
+  isBounty?: boolean;
+}
+
+export interface PriceEntry {
+  price: number;
+  previousPrice: number;
+  updatedAt: string; // ISO timestamp
+  reporter: string;
+  reporterTrust: number; // 0..100
+  confirmations: number;
+  flags: number;
+  photoVerified: boolean;
+  gpsVerified: boolean;
+  source: 'community' | 'photo_ocr' | 'station_feed';
+}
+
+export interface Station {
+  id: string;
+  name: string;
+  brand: StationBrand;
+  city: string;
+  region: string;
+  address: string;
+  lat: number;
+  lng: number;
+  perks: StationPerk[];
+  prices: Partial<Record<FuelType, PriceEntry>>;
+  supportsRe85?: boolean;
+  isOsmLive?: boolean;
+}
+
+export interface CarProfile {
+  id: string;
+  name: string;
+  make: string;
+  model: string;
+  fuelType: FuelType;
+  consumptionPer100km: number;
+  tankLiters: number;
+  typicalFillLiters: number;
+  hourlyTimeValueEur: number;
+  winterMode?: boolean;
+}
+
+export interface LoyaltyWallet {
+  st1WayEnabled: boolean;
+  st1WayCentsPerLiter: number;
+  nesteAppEnabled: boolean;
+  nesteCentsPerLiter: number;
+  kPlussaEnabled: boolean;
+  kPlussaCentsPerLiter: number;
+  abcMobileEnabled: boolean;
+  sBonusPercent: number;
+  sMaksutapaetu: boolean;
+  seoCardEnabled: boolean;
+  seoCentsPerLiter: number;
+  includeCashbackAndPoints: boolean;
+  annualKm: number;
+}
+
+export interface AlertSettings {
+  hikeContagionEnabled: boolean;
+  targetPriceEnabled: boolean;
+  targetEffectivePriceByFuel: Record<FuelType, number>;
+  targetRadiusKm: number;
+  localLowAlertEnabled: boolean;
+  browserNotificationsEnabled: boolean;
+}
+
+export interface AntiTrollAssessment {
+  status: TrustStatus;
+  score: number; // 0..100 confidence
+  localMedian: number;
+  deviationEur: number;
+  zScore: number;
+  reasons: string[];
+}
+
+export interface LoyaltyBreakdown {
+  totalDiscountEurPerLiter: number;
+  labels: string[];
+}
+
+export interface EvaluatedStation {
+  station: Station;
+  fuelType: FuelType;
+  hasPrice: boolean;
+  priceEntry: PriceEntry | null;
+  pumpPrice: number;
+  effectivePrice: number;
+  loyalty: LoyaltyBreakdown;
+  distanceKm: number;
+  detourDistanceKm: number;
+  detourMinutes: number;
+  routeProgressKm?: number;
+  routeProgressRatio?: number;
+  routeEtaMinutes?: number;
+  fillCostEur: number;
+  detourFuelCostEur: number;
+  detourTimeCostEur: number;
+  trueTotalCostEur: number;
+  netSavingsVsLocalMedianEur: number;
+  netSavingsVsNearestEur: number;
+  isDetourTrap: boolean;
+  detourTrapLossEur?: number;
+  detourTrapReason?: string;
+  antiTroll: AntiTrollAssessment;
+  rank: number;
+  isBestDeal: boolean;
+  onRoute?: boolean;
+}
+
+export interface CityHub {
+  id: string;
+  name: string;
+  region: string;
+  lat: number;
+  lng: number;
+}
+
+export interface ActiveRoute {
+  from: CityHub;
+  to: CityHub;
+  coordinates: [number, number][]; // [lng, lat]
+  distanceKm: number;
+  durationMin: number;
+  maxDetourKm: number;
+  isLiveOsrm: boolean;
+}
+
+export interface CycleDayPoint {
+  dayLabel: string;
+  weekday: string;
+  dayOfWeek: number; // 0 = Sun .. 6 = Sat
+  dateIso: string;
+  avgPrice: number;
+  minPrice: number;
+  maxPrice: number;
+  isHikeDay: boolean;
+}
+
+export interface HikeRadarAnalysis {
+  hasLiveData: boolean;
+  riskScore: number; // 0..100
+  verdict: 'fill_now' | 'watch' | 'wait';
+  headline: string;
+  summary: string;
+  spikingStations: EvaluatedStation[];
+  holdoutStations: EvaluatedStation[];
+  holdoutBestStation: EvaluatedStation | null;
+  avgSpikeCents: number;
+  localMedianNow: number;
+  cycle14DayLow: number;
+  cycle14DayHigh: number;
+  nextPredictedHikeLabel: string;
+}
+
+export interface LiveAlertBanner {
+  id: string;
+  severity: 'danger' | 'warning' | 'best';
+  title: string;
+  message: string;
+  stationId?: string;
+  createdAt: string;
+}
+
+export const FUEL_LABELS: Record<FuelType, { short: string; full: string; color: string }> = {
+  '95E10': { short: '95E10', full: '95 E10 Bensiini', color: '#10B981' },
+  '98E5': { short: '98E5', full: '98 E5 High Octane', color: '#3B82F6' },
+  diesel: { short: 'Diesel', full: 'Diesel / Pro Diesel', color: '#64748B' },
+  RE85: { short: 'RE85', full: 'RE85 Bioethanol', color: '#8B5CF6' },
+};
+
+export const BRAND_COLORS: Record<StationBrand, string> = {
+  Neste: '#005AA0',
+  'Neste Express': '#0EA5E9',
+  St1: '#E11D48',
+  ABC: '#F59E0B',
+  SEO: '#2563EB',
+};
+
+export const PERK_META: Record<StationPerk, { label: string; short: string }> = {
+  '24_7': { label: '24/7 Open', short: '24/7' },
+  car_wash: { label: 'Car Wash', short: 'Wash' },
+  touchless_wash: { label: 'Touchless Wash', short: 'Touchless' },
+  free_air: { label: 'Free Tire Air', short: 'Air' },
+  vacuum: { label: 'Vacuum Bay', short: 'Vacuum' },
+  high_flow_diesel: { label: 'High-Flow Diesel', short: 'Hi-Flow' },
+  shop_cafe: { label: 'Shop & Coffee', short: 'Shop' },
+  ev_fast: { label: 'EV Fast Charge', short: 'EV' },
+};

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var saved = localStorage.getItem('color-scheme');
+        if (saved === 'light' || saved === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').content = saved;
+        }
+        var savedLangRaw = localStorage.getItem('bensatutka_v1_lang');
+        var savedLang = savedLangRaw ? JSON.parse(savedLangRaw) : null;
+        if (savedLang === 'fi' || savedLang === 'en') {
+          document.documentElement.lang = savedLang;
+        } else {
+          var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
+          for (var i = 0; i < langs.length; i++) {
+            var code = String(langs[i] || '').toLowerCase();
+            if (code === 'fi' || code.indexOf('fi-') === 0) { document.documentElement.lang = 'fi'; break; }
+            if (code === 'en' || code.indexOf('en-') === 0) { document.documentElement.lang = 'en'; break; }
+          }
+        }
+      } catch (e) {}
+    </script>
+    <meta name="theme-color" content="#0B0C0E" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)" />
+    <meta
+      name="description"
+      content="BensaTutka — Smart Finnish fuel radar with real detour net-savings, St1/Neste/ABC/S-Bonus discount math, Waze & Google Maps routing, price-hike alerts, and anti-troll verification."
+    />
+    <link rel="canonical" href="https://bensatutka.fi/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BensaTutka" />
+    <meta property="og:url" content="https://bensatutka.fi/" />
+    <meta property="og:title" content="BensaTutka — Smart Fuel Radar for Finland" />
+    <meta
+      property="og:description"
+      content="Find the truly cheapest fuel in Finland after round-trip fuel burn and loyalty discounts (St1 Way, Neste, K-Plussa, ABC S-Bonus, SEO)."
+    />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap"
+      rel="stylesheet"
+    />
+    <title>BensaTutka — Smart Fuel Radar for Finland</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

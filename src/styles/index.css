@@ -1,0 +1,375 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+/* ============================================================================
+   BensaTutka — Nordic Tarmac & Instrument Cluster Design System
+   Flat hairline hierarchy · Tactile controls · Zero nested-card noise
+   ============================================================================ */
+
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* Surfaces — Matte Tarmac (Dark) & Crisp Nordic Paper (Light) */
+  --bg-canvas: light-dark(#F6F6F3, #0B0C0E);
+  --bg-surface: light-dark(#FFFFFF, #111316);
+  --bg-elevated: light-dark(#F1F1EE, #181B1F);
+  --bg-subtle: light-dark(#E8E8E4, #1E2228);
+  --bg-hover: light-dark(#EDEDEA, #1B1E24);
+
+  /* Hairlines — quiet structural separation instead of heavy boxes */
+  --border-subtle: light-dark(rgba(15, 17, 21, 0.09), rgba(255, 255, 255, 0.08));
+  --border-strong: light-dark(rgba(15, 17, 21, 0.18), rgba(255, 255, 255, 0.16));
+
+  /* Ink — crisp readability even in car daylight or night glare */
+  --text-primary: light-dark(#111316, #F6F7F9);
+  --text-secondary: light-dark(#444A57, #B5BCC9);
+  --text-muted: light-dark(#666D7C, #8A92A3);
+
+  /* High-contrast Primary Action (Monochrome automotive control) */
+  --btn-primary-bg: light-dark(#111316, #F3F4F6);
+  --btn-primary-hover: light-dark(#262A32, #FFFFFF);
+  --btn-primary-fg: light-dark(#FFFFFF, #0B0C0E);
+
+  /* Signature Automotive Cluster Accent (Classic Nordic/BMW Instrument Amber) */
+  --accent-primary: light-dark(#D94E0A, #FF6B1A);
+  --accent-primary-hover: light-dark(#B84006, #FF813D);
+  --accent-primary-soft: light-dark(rgba(217, 78, 10, 0.10), rgba(255, 107, 26, 0.14));
+
+  /* Semantic Telemetry (restrained — text/dot/hairline, never noisy washes) */
+  --signal-best: light-dark(#047857, #34D399);
+  --signal-best-bg: light-dark(rgba(4, 120, 87, 0.08), rgba(52, 211, 153, 0.10));
+  --signal-best-border: light-dark(rgba(4, 120, 87, 0.25), rgba(52, 211, 153, 0.28));
+
+  --signal-warn: light-dark(#B45309, #FBBF24);
+  --signal-warn-bg: light-dark(rgba(180, 83, 9, 0.09), rgba(251, 191, 36, 0.11));
+  --signal-warn-border: light-dark(rgba(180, 83, 9, 0.26), rgba(251, 191, 36, 0.28));
+
+  --signal-danger: light-dark(#DC2626, #F87171);
+  --signal-danger-bg: light-dark(rgba(220, 38, 38, 0.08), rgba(248, 113, 113, 0.11));
+  --signal-danger-border: light-dark(rgba(220, 38, 38, 0.28), rgba(248, 113, 113, 0.30));
+
+  /* Shadows */
+  --shadow-sm: light-dark(0 1px 2px rgba(17, 19, 22, 0.06), 0 1px 3px rgba(0, 0, 0, 0.4));
+  --shadow-md: light-dark(0 4px 16px rgba(17, 19, 22, 0.10), 0 6px 20px rgba(0, 0, 0, 0.5));
+  --shadow-lg: light-dark(0 12px 32px rgba(17, 19, 22, 0.16), 0 16px 40px rgba(0, 0, 0, 0.65));
+
+  /* Typography — DM Sans for UI copy, Barlow (DIN road-sign lineage) for prices & telemetry */
+  --font-sans: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Barlow', 'DM Sans', system-ui, sans-serif;
+
+  accent-color: var(--accent-primary);
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--accent-primary-soft);
+    color: var(--text-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: max(1rem, 1em);
+    caret-color: var(--accent-primary);
+  }
+
+  input:user-invalid,
+  select:user-invalid,
+  textarea:user-invalid {
+    border-color: var(--signal-danger);
+  }
+}
+
+/* Telemetry numbers use Barlow tabular figures — crisp European instrument cluster look */
+.font-telemetry {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.visually-hidden {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
+/* Custom precision automotive range slider */
+input[type="range"].bt-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].bt-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+input[type="range"].bt-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  border-radius: 999px;
+  background: var(--text-primary);
+  border: 2.5px solid var(--bg-surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  transition: transform 120ms ease;
+}
+
+input[type="range"].bt-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+input[type="range"].bt-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+input[type="range"].bt-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--text-primary);
+  border: 2.5px solid var(--bg-surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* Native <dialog> modal best practices from Modern Web Guidance */
+dialog.bt-dialog {
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+  width: min(520px, calc(100vw - 24px));
+  max-height: min(88dvh, 760px);
+  margin: auto;
+  overflow: hidden;
+}
+
+dialog.bt-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.bt-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.bt-dialog::backdrop {
+  background: rgba(6, 7, 9, 0.72);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+/* MapLibre Controls & Crisp Price Pills */
+.maplibregl-map {
+  font-family: var(--font-sans);
+}
+
+.maplibregl-ctrl-group {
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--border-subtle) !important;
+  box-shadow: var(--shadow-md) !important;
+  border-radius: 10px !important;
+  overflow: hidden;
+}
+
+.maplibregl-ctrl-group button {
+  background: transparent !important;
+  color: var(--text-primary) !important;
+  width: 34px !important;
+  height: 34px !important;
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--border-subtle) !important;
+}
+
+.maplibregl-ctrl-attrib {
+  background: var(--bg-surface) !important;
+  color: var(--text-muted) !important;
+  font-size: 10px !important;
+  opacity: 0.8;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: var(--text-secondary) !important;
+}
+
+@media (min-width: 768px) {
+  .bt-map--inspector-open .maplibregl-ctrl-bottom-right {
+    right: 380px !important;
+    transition: right 200ms ease;
+  }
+}
+
+/* Crisp Apple-Maps / Airbnb Rounded Pill Markers */
+.bt-pin {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 999px;
+  border: 1px solid light-dark(rgba(15, 17, 21, 0.14), rgba(255, 255, 255, 0.16));
+  background: light-dark(rgba(255, 255, 255, 0.96), rgba(19, 23, 31, 0.94));
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 140ms ease,
+    border-color 140ms ease;
+  user-select: none;
+}
+
+.bt-pin:hover {
+  transform: translateY(-2px) scale(1.06);
+  border-color: var(--text-primary);
+}
+
+.bt-pin--selected {
+  transform: scale(1.1);
+  border-color: var(--text-primary);
+  box-shadow: 0 0 0 3px var(--accent-primary-soft), 0 10px 24px rgba(0, 0, 0, 0.5);
+}
+
+.bt-pin--hovered {
+  transform: translateY(-2px) scale(1.1);
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-primary-soft), 0 10px 24px rgba(0, 0, 0, 0.48);
+}
+
+.bt-pin--best {
+  background: var(--accent-primary);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(255, 107, 26, 0.42), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.bt-pin--troll {
+  background: light-dark(rgba(255, 255, 255, 0.96), rgba(26, 15, 18, 0.94));
+  border: 1.5px dashed var(--signal-danger);
+  color: var(--signal-danger);
+}
+
+.bt-pin__logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 18px;
+  padding: 2px 3px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.bt-pin__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.bt-user-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--accent-primary);
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 5px var(--accent-primary-soft), var(--shadow-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Easy-Read / Large Text accessibility mode for effortless glanceability */
+html.bt-easy-read {
+  font-size: 114%;
+}
+
+html.bt-easy-read .bt-hide-easy {
+  display: none;
+}
+

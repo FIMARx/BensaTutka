@@ -1,0 +1,18 @@
+{
+  "name": "BensaTutka — Smart Fuel Radar",
+  "short_name": "BensaTutka",
+  "description": "Smart fuel prices in Finland with real net-savings detour math, loyalty discounts, hike radar, Waze routing, and anti-troll verification.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0D1117",
+  "theme_color": "#0D1117",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,984 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Bell,
+  BellRinging,
+  BellSlash,
+  CaretRight,
+  CheckCircle,
+  Minus,
+  Plus,
+  TrendUp,
+} from '@phosphor-icons/react';
+import {
+  FUEL_LABELS,
+  type AlertSettings,
+  type CarProfile,
+  type CycleDayPoint,
+  type EvaluatedStation,
+  type FuelType,
+  type HikeRadarAnalysis,
+} from '../types/fuel';
+import {
+  formatDecimal,
+  formatEur,
+  formatKm,
+  formatPriceNum,
+  type Language,
+} from '../i18n/translations';
+import { getCleanStationTitle } from '../engine/stationDisplay';
+import { ChainBadge } from './BrandIcons';
+import { ToggleSwitch } from './ToggleSwitch';
+
+interface RadarViewProps {
+  fuelType: FuelType;
+  car: CarProfile;
+  radar: HikeRadarAnalysis;
+  history: CycleDayPoint[];
+  nearbyEvaluated: EvaluatedStation[];
+  alertSettings: AlertSettings;
+  lang: Language;
+  onUpdateAlertSettings: (next: AlertSettings) => void;
+  onSelectStation: (stationId: string) => void;
+  onRequestBrowserNotifications: () => void;
+}
+
+const WEEKDAY_SHORT: Record<Language, string[]> = {
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  fi: ['Su', 'Ma', 'Ti', 'Ke', 'To', 'Pe', 'La'],
+};
+
+const FINLAND_WEEKLY_PATTERN: Array<{
+  dow: number;
+  en: string;
+  fi: string;
+  level: number;
+  tone: 'low' | 'mid' | 'high' | 'peak';
+}> = [
+  { dow: 1, en: 'Mon', fi: 'Ma', level: 28, tone: 'low' },
+  { dow: 2, en: 'Tue', fi: 'Ti', level: 20, tone: 'low' },
+  { dow: 3, en: 'Wed', fi: 'Ke', level: 96, tone: 'peak' },
+  { dow: 4, en: 'Thu', fi: 'To', level: 74, tone: 'high' },
+  { dow: 5, en: 'Fri', fi: 'Pe', level: 56, tone: 'mid' },
+  { dow: 6, en: 'Sat', fi: 'La', level: 44, tone: 'mid' },
+  { dow: 0, en: 'Sun', fi: 'Su', level: 36, tone: 'low' },
+];
+
+const RADIUS_PRESETS = [5, 15, 30, 50] as const;
+
+export const RadarView: React.FC<RadarViewProps> = ({
+  fuelType,
+  car,
+  radar,
+  history,
+  nearbyEvaluated,
+  alertSettings,
+  lang,
+  onUpdateAlertSettings,
+  onSelectStation,
+  onRequestBrowserNotifications,
+}) => {
+  const isFi = lang === 'fi';
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  const currentFuelTarget =
+    alertSettings.targetEffectivePriceByFuel?.[fuelType] ??
+    (fuelType === 'RE85' ? 1.32 : fuelType === '98E5' ? 1.79 : fuelType === 'diesel' ? 1.68 : 1.71);
+
+  const [targetDraft, setTargetDraft] = useState<string>(() =>
+    formatPriceNum(currentFuelTarget, lang)
+  );
+  const [isEditingTarget, setIsEditingTarget] = useState(false);
+
+  useEffect(() => {
+    if (!isEditingTarget) {
+      setTargetDraft(formatPriceNum(currentFuelTarget, lang));
+    }
+  }, [currentFuelTarget, lang, isEditingTarget]);
+
+  const setFuelTarget = (nextPrice: number) => {
+    const clamped = Number(Math.max(0.8, Math.min(3.5, nextPrice)).toFixed(3));
+    onUpdateAlertSettings({
+      ...alertSettings,
+      targetEffectivePriceByFuel: {
+        ...alertSettings.targetEffectivePriceByFuel,
+        [fuelType]: clamped,
+      },
+    });
+  };
+
+  // Live Target Price matches within user's chosen radius
+  const targetStatus = useMemo(() => {
+    const trustedInRadius = nearbyEvaluated
+      .filter(
+        (e) =>
+          e.hasPrice &&
+          e.antiTroll.status !== 'suspected_troll' &&
+          e.distanceKm <= alertSettings.targetRadiusKm
+      )
+      .sort((a, b) => a.effectivePrice - b.effectivePrice);
+
+    const matching = trustedInRadius.filter((e) => e.effectivePrice <= currentFuelTarget + 0.0005);
+    return {
+      matching,
+      cheapestInRadius: trustedInRadius[0] ?? null,
+    };
+  }, [nearbyEvaluated, alertSettings.targetRadiusKm, currentFuelTarget]);
+
+  const hasChartData = history.length >= 2;
+  // SVG 14-Day Cycle Chart geometry
+  const width = 360;
+  const height = 158;
+  const padX = 36;
+  const padRight = 14;
+  const padY = 14;
+  const plotW = width - padX - padRight;
+  const plotH = height - padY - 26;
+
+  const baseVals = hasChartData
+    ? history
+        .flatMap((d) => [d.minPrice, d.maxPrice])
+        .concat(radar.localMedianNow > 0 ? [radar.localMedianNow] : [])
+    : [1.6, 1.9];
+  const rawMin = Math.min(...baseVals);
+  const rawMax = Math.max(...baseVals);
+  const includeTargetInScale =
+    alertSettings.targetPriceEnabled &&
+    currentFuelTarget >= rawMin - 0.12 &&
+    currentFuelTarget <= rawMax + 0.12;
+
+  const minVal =
+    Math.min(rawMin, includeTargetInScale ? currentFuelTarget : rawMin) - 0.015;
+  const maxVal =
+    Math.max(rawMax, includeTargetInScale ? currentFuelTarget : rawMax) + 0.015;
+  const span = Math.max(0.05, maxVal - minVal);
+
+  const xAt = (idx: number) =>
+    padX + (history.length > 1 ? (idx / (history.length - 1)) * plotW : plotW / 2);
+  const yAt = (val: number) => padY + plotH - ((val - minVal) / span) * plotH;
+
+  const avgPath = history
+    .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i).toFixed(1)} ${yAt(pt.avgPrice).toFixed(1)}`)
+    .join(' ');
+
+  const bandPolygon = [
+    ...history.map((pt, i) => `${xAt(i).toFixed(1)},${yAt(pt.maxPrice).toFixed(1)}`),
+    ...[...history]
+      .reverse()
+      .map((pt, ri) => `${xAt(history.length - 1 - ri).toFixed(1)},${yAt(pt.minPrice).toFixed(1)}`),
+  ].join(' ');
+
+  const medianY = yAt(radar.localMedianNow);
+  const showTargetLine =
+    alertSettings.targetPriceEnabled &&
+    currentFuelTarget >= minVal &&
+    currentFuelTarget <= maxVal;
+  const targetY = yAt(currentFuelTarget);
+
+  const activeIdx = hoveredIdx !== null ? hoveredIdx : history.length - 1;
+  const activePoint = history[activeIdx];
+  const prevPoint = activeIdx > 0 ? history[activeIdx - 1] : null;
+  const dayDeltaCents =
+    activePoint && prevPoint ? (activePoint.avgPrice - prevPoint.avgPrice) * 100 : null;
+
+  // 4 evenly spaced X-axis labels so text never collides
+  const xTickIndices = new Set([0, 4, 9, history.length - 1]);
+
+  const verdictColor =
+    radar.verdict === 'fill_now'
+      ? 'text-[var(--signal-danger)]'
+      : radar.verdict === 'watch'
+      ? 'text-[var(--signal-warn)]'
+      : 'text-[var(--signal-best)]';
+
+  const verdictDotBg =
+    radar.verdict === 'fill_now'
+      ? 'bg-[var(--signal-danger)]'
+      : radar.verdict === 'watch'
+      ? 'bg-[var(--signal-warn)]'
+      : 'bg-[var(--signal-best)]';
+
+  const verdictLabel =
+    radar.verdict === 'fill_now'
+      ? isFi
+        ? 'Tankkaa nyt'
+        : 'Fill up now'
+      : radar.verdict === 'watch'
+      ? isFi
+        ? 'Seuraa tilannetta'
+        : 'Watch closely'
+      : isFi
+      ? 'Odota laskua'
+      : 'Wait for drift';
+
+  const centsUnit = isFi ? 'snt' : 'c';
+  const expectedWaveCents = radar.avgSpikeCents > 0 ? radar.avgSpikeCents : 11.5;
+  const tankSavingsEur = (expectedWaveCents / 100) * car.typicalFillLiters;
+
+  const topSpiking = radar.spikingStations.slice(0, 3);
+  const topHoldouts = (
+    radar.holdoutStations.length > 0
+      ? radar.holdoutStations
+      : radar.holdoutBestStation
+      ? [radar.holdoutBestStation]
+      : []
+  ).slice(0, topSpiking.length > 0 ? 3 : 2);
+
+  const todayDow = new Date().getDay();
+
+  const browserPerm: NotificationPermission | 'unsupported' =
+    typeof window !== 'undefined' && 'Notification' in window
+      ? Notification.permission
+      : 'unsupported';
+
+  return (
+    <div className="divide-y divide-[var(--border-subtle)]">
+      {/* Section 1: Verdict, Live Risk & Tank Impact */}
+      <section className="px-4 py-4 space-y-3">
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  radar.hasLiveData ? verdictDotBg : 'bg-[var(--text-muted)]'
+                }`}
+              />
+              <span className={radar.hasLiveData ? verdictColor : 'text-[var(--text-secondary)]'}>
+                {radar.hasLiveData
+                  ? verdictLabel
+                  : isFi
+                  ? 'Live-tutka valmiina'
+                  : 'Live radar ready'}
+              </span>
+            </div>
+            <h2 className="text-[18px] font-bold tracking-tight leading-snug">
+              {radar.headline}
+            </h2>
+          </div>
+
+          {radar.hasLiveData && (
+            <div className="text-right shrink-0">
+              <div className={`font-telemetry text-[28px] font-bold leading-none ${verdictColor}`}>
+                {radar.riskScore}
+                <span className="text-xs font-medium text-[var(--text-muted)]">/100</span>
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] mt-1">
+                {isFi ? 'Nousuriski' : 'Hike risk'}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{radar.summary}</p>
+
+        {/* Tank Savings Impact + Next Spike Metadata */}
+        <div className="space-y-1.5 pt-0.5">
+          {radar.hasLiveData && radar.verdict !== 'wait' && (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-[var(--text-muted)]">
+                {isFi
+                  ? `Säästö tankillisessa (${car.typicalFillLiters} L)`
+                  : `Avoided on your tank (${car.typicalFillLiters} L)`}
+              </span>
+              <span className="font-telemetry font-bold text-[var(--signal-best)] whitespace-nowrap">
+                ~{formatEur(tankSavingsEur, lang)}
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-[var(--text-muted)]">
+              {isFi ? 'Seuraava todennäköinen nousu' : 'Next likely spike'}
+            </span>
+            <span className="font-medium text-[var(--text-primary)] text-right">
+              {radar.nextPredictedHikeLabel}
+            </span>
+          </div>
+        </div>
+
+        {/* Spiking Stations (shown when local wave is detected) */}
+        {topSpiking.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--signal-danger)]">
+                <TrendUp size={13} weight="bold" />
+                <span>
+                  {isFi
+                    ? `Juuri nousseet (${radar.spikingStations.length})`
+                    : `Just jumped nearby (${radar.spikingStations.length})`}
+                </span>
+              </span>
+              <span className="text-[var(--text-muted)]">
+                {isFi ? 'Tolppahinta' : 'Pump sign'}
+              </span>
+            </div>
+
+            <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--signal-danger)]/25 bg-[var(--signal-danger-bg)]/45 overflow-hidden">
+              {topSpiking.map((item) => {
+                const jumpCents =
+                  (item.pumpPrice - (item.priceEntry?.previousPrice ?? item.pumpPrice)) * 100;
+                return (
+                  <button
+                    key={item.station.id}
+                    type="button"
+                    onClick={() => onSelectStation(item.station.id)}
+                    className="w-full flex items-center justify-between gap-2.5 px-2.5 py-2 hover:bg-[var(--bg-hover)] transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ChainBadge brand={item.station.brand} size="sm" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                          {getCleanStationTitle(item.station)}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)]">
+                          {formatKm(item.distanceKm, lang)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="text-right">
+                        <div className="font-telemetry text-xs font-bold text-[var(--signal-danger)] whitespace-nowrap">
+                          +{formatDecimal(jumpCents, 1, lang)} {centsUnit}
+                        </div>
+                        <div className="font-telemetry text-[11px] text-[var(--text-muted)] whitespace-nowrap">
+                          {formatPriceNum(item.pumpPrice, lang)} €
+                        </div>
+                      </div>
+                      <CaretRight size={14} className="text-[var(--text-muted)]" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Cheapest Holdouts / Best Local Picks */}
+        {topHoldouts.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-[var(--text-secondary)]">
+                {topSpiking.length > 0
+                  ? isFi
+                    ? 'Halvimmat ennen nousua'
+                    : 'Cheapest holdouts nearby'
+                  : isFi
+                  ? 'Edullisimmat lähiasemat'
+                  : 'Best local stations right now'}
+              </span>
+              <span className="text-[var(--text-muted)]">
+                {isFi ? 'Sinun hintasi' : 'Effective'}
+              </span>
+            </div>
+
+            <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] overflow-hidden">
+              {topHoldouts.map((item) => (
+                <button
+                  key={item.station.id}
+                  type="button"
+                  onClick={() => onSelectStation(item.station.id)}
+                  className="w-full flex items-center justify-between gap-2.5 px-2.5 py-2 hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ChainBadge brand={item.station.brand} size="sm" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                        {getCleanStationTitle(item.station)}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)]">
+                        {formatKm(item.distanceKm, lang)}
+                        {item.loyalty.totalDiscountEurPerLiter > 0 && (
+                          <span className="text-[var(--signal-best)]">
+                            {' '}
+                            · -{formatDecimal(item.loyalty.totalDiscountEurPerLiter * 100, 1, lang)}{' '}
+                            {centsUnit}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="font-telemetry text-sm font-bold text-[var(--signal-best)] whitespace-nowrap">
+                      {formatPriceNum(item.effectivePrice, lang)} €
+                    </span>
+                    <CaretRight size={14} className="text-[var(--text-muted)]" />
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Section 2: 14-Day Cycle Telemetry Chart + 7-Day Finnish Rhythm */}
+      <section className="px-4 py-4 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold">
+              {isFi
+                ? `14 vrk ${FUEL_LABELS[fuelType].short}-sykli`
+                : `14-Day ${FUEL_LABELS[fuelType].short} Cycle`}
+            </h3>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              {activePoint
+                ? `${formatPriceNum(activePoint.minPrice, lang)}–${formatPriceNum(
+                    activePoint.maxPrice,
+                    lang
+                  )} €`
+                : isFi
+                ? 'Viikkopiikit merkitty punaisella'
+                : 'Mid-week spikes marked in red'}
+            </p>
+          </div>
+
+          {activePoint && (
+            <div className="text-right shrink-0">
+              <div className="flex items-center justify-end gap-1.5 text-[11px]">
+                <span className="text-[var(--text-muted)]">
+                  {WEEKDAY_SHORT[lang][activePoint.dayOfWeek]} {activePoint.dayLabel}
+                </span>
+                {dayDeltaCents !== null && Math.abs(dayDeltaCents) >= 0.3 && (
+                  <span
+                    className={`font-telemetry font-bold ${
+                      dayDeltaCents > 0 ? 'text-[var(--signal-danger)]' : 'text-[var(--signal-best)]'
+                    }`}
+                  >
+                    {dayDeltaCents > 0 ? '+' : ''}
+                    {formatDecimal(dayDeltaCents, 1, lang)} {centsUnit}
+                  </span>
+                )}
+              </div>
+              <div className="font-telemetry text-sm font-bold text-[var(--text-primary)] whitespace-nowrap">
+                {formatPriceNum(activePoint.avgPrice, lang)} €/L
+              </div>
+            </div>
+          )}
+        </div>
+
+        {hasChartData ? (
+          <>
+            <svg
+              viewBox={`0 0 ${width} ${height}`}
+              className="w-full h-auto overflow-visible select-none touch-pan-y"
+              role="img"
+              aria-label={
+                isFi
+                  ? `14 vuorokauden ${FUEL_LABELS[fuelType].short}-hintasykli`
+                  : `14-day ${FUEL_LABELS[fuelType].short} price cycle chart`
+              }
+              onMouseLeave={() => setHoveredIdx(null)}
+            >
+              {[0, 0.5, 1].map((frac) => {
+                const val = minVal + frac * span;
+                const y = yAt(val);
+                return (
+                  <g key={frac}>
+                    <line
+                      x1={padX}
+                      x2={width - padRight}
+                      y1={y}
+                      y2={y}
+                      stroke="var(--border-subtle)"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={padX - 6}
+                      y={y + 3.5}
+                      textAnchor="end"
+                      fontSize="10"
+                      fill="var(--text-muted)"
+                      className="font-telemetry"
+                    >
+                      {formatDecimal(val, 2, lang)}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Min–Max spread band */}
+              <polygon points={bandPolygon} fill="var(--text-primary)" fillOpacity="0.06" />
+
+              {/* Live local median dashed line */}
+              {radar.localMedianNow > 0 && (
+                <line
+                  x1={padX}
+                  x2={width - padRight}
+                  y1={medianY}
+                  y2={medianY}
+                  stroke="var(--signal-best)"
+                  strokeWidth="1.2"
+                  strokeDasharray="3 3"
+                />
+              )}
+
+              {/* User's Target Alert dashed line */}
+              {showTargetLine && (
+                <line
+                  x1={padX}
+                  x2={width - padRight}
+                  y1={targetY}
+                  y2={targetY}
+                  stroke="#38BDF8"
+                  strokeWidth="1.2"
+                  strokeDasharray="4 3"
+                />
+              )}
+
+              {/* Active vertical crosshair */}
+              {activePoint && (
+                <line
+                  x1={xAt(activeIdx)}
+                  x2={xAt(activeIdx)}
+                  y1={padY}
+                  y2={padY + plotH}
+                  stroke="var(--border-strong)"
+                  strokeWidth="1"
+                  strokeDasharray="2 2"
+                />
+              )}
+
+              {/* Primary curve */}
+              <path
+                d={avgPath}
+                fill="none"
+                stroke="var(--accent-primary)"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+
+              {history.map((pt, idx) => {
+                const cx = xAt(idx);
+                const cy = yAt(pt.avgPrice);
+                const isActive = activeIdx === idx;
+                const showTick = xTickIndices.has(idx);
+                const sliceW = history.length > 1 ? plotW / (history.length - 1) : plotW;
+                return (
+                  <g
+                    key={pt.dateIso}
+                    onMouseEnter={() => setHoveredIdx(idx)}
+                    onClick={() => setHoveredIdx(idx)}
+                    className="cursor-pointer"
+                  >
+                    <rect
+                      x={cx - sliceW / 2}
+                      y={padY - 4}
+                      width={sliceW}
+                      height={plotH + 14}
+                      fill="transparent"
+                    />
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={isActive ? 4.8 : pt.isHikeDay ? 3.8 : 2.3}
+                      fill={pt.isHikeDay ? 'var(--signal-danger)' : 'var(--accent-primary)'}
+                      stroke="var(--bg-surface)"
+                      strokeWidth="1.5"
+                    />
+                    {showTick && (
+                      <text
+                        x={cx}
+                        y={height - 4}
+                        textAnchor={
+                          idx === 0 ? 'start' : idx === history.length - 1 ? 'end' : 'middle'
+                        }
+                        fontSize="10"
+                        fill={isActive ? 'var(--text-primary)' : 'var(--text-muted)'}
+                        fontWeight={isActive ? '700' : '500'}
+                      >
+                        {WEEKDAY_SHORT[lang][pt.dayOfWeek]} {pt.dayLabel}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
+
+            {/* Crisp inline chart legend */}
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[10px] text-[var(--text-muted)]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-0.5 rounded-full bg-[var(--accent-primary)]" />
+                <span>{isFi ? 'Keskihinta' : 'Average'}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[var(--signal-danger)]" />
+                <span>{isFi ? 'Nousupiikki' : 'Hike peak'}</span>
+              </span>
+              {radar.localMedianNow > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 border-t border-dashed border-[var(--signal-best)]" />
+                  <span>{isFi ? 'Mediaani' : 'Median'}</span>
+                </span>
+              )}
+              {showTargetLine && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 border-t border-dashed border-[#38BDF8]" />
+                  <span>{isFi ? 'Tavoite' : 'Target'}</span>
+                </span>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="px-3.5 py-5 rounded-xl bg-[var(--bg-elevated)]/60 border border-[var(--border-subtle)] text-center space-y-1">
+            <div className="text-xs font-semibold text-[var(--text-primary)]">
+              {isFi ? 'Kerätään 14 vrk hintahistoriaa' : 'Collecting 14-day price history'}
+            </div>
+            <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+              {isFi
+                ? 'Hintakäyrä piirtyy automaattisesti, kun käyttäjät ilmoittavat live-hintoja eri päivinä.'
+                : 'The trend chart builds automatically as drivers submit live price reports across days.'}
+            </p>
+          </div>
+        )}
+
+        {/* Flat 3-column inline telemetry strip */}
+        <div className="grid grid-cols-3 divide-x divide-[var(--border-subtle)] pt-1">
+          <div className="pr-3">
+            <div className="text-[11px] text-[var(--text-muted)]">
+              {isFi ? '14 vrk alin' : '14d low'}
+            </div>
+            <div className="font-telemetry text-sm font-bold text-[var(--signal-best)] mt-0.5 whitespace-nowrap">
+              {radar.cycle14DayLow > 0 ? `${formatPriceNum(radar.cycle14DayLow, lang)} €` : '—'}
+            </div>
+          </div>
+          <div className="px-3">
+            <div className="text-[11px] text-[var(--text-muted)]">
+              {isFi ? 'Lähimediaani' : 'Local median'}
+            </div>
+            <div className="font-telemetry text-sm font-bold mt-0.5 whitespace-nowrap">
+              {radar.localMedianNow > 0 ? `${formatPriceNum(radar.localMedianNow, lang)} €` : '—'}
+            </div>
+          </div>
+          <div className="pl-3">
+            <div className="text-[11px] text-[var(--text-muted)]">
+              {isFi ? '14 vrk ylin' : '14d peak'}
+            </div>
+            <div className="font-telemetry text-sm font-bold text-[var(--signal-danger)] mt-0.5 whitespace-nowrap">
+              {radar.cycle14DayHigh > 0 ? `${formatPriceNum(radar.cycle14DayHigh, lang)} €` : '—'}
+            </div>
+          </div>
+        </div>
+
+        {/* 7-Day Finland Pump Pattern Cheat-Sheet */}
+        <div className="pt-2.5 border-t border-[var(--border-subtle)] space-y-2">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-semibold text-[var(--text-secondary)]">
+              {isFi ? 'Suomen viikkorytmi' : 'Finland weekly rhythm'}
+            </span>
+            <span className="text-[var(--text-muted)]">
+              {isFi ? 'Halvin ma–ti · Piikki ke' : 'Cheapest Mon–Tue · Peak Wed'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1.5">
+            {FINLAND_WEEKLY_PATTERN.map((day) => {
+              const isToday = day.dow === todayDow;
+              const barColor =
+                day.tone === 'peak'
+                  ? 'bg-[var(--signal-danger)]'
+                  : day.tone === 'high'
+                  ? 'bg-[var(--accent-primary)]/75'
+                  : day.tone === 'mid'
+                  ? 'bg-[var(--text-muted)]/45'
+                  : 'bg-[var(--signal-best)]';
+              return (
+                <div
+                  key={day.dow}
+                  className={`flex flex-col items-center gap-1 py-1.5 rounded-lg border transition-colors ${
+                    isToday
+                      ? 'bg-[var(--bg-elevated)] border-[var(--accent-primary)]/60'
+                      : 'border-transparent'
+                  }`}
+                >
+                  <div className="w-full h-7 flex items-end justify-center px-2">
+                    <div
+                      className={`w-full max-w-[14px] rounded-t-sm ${barColor}`}
+                      style={{ height: `${Math.max(20, day.level)}%` }}
+                    />
+                  </div>
+                  <span
+                    className={`text-[10px] leading-none ${
+                      isToday
+                        ? 'font-bold text-[var(--text-primary)]'
+                        : 'font-medium text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {isFi ? day.fi : day.en}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Section 3: Live Smart Alerts */}
+      <section className="px-4 py-4 space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-bold">{isFi ? 'Älyhälytykset' : 'Smart Alerts'}</h3>
+
+          {browserPerm === 'denied' ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[11px] font-medium bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-[var(--border-subtle)]">
+              <BellSlash size={14} weight="regular" />
+              <span>{isFi ? 'Estetty selaimessa' : 'Blocked'}</span>
+            </span>
+          ) : alertSettings.browserNotificationsEnabled && browserPerm === 'granted' ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[11px] font-semibold bg-[var(--signal-best-bg)] text-[var(--signal-best)] border border-[var(--signal-best)]/25">
+              <BellRinging size={14} weight="duotone" />
+              <span>{isFi ? 'Ilmoitukset päällä' : 'Push on'}</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={onRequestBrowserNotifications}
+              className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
+            >
+              <Bell size={14} weight="regular" />
+              <span>{isFi ? 'Ota ilmoitukset' : 'Enable push'}</span>
+            </button>
+          )}
+        </div>
+
+        <form onSubmit={(e) => e.preventDefault()} className="space-y-3.5">
+          <label className="flex items-center justify-between gap-3 cursor-pointer">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[var(--text-primary)]">
+                {isFi ? 'Hintanousun ennakkovaroitus' : 'Hike wave early warning'}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)]">
+                {isFi
+                  ? 'Hälytä kun 2+ lähiasemaa nousee +7 snt/L'
+                  : 'Alert when 2+ nearby stations jump +7 c/L'}
+              </div>
+            </div>
+            <ToggleSwitch
+              name="hikeContagionEnabled"
+              checked={alertSettings.hikeContagionEnabled}
+              onChange={(checked) =>
+                onUpdateAlertSettings({ ...alertSettings, hikeContagionEnabled: checked })
+              }
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-3 cursor-pointer">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[var(--text-primary)]">
+                {isFi ? '14 vrk pohjahinta-hälytys' : '14-day local low alerts'}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)]">
+                {isFi
+                  ? 'Vain vahvistetut laskut; trollihinnat suodatetaan'
+                  : 'Verified drops only; troll spikes auto-muted'}
+              </div>
+            </div>
+            <ToggleSwitch
+              name="localLowAlertEnabled"
+              checked={alertSettings.localLowAlertEnabled}
+              onChange={(checked) =>
+                onUpdateAlertSettings({ ...alertSettings, localLowAlertEnabled: checked })
+              }
+            />
+          </label>
+
+          <div className="space-y-3">
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[var(--text-primary)]">
+                  {isFi
+                    ? `Tavoitehinta · ${FUEL_LABELS[fuelType].short}`
+                    : `Target ${FUEL_LABELS[fuelType].short} net price`}
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)]">
+                  {isFi
+                    ? 'Ilmoita kun oma alennushinta alittaa rajan'
+                    : 'Notify when discounted price drops below target'}
+                </div>
+              </div>
+              <ToggleSwitch
+                name="targetPriceEnabled"
+                checked={alertSettings.targetPriceEnabled}
+                onChange={(checked) =>
+                  onUpdateAlertSettings({ ...alertSettings, targetPriceEnabled: checked })
+                }
+              />
+            </label>
+
+            {alertSettings.targetPriceEnabled && (
+              <div className="space-y-2.5 pt-0.5">
+                {/* Target price stepper + 14d low preset */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <label htmlFor="target-price" className="text-[var(--text-muted)]">
+                      {isFi
+                        ? `Tavoite ${FUEL_LABELS[fuelType].short} (€/L)`
+                        : `Target ${FUEL_LABELS[fuelType].short} (€/L)`}
+                    </label>
+                    {radar.cycle14DayLow > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEditingTarget(false);
+                          setFuelTarget(radar.cycle14DayLow);
+                        }}
+                        className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
+                      >
+                        {isFi
+                          ? `Aseta 14 vrk alin (${formatPriceNum(radar.cycle14DayLow, lang)} €)`
+                          : `Use 14d low (${formatPriceNum(radar.cycle14DayLow, lang)} €)`}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label={isFi ? 'Laske tavoitetta 1 sentti' : 'Decrease target by 1 cent'}
+                      onClick={() => {
+                        setIsEditingTarget(false);
+                        setFuelTarget(currentFuelTarget - 0.01);
+                      }}
+                      className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer shrink-0"
+                    >
+                      <Minus size={14} weight="bold" />
+                    </button>
+
+                    <input
+                      id="target-price"
+                      name="targetEffectivePrice"
+                      type="text"
+                      inputMode="decimal"
+                      value={targetDraft}
+                      onFocus={() => setIsEditingTarget(true)}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setTargetDraft(raw);
+                        const parsed = Number.parseFloat(raw.replace(',', '.'));
+                        if (!Number.isNaN(parsed) && parsed >= 0.8 && parsed <= 3.5) {
+                          setFuelTarget(parsed);
+                        }
+                      }}
+                      onBlur={() => {
+                        setIsEditingTarget(false);
+                        setTargetDraft(formatPriceNum(currentFuelTarget, lang));
+                      }}
+                      className="flex-1 min-w-0 text-center px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none font-telemetry text-sm font-bold"
+                    />
+
+                    <button
+                      type="button"
+                      aria-label={isFi ? 'Nosta tavoitetta 1 sentti' : 'Increase target by 1 cent'}
+                      onClick={() => {
+                        setIsEditingTarget(false);
+                        setFuelTarget(currentFuelTarget + 0.01);
+                      }}
+                      className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer shrink-0"
+                    >
+                      <Plus size={14} weight="bold" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Radius preset chips */}
+                <div className="space-y-1.5">
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    {isFi ? 'Hälytyssäde' : 'Alert radius'}
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {RADIUS_PRESETS.map((km) => {
+                      const active = alertSettings.targetRadiusKm === km;
+                      return (
+                        <button
+                          key={km}
+                          type="button"
+                          onClick={() =>
+                            onUpdateAlertSettings({ ...alertSettings, targetRadiusKm: km })
+                          }
+                          className={`h-8 rounded-lg text-xs font-telemetry font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[var(--bg-elevated)] border-[var(--accent-primary)] text-[var(--text-primary)]'
+                              : 'bg-transparent border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                          }`}
+                        >
+                          {km} km
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Live Target Match Feedback */}
+                {targetStatus.matching.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectStation(targetStatus.matching[0].station.id)}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[var(--signal-best-bg)] border border-[var(--signal-best)]/25 hover:brightness-110 transition cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <CheckCircle
+                        size={16}
+                        weight="duotone"
+                        className="text-[var(--signal-best)] shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[var(--signal-best)]">
+                          {isFi
+                            ? `${targetStatus.matching.length} ${
+                                targetStatus.matching.length === 1 ? 'asema' : 'asemaa'
+                              } alle ${formatPriceNum(currentFuelTarget, lang)} € (${
+                                alertSettings.targetRadiusKm
+                              } km)`
+                            : `${targetStatus.matching.length} ${
+                                targetStatus.matching.length === 1 ? 'station' : 'stations'
+                              } under ${formatPriceNum(currentFuelTarget, lang)} € right now`}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                          {getCleanStationTitle(targetStatus.matching[0].station)} ·{' '}
+                          {formatPriceNum(targetStatus.matching[0].effectivePrice, lang)} € ·{' '}
+                          {formatKm(targetStatus.matching[0].distanceKm, lang)}
+                        </div>
+                      </div>
+                    </div>
+                    <CaretRight size={14} className="text-[var(--signal-best)] shrink-0" />
+                  </button>
+                ) : targetStatus.cheapestInRadius ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectStation(targetStatus.cheapestInRadius!.station.id)}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer text-left"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-[var(--text-secondary)]">
+                        {isFi
+                          ? `Ei vielä alle ${formatPriceNum(currentFuelTarget, lang)} € (${
+                              alertSettings.targetRadiusKm
+                            } km)`
+                          : `None under ${formatPriceNum(currentFuelTarget, lang)} € within ${
+                              alertSettings.targetRadiusKm
+                            } km yet`}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
+                        {isFi ? 'Lähin nyt' : 'Closest now'}:{' '}
+                        <span className="font-telemetry font-semibold text-[var(--text-primary)]">
+                          {formatPriceNum(targetStatus.cheapestInRadius.effectivePrice, lang)} €
+                        </span>{' '}
+                        (+
+                        {formatDecimal(
+                          (targetStatus.cheapestInRadius.effectivePrice - currentFuelTarget) * 100,
+                          1,
+                          lang
+                        )}{' '}
+                        {centsUnit})
+                      </div>
+                    </div>
+                    <CaretRight size={14} className="text-[var(--text-muted)] shrink-0" />
+                  </button>
+                ) : null}
+              </div>
+            )}
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+};
