@@ -1,0 +1,36 @@
+name: Bug report / Ilmoita bugi
+description: Report something that broke or looks wrong in BensaTutka
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened? / Mitä tapahtui?
+      description: Briefly describe the bug.
+      placeholder: e.g. Clicking station X did not open the price panel...
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device / Laite
+      options:
+        - iPhone / Safari
+        - Android / Chrome
+        - Desktop (Windows / Mac / Linux)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Toistovaiheet
+      placeholder: |
+        1. Open Explore
+        2. Tap ...
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshot (optional) / Kuvakaappaus (valinnainen)
+      description: Paste or drag a screenshot here if helpful.

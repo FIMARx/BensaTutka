@@ -1,0 +1,40 @@
+name: Missing or closed station / Puuttuva tai suljettu asema
+description: Report a missing Neste, ABC, St1, or SEO station in Finland or a permanently closed one
+title: "[Station]: "
+labels: ["station-data"]
+body:
+  - type: dropdown
+    id: chain
+    attributes:
+      label: Chain / Ketju
+      options:
+        - Neste
+        - Neste Express
+        - ABC
+        - St1
+        - SEO
+    validations:
+      required: true
+  - type: input
+    id: station-name
+    attributes:
+      label: Station name & address / Aseman nimi ja osoite
+      placeholder: e.g. St1 Tampere Kaleva, Sammonkatu 40
+    validations:
+      required: true
+  - type: dropdown
+    id: change-type
+    attributes:
+      label: Issue type / Muutos
+      options:
+        - Missing station / Puuttuva asema
+        - Permanently closed / Pysyvästi suljettu
+        - Wrong pin location / Väärä sijainti kartalla
+        - Missing RE85 or station perks / RE85 tai palvelut puuttuvat
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Extra details / Lisätiedot
+      placeholder: Optional Google Maps / OSM link or coordinates

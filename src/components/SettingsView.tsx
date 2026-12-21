@@ -660,8 +660,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
 
         {/* Quiet Native Footer */}
-        <div className="pt-3 border-t border-[var(--border-subtle)] space-y-1 text-[11px] text-[var(--text-muted)]">
-          <div>BensaTutka · OpenStreetMap · OpenFreeMap</div>
+        <div className="pt-3 border-t border-[var(--border-subtle)] space-y-1.5 text-[11px] text-[var(--text-muted)]">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span>BensaTutka · OpenStreetMap · OpenFreeMap</span>
+            <a
+              href="https://github.com/FIMARx/BensaTutka/issues/new/choose"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:underline transition-colors"
+            >
+              {fi ? 'Ilmoita bugi / palaute' : 'Report a bug · GitHub'}
+            </a>
+          </div>
           <div>
             {fi
               ? 'Teboil-asemat piilotettu toiminnan ollessa keskeytettynä Suomessa.'
