@@ -8,6 +8,16 @@
       "enabled": true
     }
   },
+  "routes": [
+    {
+      "pattern": "bensatutka.fi",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.bensatutka.fi",
+      "custom_domain": true
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application"
