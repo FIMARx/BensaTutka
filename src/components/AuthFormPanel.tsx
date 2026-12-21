@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle,
@@ -17,6 +17,11 @@ import {
   signInOrSignUpWithPassword,
   updateUserPassword,
 } from '../services/bensatutkaDb';
+import {
+  TurnstileWidget,
+  isTurnstileEnabled,
+  type TurnstileWidgetHandle,
+} from './TurnstileWidget';
 
 export type AuthPanelMode = 'signin' | 'signup' | 'forgot' | 'verify_sent' | 'recovery';
 
@@ -53,6 +58,11 @@ function localizeAuthError(raw: string | undefined, fi: boolean): string {
       ? 'Liian monta pyyntöä hetkessä — odota minuutti ja yritä uudelleen.'
       : 'Too many requests — please wait a minute and try again.';
   }
+  if (/captcha|turnstile/i.test(raw)) {
+    return fi
+      ? 'Bottitarkistus epäonnistui tai vanheni — kokeile uudelleen.'
+      : 'Bot verification failed or expired — please try again.';
+  }
   return raw;
 }
 
@@ -75,11 +85,14 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
   const [pendingVerifyEmail, setPendingVerifyEmail] = useState<string | null>(null);
   const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileWidgetHandle | null>(null);
 
   useEffect(() => {
     setMode(initialMode);
     setError(null);
     setNotice(null);
+    setCaptchaToken(null);
   }, [initialMode]);
 
   useEffect(() => {
@@ -88,20 +101,34 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
     return () => window.clearTimeout(timer);
   }, [resendCooldown]);
 
+  const resetCaptcha = () => {
+    setCaptchaToken(null);
+    turnstileRef.current?.reset();
+  };
+
   const switchMode = (next: AuthPanelMode) => {
     setMode(next);
     setError(null);
     setNotice(null);
     setUnconfirmedEmail(null);
+    setCaptchaToken(null);
   };
 
   const handleResendVerification = async (targetEmail: string) => {
     if (!targetEmail || resendCooldown > 0 || busy) return;
+    if (isTurnstileEnabled && !captchaToken) {
+      setError(
+        fi
+          ? 'Odota, että bottitarkistus valmistuu, ja yritä uudelleen.'
+          : 'Please wait for the bot verification check to finish, then try again.'
+      );
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await resendVerificationEmail(targetEmail);
+      const res = await resendVerificationEmail(targetEmail, captchaToken ?? undefined);
       if (!res.ok) {
         setError(
           res.rateLimited
@@ -120,6 +147,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
       }
     } finally {
       setBusy(false);
+      if (isTurnstileEnabled) resetCaptcha();
     }
   };
 
@@ -177,9 +205,17 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
     }
 
     if (mode === 'forgot') {
+      if (isTurnstileEnabled && !captchaToken) {
+        setError(
+          fi
+            ? 'Odota, että bottitarkistus valmistuu, ja yritä uudelleen.'
+            : 'Please wait for the bot verification check to finish, then try again.'
+        );
+        return;
+      }
       setBusy(true);
       try {
-        const res = await sendPasswordResetEmail(cleanEmail);
+        const res = await sendPasswordResetEmail(cleanEmail, captchaToken ?? undefined);
         if (!res.ok) {
           setError(localizeAuthError(res.error, fi));
         } else {
@@ -192,6 +228,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
         }
       } finally {
         setBusy(false);
+        if (isTurnstileEnabled) resetCaptcha();
       }
       return;
     }
@@ -225,6 +262,15 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
       return;
     }
 
+    if (isTurnstileEnabled && !captchaToken) {
+      setError(
+        fi
+          ? 'Odota, että bottitarkistus valmistuu, ja yritä uudelleen.'
+          : 'Please wait for the bot verification check to finish, then try again.'
+      );
+      return;
+    }
+
     setBusy(true);
     try {
       const res = await signInOrSignUpWithPassword({
@@ -232,6 +278,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
         email: cleanEmail,
         password,
         handle: mode === 'signup' ? handle.trim() : undefined,
+        captchaToken: captchaToken ?? undefined,
       });
 
       if (!res.ok) {
@@ -270,6 +317,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
       onAuthenticated?.();
     } finally {
       setBusy(false);
+      if (isTurnstileEnabled) resetCaptcha();
     }
   };
 
@@ -324,9 +372,17 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
         )}
 
         <div className="space-y-2">
+          {isTurnstileEnabled && (
+            <TurnstileWidget
+              ref={turnstileRef}
+              action="resend"
+              lang={lang}
+              onToken={setCaptchaToken}
+            />
+          )}
           <button
             type="button"
-            disabled={busy || resendCooldown > 0}
+            disabled={busy || resendCooldown > 0 || (isTurnstileEnabled && !captchaToken)}
             onClick={() => void handleResendVerification(target)}
             className="w-full h-10 px-4 rounded-lg text-xs font-bold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] transition-colors cursor-pointer disabled:opacity-50"
           >
@@ -644,10 +700,19 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
         </div>
       )}
 
+      {isTurnstileEnabled && (
+        <TurnstileWidget
+          ref={turnstileRef}
+          action={mode === 'signup' ? 'signup' : mode === 'forgot' ? 'forgot' : 'signin'}
+          lang={lang}
+          onToken={setCaptchaToken}
+        />
+      )}
+
       <div className="pt-0.5">
         <button
           type="submit"
-          disabled={busy}
+          disabled={busy || (isTurnstileEnabled && !captchaToken)}
           className="w-full h-10 px-4 rounded-lg text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] transition-colors cursor-pointer disabled:opacity-50"
         >
           {busy

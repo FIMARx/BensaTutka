@@ -475,15 +475,18 @@ export async function signInOrSignUpWithPassword(params: {
   email: string;
   password: string;
   handle?: string;
+  captchaToken?: string;
 }): Promise<AuthActionResult> {
   if (!supabase) return { ok: false, error: 'Authentication service is unavailable.' };
 
   const cleanEmail = params.email.trim().toLowerCase();
+  const cleanCaptcha = params.captchaToken?.trim() || undefined;
 
   if (params.mode === 'signin') {
     const { data, error } = await supabase.auth.signInWithPassword({
       email: cleanEmail,
       password: params.password,
+      ...(cleanCaptcha ? { options: { captchaToken: cleanCaptcha } } : {}),
     });
     if (error) {
       const msg = error.message || '';
@@ -507,6 +510,7 @@ export async function signInOrSignUpWithPassword(params: {
     options: {
       data: params.handle?.trim() ? { handle: params.handle.trim() } : undefined,
       emailRedirectTo: getAuthRedirectUrl(),
+      ...(cleanCaptcha ? { captchaToken: cleanCaptcha } : {}),
     },
   });
   if (error) {
@@ -529,13 +533,18 @@ export async function signInOrSignUpWithPassword(params: {
   return { ok: true };
 }
 
-export async function resendVerificationEmail(email: string): Promise<AuthActionResult> {
+export async function resendVerificationEmail(
+  email: string,
+  captchaToken?: string
+): Promise<AuthActionResult> {
   if (!supabase) return { ok: false, error: 'Authentication service is unavailable.' };
+  const cleanCaptcha = captchaToken?.trim() || undefined;
   const { error } = await supabase.auth.resend({
     type: 'signup',
     email: email.trim().toLowerCase(),
     options: {
       emailRedirectTo: getAuthRedirectUrl(),
+      ...(cleanCaptcha ? { captchaToken: cleanCaptcha } : {}),
     },
   });
   if (error) {
@@ -548,10 +557,15 @@ export async function resendVerificationEmail(email: string): Promise<AuthAction
   return { ok: true };
 }
 
-export async function sendPasswordResetEmail(email: string): Promise<AuthActionResult> {
+export async function sendPasswordResetEmail(
+  email: string,
+  captchaToken?: string
+): Promise<AuthActionResult> {
   if (!supabase) return { ok: false, error: 'Authentication service is unavailable.' };
+  const cleanCaptcha = captchaToken?.trim() || undefined;
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
     redirectTo: getAuthRedirectUrl(),
+    ...(cleanCaptcha ? { captchaToken: cleanCaptcha } : {}),
   });
   if (error) {
     const msg = error.message || '';
