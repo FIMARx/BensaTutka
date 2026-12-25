@@ -47,6 +47,12 @@ export function startStandIn({ dist, port }) {
       res.setHeader('Content-Type', 'application/json');
       return res.end(JSON.stringify(path === '/rest/v1/station_prices' ? prices() : []));
     }
+    // No offline copy here: requests that pass through a service worker can't be answered by the
+    // checks in Safari and Firefox, and would reach the real servers. tests/sw.test.mjs covers it.
+    if (path === '/sw.js') {
+      res.statusCode = 404;
+      return res.end();
+    }
     const file = join(root, path);
     const inside = file.startsWith(root + sep);
     const send = (name, body) => {

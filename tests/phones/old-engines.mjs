@@ -84,16 +84,15 @@ async function check(browser, engine, theme, url) {
       }
     );
     await context.addInitScript({ path: fileURLToPath(new URL('./contrast.js', import.meta.url)) });
-    if (theme.chosen) {
-      await context.addInitScript({
-        content: `localStorage.setItem('color-scheme', '${theme.chosen}')`,
-      });
-    }
-
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(String(error.message ?? error)));
     await page.goto(url);
+    if (theme.chosen) {
+      // Like a driver who chose it earlier and now opens the app again
+      await page.evaluate((chosen) => localStorage.setItem('color-scheme', chosen), theme.chosen);
+      await page.goto(url);
+    }
 
     /** Waits for something in the page; false when it does not come. */
     const appears = (condition, argument) =>
@@ -114,10 +113,13 @@ async function check(browser, engine, theme, url) {
     report('station names are easy to read', names);
 
     const wantsDark = (theme.chosen ?? theme.phone) === 'dark';
-    const brightness = await page.evaluate(() => window.pageBrightness());
+    const { brightness, applied } = await page.evaluate(() => ({
+      brightness: window.pageBrightness(),
+      applied: `saved: ${localStorage.getItem('color-scheme')}, on the page: ${document.documentElement.dataset.theme}`,
+    }));
     report(
       wantsDark ? 'the page is dark' : 'the page is light',
-      brightness < 0.2 === wantsDark ? [] : [`brightness ${brightness.toFixed(2)} of 1`]
+      brightness < 0.2 === wantsDark ? [] : [`brightness ${brightness.toFixed(2)} of 1 (${applied})`]
     );
 
     // Every page of the bottom bar. The buttons are found by their place, not by their words.
@@ -159,7 +161,11 @@ async function check(browser, engine, theme, url) {
         (street) => [...document.querySelectorAll('[role="option"]')].some((o) => o.textContent.includes(street)),
         STREET
       );
-      report('place search finds a street', offered ? [] : [`"${STREET}" is not offered`]);
+      const shown = await page.evaluate(() => {
+        const texts = [...document.querySelectorAll('[role="option"], #route-to-problem')].map((e) => e.textContent.trim());
+        return `field: "${document.querySelector('#route-to').value}", offered: ${texts.join(' | ') || 'nothing'}`;
+      });
+      report('place search finds a street', offered ? [] : [`"${STREET}" is not offered (${shown})`]);
     } else {
       report('place search finds a street', ['no route form found']);
     }
