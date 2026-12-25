@@ -98,6 +98,8 @@ async function check(browser, engine, theme, url) {
       await page.evaluate(`(${bar})().querySelectorAll('button')[${i}].click()`);
       await page.waitForTimeout(500);
       const label = await page.evaluate(`(${bar})().querySelectorAll('button')[${i}].innerText.trim()`);
+      // Most pages are files of their own, loaded when they are opened
+      if (!(await appears(() => !document.querySelector('[data-part]')))) low.push(`${label}: does not load`);
       const found = await page.evaluate((limit) => window.lowContrast(limit), LOWEST_CONTRAST);
       low.push(...found.map((line) => `${label}: ${line}`));
     }

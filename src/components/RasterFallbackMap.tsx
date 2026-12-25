@@ -424,7 +424,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
       {(tilesFailed || noticeOpen) && (
         <div
           role="status"
-          className={`bt-map-notice absolute left-3.5 z-[1000] flex items-start gap-2 px-3 py-2 rounded-xl bg-[var(--bg-surface)]/95 backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] text-[12px] leading-snug text-[var(--text-secondary)] max-w-[min(320px,calc(100%-90px))]`}
+          className={`bt-map-notice absolute left-3.5 z-[1000] flex items-start gap-2 px-3 py-2 rounded-xl bg-[var(--bg-surface)] wide:bg-[var(--bg-surface)]/95 wide:backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] text-[12px] leading-snug text-[var(--text-secondary)] max-w-[min(320px,calc(100%-90px))]`}
         >
           <Info
             size={15}
@@ -479,7 +479,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
       )}
 
       <div
-        className="bt-map-controls absolute z-[1000] flex flex-col rounded-xl overflow-hidden bg-[var(--bg-surface)]/92 backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] divide-y divide-[var(--border-subtle)]"
+        className="bt-map-controls absolute z-[1000] flex flex-col rounded-xl overflow-hidden bg-[var(--bg-surface)] wide:bg-[var(--bg-surface)]/92 wide:backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] divide-y divide-[var(--border-subtle)]"
       >
         <button
           type="button"

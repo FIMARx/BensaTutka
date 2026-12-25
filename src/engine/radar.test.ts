@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CARS, DEFAULT_LOYALTY_WALLET, INITIAL_FINLAND_STATIONS } from '../data/finlandStations';
+import { DEFAULT_CARS, DEFAULT_LOYALTY_WALLET } from '../data/finlandStations';
 import type { FuelType, PriceEntry, Station } from '../types/fuel';
 import { analyzePriceHikeRadar, evaluateStations, haversineKm, usualPrice } from './fuelMath';
 import { findPriceAlerts, unseenAlerts } from './priceAlerts';
+import { loadStations } from '../data/stationStore';
+
+const STATIONS = await loadStations();
 
 const HELSINKI = { lat: 60.1699, lng: 24.9384 };
 const OULU = { lat: 65.0121, lng: 25.4651 };
@@ -22,7 +25,7 @@ interface TestPrice {
 function stationsWith(prices: TestPrice[]): { stations: Station[]; ids: string[] } {
   const used = new Map<string, Station>();
   const ids = prices.map(({ near, price, previous = price, hoursOld = 1, fuel = '95E10', extra }) => {
-    const station = INITIAL_FINLAND_STATIONS.filter((s) => !used.has(s.id)).reduce((a, b) =>
+    const station = STATIONS.filter((s) => !used.has(s.id)).reduce((a, b) =>
       haversineKm(near.lat, near.lng, a.lat, a.lng) <= haversineKm(near.lat, near.lng, b.lat, b.lng) ? a : b
     );
     const entry: PriceEntry = {
@@ -41,7 +44,7 @@ function stationsWith(prices: TestPrice[]): { stations: Station[]; ids: string[]
     used.set(station.id, { ...station, prices: { [fuel]: entry } });
     return station.id;
   });
-  return { stations: INITIAL_FINLAND_STATIONS.map((s) => used.get(s.id) ?? s), ids };
+  return { stations: STATIONS.map((s) => used.get(s.id) ?? s), ids };
 }
 
 const evaluate = (stations: Station[], userLocation = HELSINKI) =>

@@ -1,25 +1,9 @@
-import rawFinlandStations from './finlandStationsAll.json';
 import type {
   AlertSettings,
   CarProfile,
   CityHub,
   LoyaltyWallet,
-  Station,
-  StationBrand,
-  StationPerk,
 } from '../types/fuel';
-
-interface CompactRawStation {
-  i: string;
-  n: string;
-  b: StationBrand;
-  c: string;
-  a: string;
-  la: number;
-  ln: number;
-  p: StationPerk[];
-  e85: number;
-}
 
 export const FINLAND_HUBS: CityHub[] = [
   { id: 'helsinki', name: 'Helsinki', region: 'Uusimaa', lat: 60.1699, lng: 24.9384 },
@@ -84,23 +68,3 @@ export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
   localLowAlertEnabled: true,
   browserNotificationsEnabled: false,
 };
-
-function loadNationwideStations(): Station[] {
-  const compact = rawFinlandStations as CompactRawStation[];
-
-  return compact.map((s) => ({
-    id: s.i,
-    name: s.n,
-    brand: s.b,
-    city: s.c,
-    region: s.la >= 65.5 ? 'Pohjois-Suomi' : s.la >= 62.5 ? 'Keski-Suomi' : 'Etelä-Suomi',
-    address: s.a,
-    lat: s.la,
-    lng: s.ln,
-    perks: [...s.p],
-    prices: {},
-    supportsRe85: s.e85 === 1,
-  }));
-}
-
-export const INITIAL_FINLAND_STATIONS: Station[] = loadNationwideStations();

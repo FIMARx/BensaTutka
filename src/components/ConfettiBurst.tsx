@@ -168,7 +168,7 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({ event, lang, onDis
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-auto mt-16 mx-4 max-w-md w-full rounded-2xl bg-[var(--bg-surface)]/98 backdrop-blur-md border border-[var(--accent-primary)]/55 shadow-[var(--shadow-lg)] px-4 py-3.5"
+        className="pointer-events-auto mt-16 mx-4 max-w-md w-full rounded-2xl bg-[var(--bg-surface)] wide:bg-[var(--bg-surface)]/98 wide:backdrop-blur-md border border-[var(--accent-primary)]/55 shadow-[var(--shadow-lg)] px-4 py-3.5"
       >
         <div className="flex items-center gap-3">
           {event.promotedTier ? (

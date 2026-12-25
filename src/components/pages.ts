@@ -1,0 +1,17 @@
+import { createLoadable } from '../engine/loadable';
+import { isServerReachable } from '../services/reachable';
+
+const page = <T>(ask: () => Promise<T>) => createLoadable(ask, isServerReachable);
+
+/** Parts of the app that a phone loads when they are first opened, so that the start stays small. */
+export const PAGES = {
+  route: page(() => import('./RouteFinderBar').then((m) => m.RouteFinderBar)),
+  report: page(() => import('./ReportPriceDialog').then((m) => m.ReportPriceDialog)),
+  signIn: page(() => import('./AuthDialog').then((m) => m.AuthDialog)),
+  ranks: page(() => import('./CommunityView').then((m) => m.CommunityView)),
+  garage: page(() => import('./GarageView').then((m) => m.GarageView)),
+  discounts: page(() => import('./DiscountsView').then((m) => m.DiscountsView)),
+  radar: page(() => import('./RadarView').then((m) => m.RadarView)),
+  settings: page(() => import('./SettingsView').then((m) => m.SettingsView)),
+  celebration: page(() => import('./ConfettiBurst').then((m) => m.ConfettiBurst)),
+};

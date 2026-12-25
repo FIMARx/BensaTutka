@@ -155,6 +155,8 @@ async function check(browser, url, run) {
       await page.waitForTimeout(400);
     }
 
+    if (!(await appears(() => !document.querySelector('[data-part]')))) return [`${first}: a part of the page does not load`];
+
     const found = [];
     for (const size of sizes) {
       if (size !== sizes[0]) {

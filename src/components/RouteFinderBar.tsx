@@ -206,7 +206,7 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
     <div>
       {/* Compact Sticky Route Summary Bar (when route is active & form is collapsed) */}
       {activeRoute && !editingForm && (
-        <div className="sticky top-0 z-10 bg-[var(--bg-surface)]/95 backdrop-blur-md border-b border-[var(--border-subtle)] px-4 py-3 space-y-2.5">
+        <div className="sticky top-0 z-10 bg-[var(--bg-surface)] wide:bg-[var(--bg-surface)]/95 wide:backdrop-blur-md border-b border-[var(--border-subtle)] px-4 py-3 space-y-2.5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[15px] font-bold text-[var(--text-primary)] truncate">

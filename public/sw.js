@@ -26,9 +26,15 @@ async function appFile(request, keep) {
   return response;
 }
 
+/** Files that did not change for many updates are the oldest ones, and the stored page needs them. */
 async function dropOldest(cache) {
   const files = await cache.keys();
-  await Promise.all(files.slice(0, Math.max(0, files.length - MAX_ASSETS)).map((f) => cache.delete(f)));
+  const tooMany = files.length - MAX_ASSETS;
+  if (tooMany <= 0) return;
+  const page = await (await caches.open(PAGE_CACHE)).match('/');
+  const markup = page ? await page.text() : '';
+  const spare = files.filter((f) => !markup.includes(new URL(f.url).pathname));
+  await Promise.all(spare.slice(0, tooMany).map((f) => cache.delete(f)));
 }
 
 /** Stores the page only once the files it needs are stored too, so a stored page can always start. */
@@ -39,6 +45,11 @@ async function storePage(cache, response) {
   const files = await Promise.all(names.map((name) => appFile(new Request(name), (p) => saving.push(p))));
   await Promise.all(saving);
   if (files.every((f) => f.ok && !isHtml(f))) await cache.put('/', response);
+}
+
+async function storeStartPage() {
+  const response = await fetch('/', { cache: 'no-cache' });
+  if (response.ok && isHtml(response)) await storePage(await caches.open(PAGE_CACHE), response);
 }
 
 /** Newest page from the network, or the stored one when that takes too long or fails. */
@@ -77,10 +88,22 @@ async function staticFile(event) {
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
+  event.waitUntil(storeStartPage().catch(() => undefined));
+});
+
+// The running app names the files it has loaded. Some came before this worker was there, and the
+// start page is missing when the connection broke during the installation.
+self.addEventListener('message', (event) => {
+  const names = event.data?.keep;
+  if (!Array.isArray(names)) return;
   event.waitUntil(
     (async () => {
-      const response = await fetch('/', { cache: 'no-cache' });
-      if (response.ok && isHtml(response)) await storePage(await caches.open(PAGE_CACHE), response);
+      const page = await (await caches.open(PAGE_CACHE)).match('/');
+      if (!page) await storeStartPage();
+      const saving = [];
+      const files = names.filter((name) => String(name).startsWith('/assets/'));
+      await Promise.all(files.map((name) => appFile(new Request(name), (p) => saving.push(p))));
+      await Promise.all(saving);
     })().catch(() => undefined)
   );
 });

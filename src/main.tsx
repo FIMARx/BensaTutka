@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { PAGES } from './components/pages';
+import { prepareForLater } from './services/loadAhead';
 import { removeObsoleteData } from './services/storage';
 import './styles/index.css';
 
@@ -19,3 +21,5 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <App />
   </React.StrictMode>
 );
+
+if (import.meta.env.PROD) window.setTimeout(() => void prepareForLater(Object.values(PAGES)), 3000);

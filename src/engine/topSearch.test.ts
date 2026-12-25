@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_FINLAND_STATIONS } from '../data/finlandStations';
 import { topSearch } from './topSearch';
+import { loadStations } from '../data/stationStore';
 
-const found = (query: string) => topSearch(query, INITIAL_FINLAND_STATIONS);
+const STATIONS = await loadStations();
+
+const found = (query: string) => topSearch(query, STATIONS);
 
 describe('topSearch', () => {
   it('puts stations of the town itself first, at most 4 stations and 4 places', () => {

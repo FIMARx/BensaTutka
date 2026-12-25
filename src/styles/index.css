@@ -330,9 +330,15 @@ dialog.bt-dialog:modal {
 
 dialog.bt-dialog::backdrop {
   background: rgba(6, 7, 9, 0.72);
-  backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+/* Blurring what lies behind is slow on weak phones, so only computers do it */
+@media (min-width: 768px) and (min-height: 501px) {
+  dialog.bt-dialog::backdrop {
+    backdrop-filter: blur(4px);
+  }
 }
 
 * {

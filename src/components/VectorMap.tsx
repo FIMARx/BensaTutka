@@ -1176,7 +1176,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
 
       {/* Sleek Apple-Maps Stacked Right-Edge Controls (Map/Satellite · 2D/3D · GPS) */}
       <div
-        className="bt-map-controls absolute z-10 flex flex-col rounded-xl overflow-hidden bg-[var(--bg-surface)]/92 backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] divide-y divide-[var(--border-subtle)]"
+        className="bt-map-controls absolute z-10 flex flex-col rounded-xl overflow-hidden bg-[var(--bg-surface)] wide:bg-[var(--bg-surface)]/92 wide:backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] divide-y divide-[var(--border-subtle)]"
       >
         <button
           type="button"

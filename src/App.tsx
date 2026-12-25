@@ -29,7 +29,8 @@ import {
   Trophy,
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react';
-import { FINLAND_HUBS, INITIAL_FINLAND_STATIONS } from './data/finlandStations';
+import { FINLAND_HUBS } from './data/finlandStations';
+import { stationList } from './data/stationStore';
 import {
   FUEL_LABELS,
   PERK_META,
@@ -90,6 +91,7 @@ import { linkedFuel, placeStore, useAppPlace } from './hooks/useAppPlace';
 import { useHeight } from './hooks/useHeight';
 import { useLayout } from './hooks/useLayout';
 import { useLivePrices } from './hooks/useLivePrices';
+import { useLoadable } from './hooks/useLoadable';
 import { usePriceAlerts } from './hooks/usePriceAlerts';
 import {
   fetchLeaderboard,
@@ -134,22 +136,16 @@ import { FuelTabs, PhoneTopBar } from './components/PhoneTopBar';
 import { TopPickHero } from './components/TopPickHero';
 import { StationCard } from './components/StationCard';
 import { StationDetailPanel } from './components/StationDetailPanel';
-import {
-  RouteFinderBar,
-  type RouteSegmentFilter,
-  type RouteSortMode,
-  type SavedRouteEntry,
+import type {
+  RouteSegmentFilter,
+  RouteSortMode,
+  SavedRouteEntry,
 } from './components/RouteFinderBar';
-import { RadarView } from './components/RadarView';
-import { DiscountsView } from './components/DiscountsView';
-import { GarageView } from './components/GarageView';
-import { SettingsView } from './components/SettingsView';
-import { CommunityView } from './components/CommunityView';
-import { ConfettiBurst } from './components/ConfettiBurst';
+import { LazyDialog, LazyTab, LoadingNote } from './components/LazyTab';
+import { PAGES } from './components/pages';
 import { ConnectionNotice } from './components/ConnectionNotice';
 import { DriverAvatar, RankCrest } from './components/RankBadges';
-import { AuthDialog, type AuthGateReason } from './components/AuthDialog';
-import { ReportPriceDialog } from './components/ReportPriceDialog';
+import type { AuthGateReason } from './components/AuthDialog';
 import { ToggleSwitch } from './components/ToggleSwitch';
 
 type ExploreSortMode = 'best' | 'closest' | 'cheapest';
@@ -179,6 +175,10 @@ function getStoredTheme(): ThemePreference {
 }
 
 const NO_HISTORY: CycleDayPoint[] = [];
+const NO_STATIONS: Station[] = [];
+
+/** These pages work without the station list. */
+const NEEDS_NO_STATIONS: ActiveTab[] = ['garage', 'settings', 'me'];
 
 /** OpenStreetMap and our own list can place the same station a few dozen metres apart. */
 const isSameStation = (a: Station, b: Station) =>
@@ -261,15 +261,18 @@ export function App() {
   const [ownReportCount, setOwnReportCount] = useState(0);
   const [extraOsmStations, setExtraOsmStations] = useState<Station[]>([]);
 
+  /** null until the file with the stations has arrived */
+  const { value: allStations, problem: stationsProblem } = useLoadable(stationList);
+
   // All 1,495 stations of the country and the ones found on OpenStreetMap, with live prices and services
   const stations = useMemo(
     () =>
-      [...INITIAL_FINLAND_STATIONS, ...extraOsmStations].map((s) => {
+      [...(allStations ?? NO_STATIONS), ...extraOsmStations].map((s) => {
         const prices = live.prices[s.id];
         const perks = live.perks[s.id];
         return prices || perks ? { ...s, prices: prices ?? s.prices, perks: perks ?? s.perks } : s;
       }),
-    [live.prices, live.perks, extraOsmStations]
+    [allStations, live.prices, live.perks, extraOsmStations]
   );
 
   const { place, go } = useAppPlace();
@@ -361,6 +364,8 @@ export function App() {
     [liveMayors, account?.id]
   );
   const t = TRANSLATIONS[lang];
+  const loadingStations = lang === 'fi' ? 'Ladataan asemia…' : 'Loading stations…';
+  const hasWhatItNeeds = allStations !== null || NEEDS_NO_STATIONS.includes(activeTab);
   const locationLabel = locationPlace
     ? placeLabel(locationPlace, lang)
     : locationMode === 'locating'
@@ -430,12 +435,18 @@ export function App() {
         : 'BensaTutka — Smart Fuel Radar for Finland';
   }, [easyRead, lang]);
 
-  // The app was opened with a link to a station
   useEffect(() => {
     if (linkedFuel) setFuelType(linkedFuel);
+  }, []);
+
+  // The app was opened with a link to a station
+  const linkIsReadRef = useRef(false);
+  useEffect(() => {
+    if (!allStations || linkIsReadRef.current) return;
+    linkIsReadRef.current = true;
     const { stationId } = placeStore.getPlace();
     if (!stationId) return;
-    const station = INITIAL_FINLAND_STATIONS.find((s) => s.id === stationId);
+    const station = allStations.find((s) => s.id === stationId);
     if (!station) {
       placeStore.go({ stationId: null });
       say('Asemaa ei löytynyt. Se on voitu poistaa.', 'This station was not found. It may have been removed.');
@@ -443,7 +454,7 @@ export function App() {
     }
     viewTakenRef.current = true;
     setFocusTarget({ lat: station.lat, lng: station.lng, zoom: 16.2, preserveCloserZoom: true, ts: Date.now() });
-  }, [say]);
+  }, [allStations, say]);
 
   const loadLeaderboard = useCallback(async () => setLeaderboard(await fetchLeaderboard()), []);
   const loadMayors = useCallback(async () => {
@@ -692,6 +703,7 @@ export function App() {
   const priceAlerts = usePriceAlerts(currentAlerts, {
     // Without a place "near you" would mean Helsinki
     isReady:
+      allStations !== null &&
       live.status === 'connected' &&
       (searchAreaOverride !== null || locationMode === 'gps' || locationMode === 'approx'),
     notifies: alertSettings.browserNotificationsEnabled,
@@ -826,7 +838,7 @@ export function App() {
 
   const addOsmStations = useCallback((found: Station[]) => {
     setExtraOsmStations((prev) => {
-      const known = [...INITIAL_FINLAND_STATIONS, ...prev];
+      const known = [...(stationList.state().value ?? NO_STATIONS), ...prev];
       const added = found.filter((osm) => !known.some((s) => isSameStation(s, osm)));
       return added.length > 0 ? [...prev, ...added] : prev;
     });
@@ -834,7 +846,9 @@ export function App() {
 
   const ensureLocalStationsNear = useCallback(
     async (lat: number, lng: number) => {
-      const nearbyCount = INITIAL_FINLAND_STATIONS.filter(
+      const list = await stationList.load();
+      if (!list) return;
+      const nearbyCount = list.filter(
         (s) => haversineKm(lat, lng, s.lat, s.lng) <= 15
       ).length;
       if (nearbyCount >= 3) return;
@@ -1063,7 +1077,8 @@ export function App() {
     setIsSyncingOsm(true);
     try {
       const found = await fetchOsmStationsNear(lat, lng, 14_000);
-      const added = found.filter((osm) => !stations.some((s) => isSameStation(s, osm)));
+      const known = [...((await stationList.load()) ?? NO_STATIONS), ...extraOsmStations];
+      const added = found.filter((osm) => !known.some((s) => isSameStation(s, osm)));
       addOsmStations(added);
       if (added.length > 0) {
         say(
@@ -1088,6 +1103,12 @@ export function App() {
     setAuthDialogReason(reason);
     setAuthDialogOpen(true);
   }, []);
+
+  const closeAuthDialog = () => {
+    setAuthDialogOpen(false);
+    // Closed without signing in: the report is not wanted any more
+    setPendingReport((p) => (p?.signedIn ? p : null));
+  };
 
   const requireVerifiedAuth = useCallback(
     (reason: AuthGateReason, stationId?: string | null): boolean => {
@@ -1880,7 +1901,9 @@ export function App() {
                 </span>
               </>
             ) : (
-              <span className="text-[13px] font-semibold">{t.nearbyStations(nearbyCount)}</span>
+              <span className="text-[13px] font-semibold">
+                {allStations ? t.nearbyStations(nearbyCount) : loadingStations}
+              </span>
             )
           }
           className={
@@ -1919,7 +1942,16 @@ export function App() {
               <ConnectionNotice hasPrices={livePriceCount > 0} onRetry={live.retry} lang={lang} />
             )}
 
-            {activeTab === 'map' && (
+            {!hasWhatItNeeds && (
+              <LoadingNote
+                problem={stationsProblem}
+                waiting={loadingStations}
+                lang={lang}
+                onRetry={() => void stationList.load()}
+              />
+            )}
+
+            {hasWhatItNeeds && activeTab === 'map' && (
               <>
                 {/* Top Explore Mode Bar: Simple ("Just take me there") vs Pro ("Nerd telemetry") + Pure € / + Time */}
                 {!activeRoute && (
@@ -2302,7 +2334,7 @@ export function App() {
                     )}
 
                 {/* Sticky Search + Plain 1-Tap Sort Tabs + Filters */}
-                <search className="sticky top-0 z-10 px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md space-y-2.5">
+                <search className="sticky top-0 z-10 px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] wide:bg-[var(--bg-surface)]/95 wide:backdrop-blur-md space-y-2.5">
                   <div className="flex gap-2">
                     <div className="relative flex-1">
                       <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -2530,31 +2562,34 @@ export function App() {
               </>
             )}
 
-            {activeTab === 'route' && (
+            {hasWhatItNeeds && activeTab === 'route' && (
               <div>
-                <RouteFinderBar
-                  activeRoute={activeRoute}
-                  stationCount={activeRoute ? routeDisplayStations.length : 0}
-                  totalCorridorCount={activeRoute ? routeCorridorEvaluated.length : 0}
-                  isLoadingRoute={isLoadingRoute}
-                  currentLocationHub={currentLocationHub}
-                  recentRoutes={recentRoutes}
-                  routeSegment={routeSegment}
-                  routeSort={routeSort}
-                  routeRangeKm={routeRangeKm}
-                  routePerks={routePerks}
+                <LazyTab
+                  page={PAGES.route}
                   lang={lang}
-                  t={t}
-                  onBuildRoute={handleBuildRoute}
-                  onUpdateMaxDetour={handleUpdateMaxDetour}
-                  onClearRoute={handleClearRoute}
-                  onRemoveRecentRoute={(id) =>
-                    setRecentRoutes((prev) => prev.filter((r) => r.id !== id))
-                  }
-                  onChangeRouteSegment={setRouteSegment}
-                  onChangeRouteSort={setRouteSort}
-                  onChangeRouteRangeKm={setRouteRangeKm}
-                  onToggleRoutePerk={handleToggleRoutePerk}
+                  props={{
+                    activeRoute,
+                    stationCount: activeRoute ? routeDisplayStations.length : 0,
+                    totalCorridorCount: activeRoute ? routeCorridorEvaluated.length : 0,
+                    isLoadingRoute,
+                    currentLocationHub,
+                    recentRoutes,
+                    routeSegment,
+                    routeSort,
+                    routeRangeKm,
+                    routePerks,
+                    lang,
+                    t,
+                    onBuildRoute: handleBuildRoute,
+                    onUpdateMaxDetour: handleUpdateMaxDetour,
+                    onClearRoute: handleClearRoute,
+                    onRemoveRecentRoute: (id) =>
+                      setRecentRoutes((prev) => prev.filter((r) => r.id !== id)),
+                    onChangeRouteSegment: setRouteSegment,
+                    onChangeRouteSort: setRouteSort,
+                    onChangeRouteRangeKm: setRouteRangeKm,
+                    onToggleRoutePerk: handleToggleRoutePerk,
+                  }}
                 />
 
                 {activeRoute && routeDisplayStations.length > 0 && (
@@ -2609,123 +2644,141 @@ export function App() {
               </div>
             )}
 
-            {activeTab === 'radar' && (
-              <RadarView
-                fuelType={fuelType}
-                car={activeCar}
-                radar={radarAnalysis}
-                history={priceHistory}
-                nearbyEvaluated={allEvaluated}
-                alertSettings={alertSettings}
+            {hasWhatItNeeds && activeTab === 'radar' && (
+              <LazyTab
+                page={PAGES.radar}
                 lang={lang}
-                onUpdateAlertSettings={handleUpdateAlertSettings}
-                onSelectStation={showStationOnMap}
-                onToggleNotifications={(on) => void handleToggleNotifications(on)}
+                props={{
+                  fuelType,
+                  car: activeCar,
+                  radar: radarAnalysis,
+                  history: priceHistory,
+                  nearbyEvaluated: allEvaluated,
+                  alertSettings,
+                  lang,
+                  onUpdateAlertSettings: handleUpdateAlertSettings,
+                  onSelectStation: showStationOnMap,
+                  onToggleNotifications: (on) => void handleToggleNotifications(on),
+                }}
               />
             )}
 
-            {activeTab === 'ranks' && (
-              <CommunityView
-                account={account}
-                driverStats={driverStats}
-                userStanding={currentUserStanding}
-                allStations={stations}
-                city={userCity}
-                nearbyEvaluated={allEvaluated}
-                liveLeaderboardDrivers={leaderboard}
-                crownsHeld={crownsHeld}
-                pricesLoaded={live.status === 'connected' || livePriceCount > 0}
-                soundEnabled={soundEnabled}
-                onToggleSound={() => setSoundEnabled((v) => !v)}
+            {hasWhatItNeeds && activeTab === 'ranks' && (
+              <LazyTab
+                page={PAGES.ranks}
                 lang={lang}
-                onChangeAvatar={handleChangeAvatar}
-                onOpenReportForStation={openReportFlow}
-                onSignIn={() => askToSignIn('general')}
+                props={{
+                  account,
+                  driverStats,
+                  userStanding: currentUserStanding,
+                  allStations: stations,
+                  city: userCity,
+                  nearbyEvaluated: allEvaluated,
+                  liveLeaderboardDrivers: leaderboard,
+                  crownsHeld,
+                  pricesLoaded: live.status === 'connected' || livePriceCount > 0,
+                  soundEnabled,
+                  onToggleSound: () => setSoundEnabled((v) => !v),
+                  lang,
+                  onChangeAvatar: handleChangeAvatar,
+                  onOpenReportForStation: openReportFlow,
+                  onSignIn: () => askToSignIn('general'),
+                }}
               />
             )}
 
-            {activeTab === 'discounts' && (
-              <DiscountsView
-                wallet={wallet}
-                car={activeCar}
-                usualPrice={carFuelPrice}
-                nearbyEvaluated={allEvaluated}
+            {hasWhatItNeeds && activeTab === 'discounts' && (
+              <LazyTab
+                page={PAGES.discounts}
                 lang={lang}
-                onChangeWallet={(next) => updateGarage({ wallet: next })}
-                onSelectStation={showStationOnMap}
+                props={{
+                  wallet,
+                  car: activeCar,
+                  usualPrice: carFuelPrice,
+                  nearbyEvaluated: allEvaluated,
+                  lang,
+                  onChangeWallet: (next) => updateGarage({ wallet: next }),
+                  onSelectStation: showStationOnMap,
+                }}
               />
             )}
 
             {activeTab === 'garage' && (
-              <GarageView
-                cars={cars}
-                activeCarId={activeCar.id}
-                usualPrice={carFuelPrice}
-                countsTime={!pureWalletMath}
-                isSignedIn={account !== null}
-                fillUpLogs={fillUps}
+              <LazyTab
+                page={PAGES.garage}
                 lang={lang}
-                onSelectCar={handleSelectCar}
-                onUpdateCar={(updated) =>
-                  updateGarage((g) => ({
-                    cars: g.cars.map((c) => (c.id === updated.id ? updated : c)),
-                  }))
-                }
-                onAddCar={(newCar) => {
-                  updateGarage((g) => ({ cars: [...g.cars, newCar], activeCarId: newCar.id }));
-                  say(
-                    `Lisätty: ${newCar.make} ${newCar.model}`,
-                    `Added ${newCar.make} ${newCar.model}`
-                  );
+                props={{
+                  cars,
+                  activeCarId: activeCar.id,
+                  usualPrice: carFuelPrice,
+                  countsTime: !pureWalletMath,
+                  isSignedIn: account !== null,
+                  fillUpLogs: fillUps,
+                  lang,
+                  onSelectCar: handleSelectCar,
+                  onUpdateCar: (updated) =>
+                    updateGarage((g) => ({
+                      cars: g.cars.map((c) => (c.id === updated.id ? updated : c)),
+                    })),
+                  onAddCar: (newCar) => {
+                    updateGarage((g) => ({ cars: [...g.cars, newCar], activeCarId: newCar.id }));
+                    say(
+                      `Lisätty: ${newCar.make} ${newCar.model}`,
+                      `Added ${newCar.make} ${newCar.model}`
+                    );
+                  },
+                  onDeleteCar: (id) =>
+                    updateGarage((g) => {
+                      const left = g.cars.filter((c) => c.id !== id);
+                      if (left.length === 0) return {};
+                      return {
+                        cars: left,
+                        activeCarId: g.activeCarId === id ? left[0].id : g.activeCarId,
+                      };
+                    }),
+                  onAddFillUpLog: handleAddFillUpLog,
+                  onDeleteFillUpLog: handleDeleteFillUpLog,
                 }}
-                onDeleteCar={(id) =>
-                  updateGarage((g) => {
-                    const left = g.cars.filter((c) => c.id !== id);
-                    if (left.length === 0) return {};
-                    return {
-                      cars: left,
-                      activeCarId: g.activeCarId === id ? left[0].id : g.activeCarId,
-                    };
-                  })
-                }
-                onAddFillUpLog={handleAddFillUpLog}
-                onDeleteFillUpLog={handleDeleteFillUpLog}
               />
             )}
 
             {activeTab === 'settings' && (
-              <SettingsView
-                account={account}
-                driverStats={driverStats}
-                onUpdateHandle={handleChangeHandle}
-                onUpdateAvatar={handleChangeAvatar}
-                onSignOut={handleSignOut}
+              <LazyTab
+                page={PAGES.settings}
                 lang={lang}
-                onChangeLang={setLang}
-                easyRead={easyRead}
-                onChangeEasyRead={setEasyRead}
-                theme={theme}
-                systemTheme={systemTheme}
-                onChangeTheme={applyTheme}
-                navApp={navApp}
-                onChangeNavApp={setNavApp}
-                mapLayerMode={mapLayerMode}
-                onChangeMapLayerMode={setMapLayerMode}
-                locationLabel={locationLabel}
-                locationMode={locationMode}
-                onRequestGps={handleRequestGps}
-                hideSuspectedTrolls={hideSuspectedTrolls}
-                trollCount={trollCount}
-                onChangeHideSuspectedTrolls={setHideSuspectedTrolls}
-                stationCount={stations.length}
-                liveDbStatus={live.status}
-                livePriceCount={livePriceCount}
-                isSyncingOsm={isSyncingOsm}
-                onRefreshStations={() => {
-                  live.refresh();
-                  void handleSyncOsmArea(userLocation.lat, userLocation.lng);
+                props={{
+                  account,
+                  driverStats,
+                  onUpdateHandle: handleChangeHandle,
+                  onUpdateAvatar: handleChangeAvatar,
+                  onSignOut: handleSignOut,
+                  lang,
+                  onChangeLang: setLang,
+                  easyRead,
+                  onChangeEasyRead: setEasyRead,
+                  theme,
+                  systemTheme,
+                  onChangeTheme: applyTheme,
+                  navApp,
+                  onChangeNavApp: setNavApp,
+                  mapLayerMode,
+                  onChangeMapLayerMode: setMapLayerMode,
+                  locationLabel,
+                  locationMode,
+                  onRequestGps: handleRequestGps,
+                  hideSuspectedTrolls,
+                  trollCount,
+                  onChangeHideSuspectedTrolls: setHideSuspectedTrolls,
+                  stationCount: stations.length,
+                  liveDbStatus: live.status,
+                  livePriceCount,
+                  isSyncingOsm,
+                  onRefreshStations: () => {
+                    live.refresh();
+                    void handleSyncOsmArea(userLocation.lat, userLocation.lng);
+                  },
+                  onResetPreferences: handleResetPreferences,
                 }}
-                onResetPreferences={handleResetPreferences}
               />
             )}
 
@@ -2908,44 +2961,57 @@ export function App() {
       )}
 
       {/* Native <dialog> Report Price & Pylon OCR Modal */}
-      <ReportPriceDialog
+      <LazyDialog
+        page={PAGES.report}
         open={reportOpen}
-        stations={stations}
-        userLocation={activeOrigin}
-        gpsFix={gpsFix}
-        initialStationId={reportStationId}
-        initialFuelType={fuelType}
-        reporterStanding={currentUserStanding}
-        lang={lang}
         onClose={() => setReportOpen(false)}
-        onSubmitReport={handleSubmitReport}
+        lang={lang}
+        props={{
+          open: reportOpen,
+          stations,
+          userLocation: activeOrigin,
+          gpsFix,
+          initialStationId: reportStationId,
+          initialFuelType: fuelType,
+          reporterStanding: currentUserStanding,
+          lang,
+          onClose: () => setReportOpen(false),
+          onSubmitReport: handleSubmitReport,
+        }}
       />
 
       {/* Native <dialog> Sign In / Create Account / Email Verification Gate */}
-      <AuthDialog
+      <LazyDialog
+        page={PAGES.signIn}
         open={authDialogOpen}
-        reason={authDialogReason}
+        onClose={closeAuthDialog}
         lang={lang}
-        onClose={() => {
-          setAuthDialogOpen(false);
-          // Closed without signing in: the report is not wanted any more
-          setPendingReport((p) => (p?.signedIn ? p : null));
-        }}
-        onAuthenticated={() => {
-          setAuthDialogOpen(false);
-          setPendingReport((p) => p && { ...p, signedIn: true });
-        }}
-        onPasswordUpdated={() => {
-          setAuthDialogOpen(false);
-          say('Salasana päivitetty!', 'Password updated!');
+        props={{
+          open: authDialogOpen,
+          reason: authDialogReason,
+          lang,
+          onClose: closeAuthDialog,
+          onAuthenticated: () => {
+            setAuthDialogOpen(false);
+            setPendingReport((p) => p && { ...p, signedIn: true });
+          },
+          onPasswordUpdated: () => {
+            setAuthDialogOpen(false);
+            say('Salasana päivitetty!', 'Password updated!');
+          },
         }}
       />
 
       {/* XP & Confetti Celebration Overlay */}
-      <ConfettiBurst
-        event={celebration}
+      <LazyDialog
+        page={PAGES.celebration}
+        open={celebration !== null}
         lang={lang}
-        onDismiss={dismissCelebration}
+        props={{
+          event: celebration,
+          lang,
+          onDismiss: dismissCelebration,
+        }}
       />
 
       {/* Live Status Toast */}

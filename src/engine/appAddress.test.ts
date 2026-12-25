@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_FINLAND_STATIONS } from '../data/finlandStations';
 import { readAddress, stationLink, writeAddress } from './appAddress';
+import { loadStations } from '../data/stationStore';
+
+const STATIONS = await loadStations();
 
 const read = (path: string) => readAddress(new URL(path, 'https://bensatutka.fi'));
 const map = { tab: 'map', stationId: null };
@@ -28,7 +30,7 @@ describe('appAddress', () => {
   });
 
   it('has an address for every station in the list', () => {
-    const lost = INITIAL_FINLAND_STATIONS.filter(
+    const lost = STATIONS.filter(
       ({ id }) => read(writeAddress({ tab: 'map', stationId: id })).place.stationId !== id
     );
     expect(lost).toEqual([]);

@@ -3,7 +3,6 @@ import {
   DEFAULT_CARS,
   DEFAULT_LOYALTY_WALLET,
   FINLAND_HUBS,
-  INITIAL_FINLAND_STATIONS,
 } from '../data/finlandStations';
 import type { CarProfile, CycleDayPoint, LoyaltyWallet, PriceEntry, Station } from '../types/fuel';
 import {
@@ -14,6 +13,9 @@ import {
   findBeatenCheaperSign,
   nearbyLimitKm,
 } from './fuelMath';
+import { loadStations } from '../data/stationStore';
+
+const STATIONS = await loadStations();
 
 const TEST_WALLET_ALL_ON: LoyaltyWallet = {
   ...DEFAULT_LOYALTY_WALLET,
@@ -74,25 +76,25 @@ const TEST_HISTORY: CycleDayPoint[] = [
 
 describe('BensaTutka Nationwide Finland Engines', () => {
   it('loads 1,400+ active Neste, ABC, St1, and SEO stations across Finland with zero Teboil and zero fake prices', () => {
-    expect(INITIAL_FINLAND_STATIONS.length).toBeGreaterThan(1400);
-    const brands = new Set(INITIAL_FINLAND_STATIONS.map((s) => s.brand));
+    expect(STATIONS.length).toBeGreaterThan(1400);
+    const brands = new Set(STATIONS.map((s) => s.brand));
     expect(brands.has('Neste')).toBe(true);
     expect(brands.has('Neste Express')).toBe(true);
     expect(brands.has('ABC')).toBe(true);
     expect(brands.has('St1')).toBe(true);
     expect(brands.has('SEO')).toBe(true);
-    expect(INITIAL_FINLAND_STATIONS.some((s) => /teboil/i.test(s.name))).toBe(false);
-    expect(INITIAL_FINLAND_STATIONS.every((s) => Object.keys(s.prices).length === 0)).toBe(true);
+    expect(STATIONS.some((s) => /teboil/i.test(s.name))).toBe(false);
+    expect(STATIONS.every((s) => Object.keys(s.prices).length === 0)).toBe(true);
 
     // Unpriced real stations still evaluate distance & route safely with zero fake winners
     const unpricedEval = evaluateStations({
-      stations: INITIAL_FINLAND_STATIONS,
+      stations: STATIONS,
       fuelType: '95E10',
       car: DEFAULT_CARS[0],
       wallet: DEFAULT_LOYALTY_WALLET,
       userLocation: { lat: 60.1699, lng: 24.9384 },
     });
-    expect(unpricedEval.length).toBe(INITIAL_FINLAND_STATIONS.length);
+    expect(unpricedEval.length).toBe(STATIONS.length);
     expect(unpricedEval.every((e) => !e.hasPrice && !e.isBestDeal)).toBe(true);
 
     const emptyRadar = analyzePriceHikeRadar(unpricedEval, [], 30);
@@ -134,7 +136,7 @@ describe('BensaTutka Nationwide Finland Engines', () => {
   });
 
   it('evaluates all 1,500+ stations rapidly and quarantines suspected trolls out of #1', () => {
-    const priced = withTestPrices(INITIAL_FINLAND_STATIONS, true);
+    const priced = withTestPrices(STATIONS, true);
     const evaluate = () =>
       evaluateStations({
         stations: priced,
@@ -168,7 +170,7 @@ describe('BensaTutka Nationwide Finland Engines', () => {
   });
 
   it('detects far detour traps where driving burns more than the pump discount saves', () => {
-    const priced = withTestPrices(INITIAL_FINLAND_STATIONS);
+    const priced = withTestPrices(STATIONS);
     const evaluated = evaluateStations({
       stations: priced,
       fuelType: '95E10',
@@ -183,7 +185,7 @@ describe('BensaTutka Nationwide Finland Engines', () => {
   });
 
   it('finds stations along an active Helsinki -> Tampere highway corridor', () => {
-    const priced = withTestPrices(INITIAL_FINLAND_STATIONS);
+    const priced = withTestPrices(STATIONS);
     const hki = FINLAND_HUBS.find((h) => h.id === 'helsinki')!;
     const tre = FINLAND_HUBS.find((h) => h.id === 'tampere')!;
 
@@ -221,7 +223,7 @@ describe('BensaTutka Nationwide Finland Engines', () => {
   });
 
   it('triggers Fill Now contagion alert when nearby stations jump +12 c/L', () => {
-    const priced = withTestPrices(INITIAL_FINLAND_STATIONS);
+    const priced = withTestPrices(STATIONS);
     const hkiStations = priced.filter((s) => s.city === 'Helsinki').slice(0, 3);
     const spikeIds = new Set(hkiStations.map((s) => s.id));
 
@@ -265,7 +267,7 @@ describe('BensaTutka Nationwide Finland Engines', () => {
   });
 
   it('supports pureWalletMath (zero drive-time charge) and proves why #1 beats cheaper far signs', () => {
-    const priced = withTestPrices(INITIAL_FINLAND_STATIONS);
+    const priced = withTestPrices(STATIONS);
     const pure = evaluateStations({
       stations: priced,
       fuelType: '98E5',

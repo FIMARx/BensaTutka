@@ -120,6 +120,19 @@ describe('service worker', () => {
     expect(Math.max(...[...sw.stores.values()].map((s) => s.size))).toBeLessThanOrEqual(60);
   });
 
+  it('never throws away a file that the stored page needs, however old it is', async () => {
+    const start = html('<html><script src="/assets/vendor-old.js"></script></html>');
+    const sw = startWorker((path) => (path === '/' ? start.clone() : js()));
+    await (await sw.dispatch('install')).settled();
+    for (let i = 0; i < 70; i++) {
+      const { answer, settled } = await sw.request(`/assets/page-${i}.js`);
+      await answer;
+      await settled();
+    }
+    expect(sw.cached('/assets/vendor-old.js')).toBeDefined();
+    expect(sw.cached('/assets/page-0.js')).toBeUndefined();
+  });
+
   const page = (name) => html(`<html>${name}<script src="/assets/index-${name}.js"></script></html>`);
 
   it('makes the page and the files it names available offline on install', async () => {
@@ -127,6 +140,31 @@ describe('service worker', () => {
     await (await sw.dispatch('install')).settled();
     expect(sw.cached('/')).toBeDefined();
     expect(sw.cached('/assets/index-v1.js')).toBeDefined();
+  });
+
+  it('stores the station list together with the page, because the page names it', async () => {
+    const start = html(
+      '<html><link rel="modulepreload" crossorigin href="/assets/finlandStationsAll-x.js"><script src="/assets/index-v1.js"></script></html>'
+    );
+    const sw = startWorker((path) => (path === '/' ? start : js()));
+    await (await sw.dispatch('install')).settled();
+    expect(sw.cached('/assets/finlandStationsAll-x.js')).toBeDefined();
+  });
+
+  it('adds what is missing when the running app asks for it', async () => {
+    let isUp = false;
+    const sw = startWorker((path) => {
+      if (!isUp) return Promise.reject(new TypeError('offline'));
+      return path === '/' ? page('v1') : js();
+    });
+    await (await sw.dispatch('install')).settled();
+    expect(sw.cached('/')).toBeUndefined();
+    isUp = true;
+    await (await sw.dispatch('message', { data: { keep: ['/assets/RadarView-a.js', '/rest/v1/profiles'] } })).settled();
+    expect(sw.cached('/')).toBeDefined();
+    expect(sw.cached('/assets/index-v1.js')).toBeDefined();
+    expect(sw.cached('/assets/RadarView-a.js')).toBeDefined();
+    expect(sw.cached('/rest/v1/profiles')).toBeUndefined();
   });
 
   it('does not store a page whose files cannot be stored', async () => {
