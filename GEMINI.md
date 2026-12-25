@@ -6,12 +6,14 @@ that nothing here looks like an accident. Please keep it up to date when you cha
 
 ## Read this first
 
-- **The changes since `be88e12` are on purpose.** They are on the branch `phones`, not on `main` yet.
+- **Going on with the work? Follow `docs/gemini-tutorial.md`,** one step at a time. It says what to
+  build next, how to check it and when to ask the owner.
+- **The changes since `be88e12` are on purpose** and live, except what is on the branch `phase-2b`.
   Don't reset, revert or "clean up" any of it.
 - **A push to `main` goes live** on bensatutka.fi by itself (`.github/workflows/deploy.yml`). Commit,
   push and deploy only when the owner says so.
 - **Don't commit `docs/`.** This repository is public and those files are not meant for it yet. They
-  exist only on the owner's computer, so don't delete them either.
+  exist only on the owner's computer, so don't delete them either. The same goes for `.tools/`.
 - **The live database is real.** Look, but change nothing without the owner's OK. Never run
   `supabase db reset`, never touch `.env.staging` or `.env.production`.
 - No prices at all? The Supabase project is sometimes paused on purpose. Ask before you treat it as
