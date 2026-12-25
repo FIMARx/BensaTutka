@@ -387,6 +387,12 @@ dialog.bt-dialog::backdrop {
   color: var(--text-secondary) !important;
 }
 
+/* The button is larger than its picture on phones, which would otherwise repeat */
+.maplibregl-ctrl-attrib-button {
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
 /* On a phone pinching zooms, and these buttons would take the little room there is */
 @media (max-width: 767px), (max-height: 500px) {
   .maplibregl-ctrl-group,
