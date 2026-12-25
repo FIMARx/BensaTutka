@@ -58,6 +58,14 @@ function reasonText(reason: RasterFallbackReason, fi: boolean): string {
         : 'The full map did not load, so this is the lightweight map.';
     case 'user-choice':
       return fi ? 'Kevyt kartta on käytössä.' : 'The lightweight map is on.';
+    case 'old-browser':
+      return fi
+        ? 'Selaimesi on liian vanha täyteen karttaan, joten käytössä on kevyt kartta.'
+        : 'Your browser is too old for the full map, so this is the lightweight map.';
+    case 'light-start':
+      return fi
+        ? 'Kevyt kartta avautuu nopeasti ja säästää dataa.'
+        : 'The lightweight map opens fast and saves data.';
     case 'init-failed':
       return fi
         ? 'Täysi kartta ei käynnistynyt, joten käytössä on kevyt kartta.'
@@ -460,7 +468,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
                   onClick={onTryFullMap}
                   className="font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
                 >
-                  {fi ? 'Kokeile täyttä karttaa' : 'Try the full map'}
+                  {fi ? 'Lataa täysi kartta' : 'Load the full map'}
                 </button>
               )
             )}

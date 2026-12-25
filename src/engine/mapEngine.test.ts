@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  chooseMap,
   createBasemapWatchdog,
   createGapWatch,
   createMoveQueue,
@@ -25,6 +26,39 @@ describe('supportsWebGL2', () => {
         },
       }))
     ).toBe(false);
+  });
+});
+
+describe('chooseMap', () => {
+  // An iPhone tells nothing about its connection and memory
+  const iphone = { webgl2: true, importMaps: true, choice: null, saveData: false };
+
+  it('gives the detailed map to a phone that says nothing against it', () => {
+    expect(chooseMap(iphone)).toBeNull();
+    expect(chooseMap({ ...iphone, effectiveType: '4g', deviceMemory: 4 })).toBeNull();
+  });
+
+  it('follows the wish for the simple map before anything else', () => {
+    expect(chooseMap({ ...iphone, webgl2: false, importMaps: false, choice: 'simple' })).toBe('user-choice');
+  });
+
+  it('never tries the detailed map where it cannot work, even when it was wished for', () => {
+    expect(chooseMap({ ...iphone, webgl2: false, importMaps: false, choice: 'full' })).toBe('no-webgl');
+    expect(chooseMap({ ...iphone, importMaps: false, choice: 'full' })).toBe('old-browser');
+  });
+
+  it('starts light on weak phones and slow or saved connections', () => {
+    expect(chooseMap({ ...iphone, saveData: true })).toBe('light-start');
+    for (const effectiveType of ['slow-2g', '2g', '3g']) {
+      expect(chooseMap({ ...iphone, effectiveType })).toBe('light-start');
+    }
+    expect(chooseMap({ ...iphone, deviceMemory: 2 })).toBe('light-start');
+    expect(chooseMap({ ...iphone, deviceMemory: 0.5 })).toBe('light-start');
+  });
+
+  it('gives the detailed map to a weak phone whose driver wants it', () => {
+    const weak = { ...iphone, saveData: true, effectiveType: '2g', deviceMemory: 1 };
+    expect(chooseMap({ ...weak, choice: 'full' })).toBeNull();
   });
 });
 

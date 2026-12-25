@@ -1,8 +1,16 @@
 import React, { Component, Suspense, lazy, useCallback, useRef, useState } from 'react';
-import { supportsWebGL2, type MapMemory, type RasterFallbackReason } from '../engine/mapEngine';
+import {
+  canShowVectorMap,
+  chooseMap,
+  supportsWebGL2,
+  type MapMemory,
+  type PhoneAbilities,
+  type RasterFallbackReason,
+} from '../engine/mapEngine';
 import type { MapCover } from '../engine/mapCover';
 import type { PriceLevel } from '../engine/priceLevel';
 import { withTimeout } from '../engine/withTimeout';
+import { connection } from '../services/connection';
 import type { Language } from '../i18n/translations';
 import type { ActiveRoute, EvaluatedStation } from '../types/fuel';
 
@@ -56,16 +64,32 @@ const RasterFallbackMap = lazy(() =>
 
 const MAP_ENGINE_STORAGE_KEY = 'bensatutka_map_engine';
 
-/** `?map=simple` keeps the lightweight map on this device, `?map=full` goes back to automatic. */
-function prefersSimpleMap(): boolean {
-  const param = new URLSearchParams(window.location.search).get('map');
+type MapChoice = PhoneAbilities['choice'];
+
+const asChoice = (value: string | null): MapChoice =>
+  value === 'simple' || value === 'full' ? value : null;
+
+/** `?map=simple` and `?map=full` choose the map for this device. */
+function readMapChoice(): MapChoice {
+  const wanted = asChoice(new URLSearchParams(window.location.search).get('map'));
   try {
-    if (param === 'simple') window.localStorage.setItem(MAP_ENGINE_STORAGE_KEY, 'simple');
-    if (param === 'full') window.localStorage.removeItem(MAP_ENGINE_STORAGE_KEY);
-    return window.localStorage.getItem(MAP_ENGINE_STORAGE_KEY) === 'simple';
+    if (wanted) window.localStorage.setItem(MAP_ENGINE_STORAGE_KEY, wanted);
+    return asChoice(window.localStorage.getItem(MAP_ENGINE_STORAGE_KEY));
   } catch {
-    return param === 'simple';
+    return wanted; // storage may be blocked in privacy modes
   }
+}
+
+function readAbilities(): PhoneAbilities {
+  const { deviceMemory } = navigator as Navigator & { deviceMemory?: number };
+  return {
+    webgl2: supportsWebGL2(() => document.createElement('canvas')),
+    importMaps: HTMLScriptElement.supports?.('importmap') === true,
+    choice: readMapChoice(),
+    saveData: connection()?.saveData === true,
+    effectiveType: connection()?.effectiveType,
+    deviceMemory,
+  };
 }
 
 interface MapErrorBoundaryProps {
@@ -118,17 +142,15 @@ class MapErrorBoundary extends Component<MapErrorBoundaryProps, { failed: boolea
 
 /**
  * Picks the map engine: the WebGL vector map by default, or a WebGL-free raster map for privacy
- * browsers (LibreWolf, hardened Firefox, Tor) and when the vector map does not load.
+ * browsers (LibreWolf, hardened Firefox, Tor), for old and weak phones and slow connections, and
+ * when the vector map does not load.
  */
 export const FuelMap: React.FC<FuelMapProps> = (props) => {
   const { lang } = props;
   const memory = useRef<MapMemory>({ view: null, focusTs: null, fittedRoute: null });
   const vectorFilesFailed = useRef(false);
-  const [hasWebGL] = useState(() => supportsWebGL2(() => document.createElement('canvas')));
-  const [fallback, setFallback] = useState<RasterFallbackReason | null>(() => {
-    if (prefersSimpleMap()) return 'user-choice';
-    return hasWebGL ? null : 'no-webgl';
-  });
+  const [phone] = useState(readAbilities);
+  const [fallback, setFallback] = useState<RasterFallbackReason | null>(() => chooseMap(phone));
 
   const handleVectorMapFailed = useCallback(() => {
     vectorFilesFailed.current = true;
@@ -137,7 +159,7 @@ export const FuelMap: React.FC<FuelMapProps> = (props) => {
 
   const handleTryFullMap = useCallback(() => {
     try {
-      window.localStorage.removeItem(MAP_ENGINE_STORAGE_KEY);
+      window.localStorage.setItem(MAP_ENGINE_STORAGE_KEY, 'full');
     } catch {
       // storage may be blocked in privacy modes
     }
@@ -167,7 +189,7 @@ export const FuelMap: React.FC<FuelMapProps> = (props) => {
             {...props}
             memory={memory}
             reason={fallback}
-            onTryFullMap={hasWebGL ? handleTryFullMap : undefined}
+            onTryFullMap={canShowVectorMap(phone) ? handleTryFullMap : undefined}
           />
         ) : (
           <VectorMap {...props} memory={memory} onUnavailable={setFallback} />

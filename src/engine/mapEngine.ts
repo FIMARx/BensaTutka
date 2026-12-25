@@ -1,5 +1,41 @@
 /** Why the lightweight raster map is shown instead of the vector map. */
-export type RasterFallbackReason = 'no-webgl' | 'tiles-blocked' | 'init-failed' | 'user-choice';
+export type RasterFallbackReason =
+  | 'no-webgl'
+  | 'tiles-blocked'
+  | 'init-failed'
+  | 'user-choice'
+  | 'old-browser'
+  | 'light-start';
+
+export interface PhoneAbilities {
+  webgl2: boolean;
+  /** Safari has them from 16.4 on. Its older versions cannot run the vector map's files. */
+  importMaps: boolean;
+  /** What the driver chose on this device */
+  choice: 'simple' | 'full' | null;
+  saveData: boolean;
+  /** Only some browsers tell these two */
+  effectiveType?: string;
+  deviceMemory?: number;
+}
+
+const SLOW_CONNECTIONS = ['slow-2g', '2g', '3g'];
+const LITTLE_MEMORY_GB = 2;
+
+export const canShowVectorMap = (phone: PhoneAbilities) => phone.webgl2 && phone.importMaps;
+
+/** Null for the vector map, otherwise why this phone starts with the lightweight one. */
+export function chooseMap(phone: PhoneAbilities): RasterFallbackReason | null {
+  if (phone.choice === 'simple') return 'user-choice';
+  if (!phone.webgl2) return 'no-webgl';
+  if (!phone.importMaps) return 'old-browser';
+  if (phone.choice === 'full') return null;
+  const isWeak =
+    phone.saveData ||
+    SLOW_CONNECTIONS.includes(phone.effectiveType ?? '') ||
+    (phone.deviceMemory !== undefined && phone.deviceMemory <= LITTLE_MEMORY_GB);
+  return isWeak ? 'light-start' : null;
+}
 
 export interface MapView {
   lat: number;

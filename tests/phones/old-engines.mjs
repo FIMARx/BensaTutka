@@ -125,6 +125,13 @@ async function check(browser, engine, theme, url) {
     // Without the map's own server the app must still show a map
     const hasMap = await appears(() => document.querySelector('canvas.maplibregl-canvas, .bt-raster'));
     report('a map is there', hasMap ? [] : ['neither the detailed nor the simple map']);
+    if (engine.startsWith('webkit')) {
+      // Safari before 16.4 cannot run the detailed map, so it must not load a megabyte for it
+      const wasted = await page.evaluate(() =>
+        performance.getEntriesByType('resource').map((e) => e.name).filter((name) => /vendor-maplibre|VectorMap/.test(name))
+      );
+      report('nothing of the detailed map is loaded', wasted);
+    }
 
     report('no script error', errors);
     return lines;
