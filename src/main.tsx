@@ -4,6 +4,7 @@ import App from './App';
 import { PAGES } from './components/pages';
 import { prepareForLater } from './services/loadAhead';
 import { removeObsoleteData } from './services/storage';
+import './hooks/useInstall'; // listens for the browser's offer from the first moment
 import './styles/index.css';
 
 // Register the service worker in production builds. The page's 'load' event waits for every last

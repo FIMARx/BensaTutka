@@ -66,11 +66,25 @@ phone lay on its side, and Back left the app. Computers keep their layout.
 | Texts have at least 12 px, buttons 44 px, fields 16 px, contrast 4.5:1 | One rule for phones in `index.css`. For text in the accent colour use `--accent-text`, for text on it `--on-accent`. | `index.css` |
 | `npm run check:phones` | Opens every page on six phone sizes and lists what does not fit. Also runs on GitHub. | `tests/phones/sizes.mjs` |
 
+### 25 December 2026: faster start, map choice, installing (part 1c)
+
+| Change | Why | Where |
+|---|---|---|
+| Pages and forms are files of their own | The start shrank from 345 to 233 kB. Add a new page to `PAGES` and show it with `LazyTab` or `LazyDialog`; don't import it in `App.tsx`. `npm run check:build` fails above 240 kB. | `components/pages.ts`, `components/LazyTab.tsx`, `engine/loadable.ts` |
+| The station list loads beside the app | It is `null` until it has arrived. | `data/stationStore.ts`, `vite.config.ts` |
+| The other pages load in the background after 3 seconds | Then they open at once, also offline. Not on phones that save data. | `services/loadAhead.ts`, `public/sw.js` |
+| Icons lose two of their six drawings in the build | The app doesn't use `thin` and `light`. | `scripts/icon-weights.mjs` |
+| No blur on phones | It is slow behind a moving map. Use `wide:backdrop-blur-…`. | `index.css`, components |
+| Weak and old phones and slow connections start with the simple map | The rules are in `chooseMap`. `?map=full` and "Load the full map" are remembered. | `engine/mapEngine.ts`, `FuelMap.tsx` |
+| "Me" offers to install the app | A button in Chrome, the two steps in words on iPhones, nothing when it is installed. | `engine/install.ts`, `hooks/useInstall.ts`, `MeView.tsx` |
+| PNG icons for the home screen | Drawn from `icon.svg` with `node scripts/make-icons.mjs`. | `public/icons/`, `manifest.webmanifest` |
+
 ## What comes next
 
 The owner approved a plan in several phases: phones first, then voting and points, leagues, driver
-profiles, map and stations, alerts. Parts 1a and 1b are built. Part 1c (faster start, installing the
-app, the right map for weak phones) comes next.
+profiles, map and stations, alerts. Phase 1 is built except for two things:
+the fonts still come from Google instead of our own server, and nobody has tried the app on real
+phones yet.
 
 - The whole plan: `docs/superpowers/specs/2026-12-25-better-than-tankille-design.md`
 - Phase 1, task by task, with ticks for what is done:

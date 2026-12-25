@@ -1,6 +1,15 @@
 import React from 'react';
-import { CarProfile, CaretRight, Gauge, GearSix, SealPercent, SignIn } from '@phosphor-icons/react';
+import {
+  CarProfile,
+  CaretRight,
+  DeviceMobile,
+  Gauge,
+  GearSix,
+  SealPercent,
+  SignIn,
+} from '@phosphor-icons/react';
 import type { DriverProgress } from '../engine/gamification';
+import { useInstall } from '../hooks/useInstall';
 import type { Language } from '../i18n/translations';
 import type { ActiveTab } from '../types/fuel';
 import { DriverAvatar } from './RankBadges';
@@ -16,6 +25,7 @@ interface MeViewProps {
 /** The driver's own page on phones: who they are, and the way to everything that is theirs. */
 export const MeView: React.FC<MeViewProps> = ({ account, progress, lang, onOpen, onSignIn }) => {
   const fi = lang === 'fi';
+  const { kind, install } = useInstall();
   const rows: Array<{ id: ActiveTab; label: string; Icon: typeof Gauge }> = [
     { id: 'garage', label: fi ? 'Autot ja tankkaukset' : 'My cars and fill-ups', Icon: CarProfile },
     { id: 'discounts', label: fi ? 'Kortit ja edut' : 'Cards and discounts', Icon: SealPercent },
@@ -90,6 +100,32 @@ export const MeView: React.FC<MeViewProps> = ({ account, progress, lang, onOpen,
           </button>
         ))}
       </nav>
+
+      {kind === 'button' && (
+        <button
+          type="button"
+          onClick={() => void install()}
+          className="w-full flex items-center gap-3.5 min-h-[56px] text-left text-[15px] font-medium border-b border-[var(--border-subtle)] cursor-pointer"
+        >
+          <DeviceMobile size={22} className="shrink-0 text-[var(--text-secondary)]" />
+          <span className="flex-1">{fi ? 'Asenna sovellus puhelimeen' : 'Install the app on this phone'}</span>
+        </button>
+      )}
+      {kind === 'iphone' && (
+        <div className="flex items-center gap-3.5 py-3 border-b border-[var(--border-subtle)]">
+          <DeviceMobile size={22} className="shrink-0 text-[var(--text-secondary)]" />
+          <div>
+            <p className="text-[15px] font-medium">
+              {fi ? 'Asenna sovellus puhelimeen' : 'Install the app on this phone'}
+            </p>
+            <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
+              {fi
+                ? 'Paina selaimen Jaa-painiketta ja valitse Lisää Koti-valikkoon.'
+                : 'Tap Share in your browser, then Add to Home Screen.'}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
