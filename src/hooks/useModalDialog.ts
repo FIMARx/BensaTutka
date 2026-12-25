@@ -1,6 +1,10 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import { placeStore } from './useAppPlace';
 
-/** A modal <dialog> that follows `open`. `onClose` runs after every way of closing it. */
+/**
+ * A modal <dialog> that follows `open`. `onClose` runs after every way of closing it, the Back
+ * button included.
+ */
 export function useModalDialog(open: boolean, onClose: () => void): RefObject<HTMLDialogElement | null> {
   const ref = useRef<HTMLDialogElement | null>(null);
   const latestOnClose = useRef(onClose);
@@ -18,9 +22,13 @@ export function useModalDialog(open: boolean, onClose: () => void): RefObject<HT
 
   useEffect(() => {
     const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    else if (!open && dialog.open) dialog.close();
+    if (!dialog || !open) return;
+    if (!dialog.open) dialog.showModal();
+    const forgetStep = placeStore.openLayer(() => dialog.close());
+    return () => {
+      forgetStep();
+      if (dialog.open) dialog.close();
+    };
   }, [open]);
 
   // For browsers without closedby="any": a press that starts and ends outside closes the dialog

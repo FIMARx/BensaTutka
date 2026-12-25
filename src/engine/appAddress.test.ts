@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { INITIAL_FINLAND_STATIONS } from '../data/finlandStations';
+import { readAddress, stationLink, writeAddress } from './appAddress';
+
+const read = (path: string) => readAddress(new URL(path, 'https://bensatutka.fi'));
+const map = { tab: 'map', stationId: null };
+
+describe('appAddress', () => {
+  it('knows every page both ways', () => {
+    for (const tab of ['map', 'route', 'radar', 'ranks', 'discounts', 'garage', 'settings', 'me'] as const) {
+      expect(read(writeAddress({ tab, stationId: null })).place).toEqual({ tab, stationId: null });
+    }
+  });
+
+  it('opens stations from new and old links', () => {
+    const place = { tab: 'map', stationId: 'fi-w-169619547' };
+    expect(read('/asema/fi-w-169619547')).toEqual({ place, fuel: null });
+    expect(read('/?station=fi-w-169619547&fuel=diesel')).toEqual({ place, fuel: 'diesel' });
+    expect(stationLink('https://bensatutka.fi', 'fi-w-169619547', 'diesel')).toBe(
+      'https://bensatutka.fi/asema/fi-w-169619547?fuel=diesel'
+    );
+  });
+
+  it('shows the map for anything it does not know', () => {
+    for (const path of ['/tuntematon', '/asema/', '/asema/%E4%BD', '/asema/a<b', '/asema/a/b', '/?fuel=vesi']) {
+      expect(read(path)).toEqual({ place: map, fuel: null });
+    }
+  });
+
+  it('has an address for every station in the list', () => {
+    const lost = INITIAL_FINLAND_STATIONS.filter(
+      ({ id }) => read(writeAddress({ tab: 'map', stationId: id })).place.stationId !== id
+    );
+    expect(lost).toEqual([]);
+  });
+});

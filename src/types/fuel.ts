@@ -16,7 +16,15 @@ export type TrustStatus = 'verified' | 'caution' | 'suspected_troll';
 
 export type ThemePreference = 'system' | 'dark' | 'light';
 
-export type ActiveTab = 'map' | 'route' | 'radar' | 'ranks' | 'discounts' | 'garage' | 'settings';
+export type ActiveTab =
+  | 'map'
+  | 'route'
+  | 'radar'
+  | 'ranks'
+  | 'discounts'
+  | 'garage'
+  | 'settings'
+  | 'me';
 
 export type RankTierId =
   | 'bronze'

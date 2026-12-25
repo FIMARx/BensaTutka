@@ -457,9 +457,10 @@ export interface AuthActionResult {
   error?: string;
 }
 
-function getAuthRedirectUrl(): string {
+/** Always the start page: it is the only address that the sign-in service allows in its emails. */
+export function getAuthRedirectUrl(): string {
   if (typeof window === 'undefined') return '';
-  return `${window.location.origin}${window.location.pathname}`;
+  return `${window.location.origin}/`;
 }
 
 export async function signInOrSignUpWithPassword(params: {

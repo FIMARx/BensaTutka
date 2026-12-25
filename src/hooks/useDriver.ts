@@ -37,7 +37,7 @@ export function useDriver(onEmailLink: (link: EmailLink) => void) {
     const tellAboutLink = (link: EmailLink) => {
       if (openedFromEmail !== link) return;
       openedFromEmail = null;
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
       onEmailLink(link);
     };
     if (openedFromEmail === 'expired') tellAboutLink('expired');

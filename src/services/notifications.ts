@@ -1,3 +1,4 @@
+import { writeAddress } from '../engine/appAddress';
 import type { PriceAlert } from '../engine/priceAlerts';
 
 /** Shows an alert as a notification of the browser, for a page that is open but not in view. */
@@ -7,7 +8,7 @@ export async function showBrowserNotification(alert: PriceAlert): Promise<void> 
     body: alert.message,
     tag: alert.id,
     icon: '/icon.svg',
-    data: { url: alert.stationId ? `/?station=${encodeURIComponent(alert.stationId)}` : '/' },
+    data: { url: writeAddress({ tab: 'map', stationId: alert.stationId ?? null }) },
   };
   try {
     // Phones show notifications only through the service worker. A private window has none.

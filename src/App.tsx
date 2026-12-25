@@ -86,6 +86,7 @@ import { describeServerError } from './engine/serverMessages';
 import { playCelebrationFeedback } from './engine/soundFx';
 import { withTimeout } from './engine/withTimeout';
 import { driverStore, useDriver } from './hooks/useDriver';
+import { linkedFuel, placeStore, useAppPlace } from './hooks/useAppPlace';
 import { useLivePrices } from './hooks/useLivePrices';
 import { usePriceAlerts } from './hooks/usePriceAlerts';
 import {
@@ -101,6 +102,7 @@ import {
 import { STORAGE_KEYS, localStore } from './services/storage';
 import { estimateOneWayMinutes, getCleanStationTitle } from './engine/stationDisplay';
 import { startLocating } from './engine/locationFlow';
+import { stationLink } from './engine/appAddress';
 import {
   fetchApproximateFinlandLocation,
   fetchOsmStationsNear,
@@ -254,7 +256,8 @@ export function App() {
     [live.prices, live.perks, extraOsmStations]
   );
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('map');
+  const { place, go } = useAppPlace();
+  const { tab: activeTab, stationId: selectedStationId } = place;
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const [mobileShowMap, setMobileShowMap] = useState(false);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number }>({
@@ -297,7 +300,6 @@ export function App() {
     localStore.read<boolean>(STORAGE_KEYS.hideTrolls, false)
   );
   const [showFilters, setShowFilters] = useState(false);
-  const [selectedStationId, setSelectedStationId] = useState<string | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(35);
   const [exploreSort, setExploreSort] = useState<ExploreSortMode>('best');
   const [experienceMode, setExperienceMode] = useState<ExperienceMode>(() =>
@@ -407,34 +409,20 @@ export function App() {
         : 'BensaTutka — Smart Fuel Radar for Finland';
   }, [easyRead, lang]);
 
-  // Deep-link support for shared WhatsApp/Telegram deal URLs (?station=...&fuel=...)
+  // The app was opened with a link to a station
   useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const linkedStationId = params.get('station');
-      const linkedFuel = params.get('fuel') as FuelType | null;
-      if (linkedFuel && (linkedFuel === '95E10' || linkedFuel === '98E5' || linkedFuel === 'diesel' || linkedFuel === 'RE85')) {
-        setFuelType(linkedFuel);
-      }
-      if (linkedStationId) {
-        const match = INITIAL_FINLAND_STATIONS.find((s) => s.id === linkedStationId);
-        if (match) {
-          viewTakenRef.current = true;
-          setSelectedStationId(match.id);
-          setActiveTab('map');
-          setFocusTarget({
-            lat: match.lat,
-            lng: match.lng,
-            zoom: 16.2,
-            preserveCloserZoom: true,
-            ts: Date.now(),
-          });
-        }
-      }
-    } catch {
-      // ignore malformed URL params
+    if (linkedFuel) setFuelType(linkedFuel);
+    const { stationId } = placeStore.getPlace();
+    if (!stationId) return;
+    const station = INITIAL_FINLAND_STATIONS.find((s) => s.id === stationId);
+    if (!station) {
+      placeStore.go({ stationId: null });
+      say('Asemaa ei löytynyt. Se on voitu poistaa.', 'This station was not found. It may have been removed.');
+      return;
     }
-  }, []);
+    viewTakenRef.current = true;
+    setFocusTarget({ lat: station.lat, lng: station.lng, zoom: 16.2, preserveCloserZoom: true, ts: Date.now() });
+  }, [say]);
 
   const loadLeaderboard = useCallback(async () => setLeaderboard(await fetchLeaderboard()), []);
   const loadMayors = useCallback(async () => {
@@ -932,10 +920,9 @@ export function App() {
 
   /** Opens a tab so that it can be seen: the panel can be collapsed or covered. */
   const openTab = useCallback((id: ActiveTab) => {
-    setActiveTab(id);
+    go(isPhone() ? { tab: id, stationId: null } : { tab: id });
     setPanelCollapsed(false);
-    if (isPhone()) setSelectedStationId(null);
-  }, []);
+  }, [go]);
 
   const handleRailTabClick = (id: ActiveTab) => {
     if (activeTab === id) {
@@ -954,8 +941,12 @@ export function App() {
   };
 
   const handleSelectStation = (id: string) => {
+    go({ stationId: id });
+    lookAtStation(id);
+  };
+
+  const lookAtStation = (id: string) => {
     viewTakenRef.current = true;
-    setSelectedStationId(id);
     const found = stations.find((s) => s.id === id);
     if (found) {
       setFocusTarget({
@@ -969,8 +960,9 @@ export function App() {
   };
 
   const showStationOnMap = (id: string) => {
-    openTab('map');
-    handleSelectStation(id);
+    go({ tab: 'map', stationId: id });
+    setPanelCollapsed(false);
+    lookAtStation(id);
   };
 
   const handleToggleBrand = (brand: StationBrand) => {
@@ -1195,8 +1187,7 @@ export function App() {
   };
 
   const handleShareDeal = async (item: EvaluatedStation) => {
-    const baseUrl = `${window.location.origin}${window.location.pathname}`;
-    const url = `${baseUrl}?station=${encodeURIComponent(item.station.id)}&fuel=${encodeURIComponent(item.fuelType)}`;
+    const url = stationLink(window.location.origin, item.station.id, item.fuelType);
     const name = getCleanStationTitle(item.station);
     const fuelLabel = FUEL_LABELS[item.fuelType].short;
     // The price on the sign: the driver's own discounts do not apply to the receiver
@@ -1471,7 +1462,7 @@ export function App() {
     driverStore.resetGarage();
     setExtraOsmStations([]);
     setActiveRoute(null);
-    setSelectedStationId(null);
+    go({ stationId: null });
     setMapLayerMode('standard');
     setEasyRead(false);
     setHideSuspectedTrolls(false);
@@ -2817,7 +2808,7 @@ export function App() {
               }
               lang={lang}
               t={t}
-              onClose={() => setSelectedStationId(null)}
+              onClose={() => go({ stationId: null })}
               onToggleFavorite={handleToggleFavorite}
               onShareDeal={(st) => void handleShareDeal(st)}
               onQuickLogFillUp={handleQuickLogFillUp}
