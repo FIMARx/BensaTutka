@@ -53,6 +53,11 @@ export function startStandIn({ dist, port }) {
       res.statusCode = 404;
       return res.end();
     }
+    // An empty page of the same site, to save settings before the app starts
+    if (path === '/blank') {
+      res.setHeader('Content-Type', TYPES['.html']);
+      return res.end('<!doctype html><title>Blank</title>');
+    }
     const file = join(root, path);
     const inside = file.startsWith(root + sep);
     const send = (name, body) => {

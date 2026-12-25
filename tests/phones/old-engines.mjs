@@ -87,12 +87,13 @@ async function check(browser, engine, theme, url) {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(String(error.message ?? error)));
-    await page.goto(url);
     if (theme.chosen) {
-      // Like a driver who chose it earlier and now opens the app again
+      // Like a driver who chose it on an earlier visit. Not in the app itself: opening it twice cuts
+      // off its first requests, and Safari reports those as script errors.
+      await page.goto(`${url}/blank`);
       await page.evaluate((chosen) => localStorage.setItem('color-scheme', chosen), theme.chosen);
-      await page.goto(url);
     }
+    await page.goto(url);
 
     /** Waits for something in the page; false when it does not come. */
     const appears = (condition, argument) =>
