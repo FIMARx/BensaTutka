@@ -22,6 +22,7 @@ Smart Finnish fuel price radar built with React, TypeScript, Vite, MapLibre GL, 
 - `npm run typecheck` — run TypeScript type checks
 - `npm test` — run Vitest unit tests
 - `npm run build` — typecheck and build `dist/`
+- `npm run check:build` — look for code in `dist/` that older phones do not know
 - `npm run deploy` — build and deploy to Cloudflare Workers (`wrangler.jsonc`)
 
 ## Reporting bugs & contributing

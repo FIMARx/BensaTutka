@@ -533,11 +533,14 @@ export function App() {
     };
   }, []);
 
-  // The page's colours follow this tag, also when the setting was changed in another tab
+  // The page's colours follow data-theme (no :has() in Firefox 115), the bot check reads the tag.
+  // Also when the setting was changed in another tab.
   useEffect(() => {
     document
       .querySelector('meta[name="color-scheme"]')
       ?.setAttribute('content', theme === 'system' ? 'light dark' : theme);
+    if (theme === 'system') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
   }, [theme]);
 
   const applyTheme = useCallback((next: ThemePreference) => {
@@ -1544,7 +1547,7 @@ export function App() {
         );
 
   return (
-    <div className="h-dvh flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="bt-frame flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Classic, Calm Top Header — 3 airy balanced zones */}
       <header className="shrink-0 z-30 relative flex items-center justify-between gap-4 px-4 sm:px-5 h-[60px] bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
         {/* Left: Quiet Brand Identity + Subtle Location */}

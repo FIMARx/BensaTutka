@@ -15,6 +15,9 @@ function resolveBuildCommit(): string {
   }
 }
 
+/** The oldest phones we support. `npm run check:build` looks for anything newer in the build. */
+const OLDEST_BROWSERS = ['ios15.4', 'safari15.4', 'chrome105', 'firefox115'];
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   define: {
@@ -25,7 +28,8 @@ export default defineConfig({
     exclude: ['maplibre-gl'],
   },
   build: {
-    target: 'esnext',
+    target: OLDEST_BROWSERS,
+    cssTarget: OLDEST_BROWSERS,
     rolldownOptions: {
       output: {
         codeSplitting: {

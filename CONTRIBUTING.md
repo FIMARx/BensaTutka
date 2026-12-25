@@ -22,7 +22,7 @@ Before opening a pull request:
 ```bash
 npm run typecheck
 npm test
-npm run build
+npm run build && npm run check:build
 ```
 
 ## Rules of the project
