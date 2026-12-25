@@ -37,6 +37,15 @@ const SEARCH_ANSWER = [
   },
 ];
 
+/**
+ * Answers for other servers; everything else is blocked. The rough location gets a "not found",
+ * because Safari 15.4 reports a blocked fetch as a script error even when the app handles it.
+ */
+const ANSWERS = [
+  ['https://nominatim.openstreetmap.org/search', SEARCH_ANSWER],
+  ['https://ipwho.is/', { success: false }],
+];
+
 const THEMES = [
   { name: 'phone dark', phone: 'dark', chosen: null },
   { name: 'phone light', phone: 'light', chosen: null },
@@ -64,12 +73,13 @@ async function check(browser, engine, theme, url) {
       (address) => address.origin !== url,
       (route) => {
         const address = route.request().url();
-        if (!address.startsWith('https://nominatim.openstreetmap.org/search')) return route.abort();
+        const known = ANSWERS.find(([start]) => address.startsWith(start));
+        if (!known) return route.abort();
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
           headers: { 'Access-Control-Allow-Origin': '*' },
-          body: JSON.stringify(SEARCH_ANSWER),
+          body: JSON.stringify(known[1]),
         });
       }
     );
