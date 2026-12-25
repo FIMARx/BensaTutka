@@ -48,6 +48,7 @@
   --accent-primary: light-dark(#C2410C, #FF6B1A);
   --accent-primary-hover: light-dark(#A8380A, #FF813D);
   --accent-primary-soft: light-dark(rgba(194, 65, 12, 0.10), rgba(255, 107, 26, 0.14));
+  --accent-primary-faint: light-dark(rgba(194, 65, 12, 0.055), rgba(255, 107, 26, 0.05));
   /* Orange letters need more contrast than orange areas; and what stands on orange or red */
   --accent-text: light-dark(#A8380A, #FF6B1A);
   --on-accent: light-dark(#FFFFFF, #0B0C0E);
@@ -55,6 +56,7 @@
   /* Semantic Telemetry (restrained — text/dot/hairline, never noisy washes) */
   --signal-best: light-dark(#046C4E, #34D399);
   --signal-best-bg: light-dark(rgba(4, 120, 87, 0.08), rgba(52, 211, 153, 0.10));
+  --signal-best-faint: light-dark(rgba(4, 120, 87, 0.045), rgba(52, 211, 153, 0.057));
   --signal-best-border: light-dark(rgba(4, 120, 87, 0.25), rgba(52, 211, 153, 0.28));
 
   --signal-warn: light-dark(#9A4508, #FBBF24);
@@ -63,6 +65,7 @@
 
   --signal-danger: light-dark(#B91C1C, #F87171);
   --signal-danger-bg: light-dark(rgba(220, 38, 38, 0.08), rgba(248, 113, 113, 0.11));
+  --signal-danger-faint: light-dark(rgba(220, 38, 38, 0.045), rgba(248, 113, 113, 0.06));
   --signal-danger-border: light-dark(rgba(220, 38, 38, 0.28), rgba(248, 113, 113, 0.30));
 
   --signal-gold: light-dark(#92400E, #FCD34D);

@@ -315,7 +315,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
               </span>
             </div>
 
-            <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--signal-danger)]/25 bg-[var(--signal-danger-bg)]/45 overflow-hidden">
+            <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--signal-danger)]/25 bg-[var(--signal-danger-faint)] overflow-hidden">
               {topSpiking.map((item) => {
                 const jumpCents =
                   (item.pumpPrice - (item.priceEntry?.previousPrice ?? item.pumpPrice)) * 100;

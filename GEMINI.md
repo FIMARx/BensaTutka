@@ -93,6 +93,8 @@ All of them must pass before something counts as done. After changes to the look
 - Write the test first for every rule. Rules live in `src/engine/`, without React.
 - Nothing newer than iOS 15.4, Chrome 105 and Firefox 115 in the code of the app. The detailed map is
   the exception: phones that can't run it get the simple one.
+- No `bg-[var(--…-soft)]/55`: Chrome 105 and Safari 15 ignore the `/55` and paint the whole tint. Use a
+  `-faint` colour from `index.css`; `tests/tints.test.mjs` watches this.
 - Every text exists in Finnish and English (`src/i18n/translations.ts`), and works in light and dark.
 - Real data only: no invented prices, drivers or rewards.
 - No new dependencies without asking the owner.

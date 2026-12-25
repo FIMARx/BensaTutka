@@ -375,7 +375,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 key={q.id}
                 className={`p-2.5 rounded-xl border transition-colors ${
                   q.completed
-                    ? 'bg-[var(--signal-best-bg)]/55 border-[var(--signal-best)]/25'
+                    ? 'bg-[var(--signal-best-faint)] border-[var(--signal-best)]/25'
                     : 'bg-[var(--bg-elevated)]/55 border-[var(--border-subtle)]'
                 }`}
               >
@@ -611,7 +611,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         </div>
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/45 overflow-hidden">
-          <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--signal-best-bg)]/60 border-b border-[var(--signal-best)]/20 text-[12px] font-bold text-[var(--signal-best)]">
+          <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--signal-best-faint)] border-b border-[var(--signal-best)]/20 text-[12px] font-bold text-[var(--signal-best)]">
             <span className="inline-flex items-center gap-1">
               <ArrowUp size={11} weight="bold" />
               <span>{fi ? 'Viikon kärkikolmikko' : 'This week’s top 3'}</span>
@@ -648,9 +648,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     <div
                       className={`flex items-center justify-between gap-2.5 px-3 py-2.5 ${
                         drv.isCurrentUser
-                          ? 'bg-[var(--accent-primary-soft)]/55 border-l-2 border-l-[var(--accent-primary)]'
-                          : rank <= 3
-                          ? 'bg-[var(--signal-best-bg)]/18'
+                          ? 'bg-[var(--accent-primary-faint)] border-l-2 border-l-[var(--accent-primary)]'
                           : ''
                       }`}
                     >

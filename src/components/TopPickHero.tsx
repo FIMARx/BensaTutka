@@ -202,7 +202,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
       </div>
 
       {/* Plain-English Proof: Why #1 actually beats cheaper signs further away */}
-      <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-[var(--signal-best-bg)]/80 border border-[var(--signal-best)]/20 text-xs text-[var(--text-primary)] leading-snug">
+      <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-[var(--signal-best-bg)] border border-[var(--signal-best)]/20 text-xs text-[var(--text-primary)] leading-snug">
         <CheckCircle
           size={15}
           weight="duotone"

@@ -598,7 +598,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* 2-Tap Safe Reset Confirmation */}
         {confirmingReset ? (
-          <div className="p-3 rounded-lg bg-[var(--signal-danger-bg)]/60 border border-[var(--signal-danger)]/30 space-y-2.5">
+          <div className="p-3 rounded-lg bg-[var(--signal-danger-faint)] border border-[var(--signal-danger)]/30 space-y-2.5">
             <div className="flex items-start gap-2 text-xs text-[var(--text-primary)]">
               <Warning
                 size={15}
