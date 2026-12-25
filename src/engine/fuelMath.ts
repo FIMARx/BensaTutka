@@ -361,15 +361,6 @@ function scoreAntiTrollFromPeers(
     );
   }
 
-  if (entry.reporterTrust < 40) {
-    score -= 14;
-    reasons.push(
-      fi
-        ? `Ilmoittajan luottamus on matala (${entry.reporterTrust}/100).`
-        : `The reporter has a low trust score (${entry.reporterTrust}/100).`
-    );
-  }
-
   const isSuspected =
     score < 42 || isImpossible || (deviationEur <= -0.14 && !entry.photoVerified);
 

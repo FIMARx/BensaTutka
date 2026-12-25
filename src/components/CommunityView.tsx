@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef } from 'react';
 import {
   ArrowUp,
   Camera,
@@ -23,6 +23,7 @@ import {
   findNearbyStaleBounties,
   getBadgeStarProgress,
   getDriverProgress,
+  leagueTier,
   type DriverStats,
   type LeaderboardDriver,
 } from '../engine/gamification';
@@ -40,8 +41,6 @@ interface CommunityViewProps {
   driverStats: DriverStats;
   userStanding: ReporterStandingSummary;
   allStations: Station[];
-  /** Town used for the local leaderboard */
-  city: string;
   nearbyEvaluated: EvaluatedStation[];
   liveLeaderboardDrivers: LeaderboardDriver[];
   crownsHeld: number;
@@ -60,7 +59,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   driverStats,
   userStanding,
   allStations,
-  city,
   nearbyEvaluated,
   liveLeaderboardDrivers,
   crownsHeld,
@@ -73,7 +71,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   onSignIn,
 }) => {
   const fi = lang === 'fi';
-  const [scope, setScope] = useState<'local' | 'finland'>('local');
   const avatar = useAvatarPicker(onChangeAvatar, lang);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -107,15 +104,13 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const leaderboard = useMemo(
     () =>
       buildWeeklyLeaderboard({
-        scope,
-        userCity: city,
         userHandle: handle,
         userAvatar: account?.avatarDataUrl,
         userStats: driverStats,
         liveDrivers: liveLeaderboardDrivers,
         includeCurrentUser: Boolean(account),
       }),
-    [scope, city, handle, account, driverStats, liveLeaderboardDrivers]
+    [handle, account, driverStats, liveLeaderboardDrivers]
   );
 
   const userRankPos = account ? leaderboard.findIndex((d) => d.isCurrentUser) + 1 : 0;
@@ -583,31 +578,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               {fi ? 'Viikon aktiivisimmat' : 'Weekly Leaderboard'}
             </h3>
           </div>
-
-          <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
-            <button
-              type="button"
-              onClick={() => setScope('local')}
-              className={`px-2.5 h-7 rounded-md text-[12px] font-semibold transition-colors cursor-pointer ${
-                scope === 'local'
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)]'
-                  : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {city}
-            </button>
-            <button
-              type="button"
-              onClick={() => setScope('finland')}
-              className={`px-2.5 h-7 rounded-md text-[12px] font-semibold transition-colors cursor-pointer ${
-                scope === 'finland'
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)]'
-                  : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {fi ? 'Suomi' : 'Finland'}
-            </button>
-          </div>
         </div>
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/45 overflow-hidden">
@@ -633,7 +603,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             ) : (
               leaderboard.slice(0, 8).map((drv, idx) => {
                 const rank = idx + 1;
-                const drvProgress = getDriverProgress(drv.xp);
+                const tier = leagueTier(drv.league);
                 const rankColor =
                   rank === 1
                     ? 'text-[var(--signal-gold)]'
@@ -644,7 +614,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     : 'text-[var(--text-muted)]';
 
                 return (
-                  <React.Fragment key={drv.id}>
+                  <React.Fragment key={drv.handle}>
                     <div
                       className={`flex items-center justify-between gap-2.5 px-3 py-2.5 ${
                         drv.isCurrentUser
@@ -661,7 +631,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                         <DriverAvatar
                           handle={drv.handle}
                           avatarDataUrl={drv.avatarDataUrl}
-                          tier={drvProgress.tier.id}
+                          tier={tier.id}
                           size="sm"
                         />
                         <div className="min-w-0">
@@ -674,13 +644,10 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                                 {fi ? 'Sinä' : 'You'}
                               </span>
                             )}
-                            <RankCrest tier={drvProgress.tier.id} size={17} />
+                            <RankCrest tier={tier.id} size={17} />
                           </div>
                           <div className="text-[12px] text-[var(--text-muted)]">
-                            {fi ? drvProgress.fullTierLabelFi : drvProgress.fullTierLabelEn} ·{' '}
-                            <span className="font-telemetry">
-                              {drv.xp.toLocaleString(fi ? 'fi-FI' : 'en-US')} XP
-                            </span>
+                            {fi ? tier.nameFi : tier.nameEn}
                           </div>
                         </div>
                       </div>

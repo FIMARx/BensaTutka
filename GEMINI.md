@@ -79,6 +79,19 @@ phone lay on its side, and Back left the app. Computers keep their layout.
 | "Me" offers to install the app | A button in Chrome, the two steps in words on iPhones, nothing when it is installed. | `engine/install.ts`, `hooks/useInstall.ts`, `MeView.tsx` |
 | PNG icons for the home screen | Drawn from `icon.svg` with `node scripts/make-icons.mjs`. | `public/icons/`, `manifest.webmanifest` |
 
+### 25 December 2026: prices and crowns without names (part 2a)
+
+**This version needs the database file `docs/database/2026-12-25-phase-2a.sql`. Apply that first, then
+publish the app.** The other way round, crowns, ranks and price history stay empty.
+
+| Change | Why | Where |
+|---|---|---|
+| Prices and crowns name no driver | Where somebody fills up is their own business. A price only knows its report (`reportId`), a crown only its league. Never show a name next to a station. | `types/fuel.ts`, `engine/gamification.ts`, `StationDetailPanel.tsx` |
+| Ranks, crowns and price history come from three functions of the database | `weekly_board`, `station_crowns`, `recent_prices`. The app no longer reads the tables of other drivers. The rule for crowns moved there too, so `stationMayors.ts` is gone. | `services/bensatutkaDb.ts` |
+| The ranking list is a few hours behind and has no town list | On purpose. The driver's own number is always up to date. Towns come back in phase 3, for drivers who agree to it. | `CommunityView.tsx` |
+| Prices are read with `select('*')` | A column that is missing must not cost all prices. | `services/bensatutkaDb.ts` |
+| Leagues have the same limits in the app and in the database | Change `RANK_TIERS` and both functions together; a test watches the numbers. | `engine/gamification.test.ts` |
+
 ## What comes next
 
 The owner approved a plan in several phases: phones first, then voting and points, leagues, driver
@@ -89,9 +102,12 @@ phones yet.
 - The whole plan: `docs/superpowers/specs/2026-12-25-better-than-tankille-design.md`
 - Phase 1, task by task, with ticks for what is done:
   `docs/superpowers/plans/2026-12-25-phase-1-phones.md`
+- Phase 2, task by task: `docs/superpowers/plans/2026-12-25-phase-2-votes-and-points.md`. Part 2a is
+  built; the rules for points (2b) and the new question at the station (2c) come next.
 - Sketches of the new phone screens: `docs/superpowers/specs/2026-12-25-phone-screens.html`
 - The first round of fixes: `docs/superpowers/plans/2026-12-24-firefox-librewolf-and-bug-fixes.md`
-- Database changes that are written and tested but **not applied**: `docs/database/`
+- Database changes that are written and tested but **not applied**: `docs/database/`. Their tests run
+  on a copy: `docs/database/tests/`
 
 ## How to work here
 

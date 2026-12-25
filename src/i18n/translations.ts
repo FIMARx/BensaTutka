@@ -89,7 +89,6 @@ export interface Translations {
   detourTrapTitle: string;
   vsNearbyMedian: (signedCents: string) => string;
   vsNationalMedian: (signedCents: string) => string;
-  reportedBy: (name: string) => string;
   photoOcrBadge: string;
   accurateBtn: (count: number) => string;
   wrongBtn: (count: number) => string;
@@ -235,7 +234,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     detourTrapTitle: 'Not worth the detour',
     vsNearbyMedian: (signedCents) => `${signedCents} c/L vs nearby`,
     vsNationalMedian: (signedCents) => `${signedCents} c/L vs all Finland`,
-    reportedBy: (name) => `by ${name}`,
     photoOcrBadge: 'Photo OCR',
     accurateBtn: (count) => `Accurate (${count})`,
     wrongBtn: (count) => `Wrong (${count})`,
@@ -378,7 +376,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     detourTrapTitle: 'Ei kannata ajaa',
     vsNearbyMedian: (signedCents) => `${signedCents} snt/L lähialueesta`,
     vsNationalMedian: (signedCents) => `${signedCents} snt/L koko maasta`,
-    reportedBy: (name) => `ilmoitti ${name}`,
     photoOcrBadge: 'Kuva-OCR',
     accurateBtn: (count) => `Oikein (${count})`,
     wrongBtn: (count) => `Väärin (${count})`,

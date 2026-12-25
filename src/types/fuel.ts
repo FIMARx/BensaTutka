@@ -94,9 +94,8 @@ export interface PriceEntry {
   price: number;
   previousPrice: number;
   updatedAt: string; // ISO timestamp
-  reporter: string;
-  reporterId?: string;
-  reporterTrust: number; // 0..100
+  /** The report it came from; null for an earlier price that was brought back. It names no driver. */
+  reportId: number | null;
   confirmations: number;
   flags: number;
   photoVerified: boolean;

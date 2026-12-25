@@ -165,6 +165,15 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
       : antiTroll.medianOf === 'national'
       ? t.vsNationalMedian(signedMedianCents)
       : null;
+  const priceOrigin = isOwnPrice
+    ? lang === 'fi'
+      ? 'Oma ilmoituksesi'
+      : 'Your report'
+    : priceEntry?.source === 'station_feed'
+    ? lang === 'fi'
+      ? 'Aiempi hinta palautettu'
+      : 'Earlier price restored'
+    : null;
 
   const deltaEur = item.netSavingsVsLocalMedianEur;
   const savesClearly = deltaEur > 0.05;
@@ -510,18 +519,12 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--text-secondary)]">
                 <span className="truncate">
                   {comparison && (
-                    <>
-                      <span className="font-telemetry font-semibold text-[var(--text-primary)]">
-                        {comparison}
-                      </span>{' '}
-                      ·{' '}
-                    </>
+                    <span className="font-telemetry font-semibold text-[var(--text-primary)]">
+                      {comparison}
+                    </span>
                   )}
-                  {priceEntry.reporter === 'Restored previous'
-                    ? lang === 'fi'
-                      ? 'Aiempi hinta palautettu'
-                      : 'Earlier price restored'
-                    : t.reportedBy(priceEntry.reporter)}
+                  {comparison && priceOrigin && ' · '}
+                  {priceOrigin}
                 </span>
                 <span className="font-telemetry text-[12px] text-[var(--text-muted)] shrink-0">
                   {antiTroll.score}/100
@@ -587,7 +590,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
           {mayor && (
             <div className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
               <div className="flex items-center gap-2 min-w-0">
-                <RankCrest tier={mayor.mayorTier} size={24} />
+                <RankCrest tier={mayor.mayorTier.id} size={24} />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1 text-xs font-bold text-[var(--text-primary)]">
                     <Crown size={12} weight="fill" className="text-[var(--signal-gold)] shrink-0" />
@@ -600,7 +603,9 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                         ? lang === 'fi'
                           ? 'Aseman kruunu vapaa'
                           : 'Station Crown unclaimed'
-                        : `${lang === 'fi' ? 'Aseman kuningas' : 'Station King'}: ${mayor.mayorHandle}`}
+                        : lang === 'fi'
+                        ? `Aseman kuningas: ${mayor.mayorTier.nameFi}-tason kuski`
+                        : `Station King: ${mayor.mayorTier.nameEn} driver`}
                     </span>
                   </div>
                   <div className="text-[12px] text-[var(--text-muted)]">

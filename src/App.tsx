@@ -360,8 +360,8 @@ export function App() {
   const driverProgress = useMemo(() => getDriverProgress(driverStats.xp), [driverStats.xp]);
   const currentUserStanding = useMemo(() => getReporterStanding(standing, lang), [standing, lang]);
   const crownsHeld = useMemo(
-    () => countUserHeldCrowns(liveMayors ?? {}, account?.id ?? null),
-    [liveMayors, account?.id]
+    () => countUserHeldCrowns(liveMayors ?? {}),
+    [liveMayors]
   );
   const t = TRANSLATIONS[lang];
   const loadingStations = lang === 'fi' ? 'Ladataan asemia…' : 'Loading stations…';
@@ -373,7 +373,6 @@ export function App() {
     : locationMode === 'gps'
     ? t.yourLocation
     : 'Helsinki';
-  const userCity = locationPlace?.city || 'Helsinki';
 
   const [activeRoute, setActiveRoute] = useState<ActiveRoute | null>(null);
   const [recentRoutes, setRecentRoutes] = useState<SavedRouteEntry[]>(() =>
@@ -475,7 +474,8 @@ export function App() {
     });
     void ranks.refresh();
     return ranks.stop;
-  }, [live.status, showsRanks, loadLeaderboard, loadMayors]);
+    // Which crowns are the driver's own depends on who is signed in
+  }, [live.status, showsRanks, account?.id, loadLeaderboard, loadMayors]);
 
   useEffect(() => {
     if (live.status !== 'connected') return;
@@ -1170,7 +1170,6 @@ export function App() {
     event: Omit<XpCelebrationEvent, 'id' | 'unlockedBadges'>,
     { stationId, onlyNews = false }: { stationId?: string; onlyNews?: boolean } = {}
   ) => {
-    const userId = account?.id ?? null;
     const loaded = await withTimeout(Promise.all([loadMayors(), driverStore.refreshDriver()]), 3000).then(
       ([mayors]) => mayors,
       () => null
@@ -1178,17 +1177,17 @@ export function App() {
     const mayors = loaded ?? liveMayors ?? {};
     const mayorsBefore = liveMayors ?? mayors;
     const progress = describeProgress(
-      { stats: driverStats, crowns: countUserHeldCrowns(mayorsBefore, userId) },
+      { stats: driverStats, crowns: countUserHeldCrowns(mayorsBefore) },
       {
         stats: rollStatsToNow(driverStore.getState().stats),
-        crowns: countUserHeldCrowns(mayors, userId),
+        crowns: countUserHeldCrowns(mayors),
       },
       lang
     );
     const tookCrown =
       stationId !== undefined &&
-      mayors[stationId]?.reporterId === userId &&
-      mayorsBefore[stationId]?.reporterId !== userId;
+      mayors[stationId]?.isMine === true &&
+      mayorsBefore[stationId]?.isMine !== true;
     const isNews =
       progress.leveledUp ||
       progress.promotedTier !== undefined ||
@@ -1369,7 +1368,7 @@ export function App() {
 
   /** Confirming a price changes its time but not this key; a new report makes a new key. */
   const ratingKey = (stationId: string, entry: PriceEntry | null | undefined) =>
-    [account?.id, stationId, fuelType, entry?.price, entry?.reporterId].join('|');
+    [account?.id, stationId, fuelType, entry?.price, entry?.reportId].join('|');
 
   const handleVote = async (stationId: string, vote: 'accurate' | 'wrong') => {
     if (!requireVerifiedAuth('vote')) return;
@@ -1420,8 +1419,8 @@ export function App() {
           : 'Price rejected as wrong!',
         reasons: [
           lang === 'fi'
-            ? `${voted.reporter} sai varoituksen väärästä hinnasta`
-            : `${voted.reporter} was warned for the wrong price`,
+            ? 'Ilmoittaja sai varoituksen väärästä hinnasta'
+            : 'The driver who reported it was warned',
         ],
       });
     }
@@ -2672,7 +2671,6 @@ export function App() {
                   driverStats,
                   userStanding: currentUserStanding,
                   allStations: stations,
-                  city: userCity,
                   nearbyEvaluated: allEvaluated,
                   liveLeaderboardDrivers: leaderboard,
                   crownsHeld,
@@ -2898,7 +2896,6 @@ export function App() {
                 liveMayors &&
                 getStationMayor(
                   liveMayors[selectedStation.station.id],
-                  account?.id ?? null,
                   driverStats.stationUpdateCounts[selectedStation.station.id] ?? 0
                 )
               }
@@ -2907,7 +2904,8 @@ export function App() {
                 ratingKey(selectedStation.station.id, selectedStation.priceEntry)
               )}
               isOwnPrice={
-                account !== null && selectedStation.priceEntry?.reporterId === account.id
+                account !== null &&
+                driverStats.ownReportIds.includes(selectedStation.priceEntry?.reportId ?? -1)
               }
               lang={lang}
               t={t}

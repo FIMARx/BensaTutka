@@ -10,6 +10,7 @@ import {
   getBadgeStarProgress,
   getDriverProgress,
   getStationMayor,
+  leagueTier,
   rollStatsToNow,
   type DriverStats,
 } from './gamification';
@@ -51,8 +52,6 @@ describe('BensaTutka 10-League Clash Ladder & Retention Engine', () => {
 
     // Signed-out leaderboard with no real drivers in DB is genuinely empty (zero fake profiles)
     const emptyBoard = buildWeeklyLeaderboard({
-      scope: 'finland',
-      userCity: 'Helsinki',
       userHandle: '',
       userStats: DEFAULT_DRIVER_STATS,
       liveDrivers: [],
@@ -61,17 +60,17 @@ describe('BensaTutka 10-League Clash Ladder & Retention Engine', () => {
     expect(emptyBoard).toHaveLength(0);
 
     const board = buildWeeklyLeaderboard({
-      scope: 'finland',
-      userCity: 'Helsinki',
       userHandle: 'Nuori_M3',
       userStats: stats({ weeklyUpdates: 50, xp: 68500 }),
       liveDrivers: [
-        { id: 'real-1', handle: 'Kuski_TRE', city: 'Tampere', weeklyUpdates: 12, xp: 2400, streakDays: 4 },
+        { handle: 'Kuski_TRE', weeklyUpdates: 12, league: 3 },
+        // The server's row about the driver is hours old; the driver's own numbers are newer
+        { handle: 'nuori_m3', weeklyUpdates: 47, league: 9 },
       ],
     });
     expect(board).toHaveLength(2);
     expect(board[0].handle).toBe('Nuori_M3');
-    expect(board[0].isCurrentUser).toBe(true);
+    expect(board[0]).toMatchObject({ isCurrentUser: true, weeklyUpdates: 50, league: 10 });
   });
 });
 
@@ -159,30 +158,47 @@ describe('describeProgress', () => {
 });
 
 describe('Station crowns', () => {
-  const holder = { reporterId: 'driver-1', handle: 'Kuski_TRE', xp: 2400, updates: 3 };
+  const holder = { updates: 3, league: 3, isMine: false };
 
   it('is free until somebody reports', () => {
-    expect(getStationMayor(undefined, 'driver-2', 0)).toMatchObject({
+    expect(getStationMayor(undefined, 0)).toMatchObject({
       isUnclaimed: true,
-      mayorHandle: null,
       updatesNeededToClaim: 1,
     });
   });
 
   it('stays with its holder on a tie', () => {
-    expect(getStationMayor(holder, 'driver-2', 3)).toMatchObject({
+    expect(getStationMayor(holder, 3)).toMatchObject({
       isUserMayor: false,
-      mayorHandle: 'Kuski_TRE',
-      mayorTier: 'gold',
+      mayorTier: { id: 'gold' },
       updatesNeededToClaim: 1,
     });
-    expect(getStationMayor(holder, 'driver-2', 1).updatesNeededToClaim).toBe(3);
+    expect(getStationMayor(holder, 1).updatesNeededToClaim).toBe(3);
   });
 
-  it('knows the driver by id, not by name', () => {
-    expect(getStationMayor(holder, 'driver-1', 3).isUserMayor).toBe(true);
-    expect(getStationMayor(holder, null, 0).isUserMayor).toBe(false);
-    expect(countUserHeldCrowns({ a: holder, b: { ...holder, reporterId: 'driver-2' } }, 'driver-1')).toBe(1);
-    expect(countUserHeldCrowns({ a: holder }, null)).toBe(0);
+  it('knows which crowns are the driver’s own', () => {
+    const own = { ...holder, isMine: true };
+    expect(getStationMayor(own, 3)).toMatchObject({ isUserMayor: true, updatesNeededToClaim: 0 });
+    expect(countUserHeldCrowns({ a: own, b: holder })).toBe(1);
+    expect(countUserHeldCrowns({})).toBe(0);
+  });
+});
+
+describe('leagueTier', () => {
+  it('counts the leagues from 1, like the server', () => {
+    expect(leagueTier(1).id).toBe('bronze');
+    expect(leagueTier(10).id).toBe('legend');
+  });
+
+  it('stays inside the list whatever the server sends', () => {
+    expect(leagueTier(0).id).toBe('bronze');
+    expect(leagueTier(11).id).toBe('legend');
+  });
+
+  it('has the same limits as the server’s functions', () => {
+    // docs: width_bucket(xp, array[...]) in station_crowns and weekly_board
+    expect(RANK_TIERS.map((tier) => tier.minXp)).toEqual([
+      0, 400, 1200, 2800, 5500, 9500, 16000, 26000, 42000, 65000,
+    ]);
   });
 });

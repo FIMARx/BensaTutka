@@ -7,7 +7,6 @@ import type {
 } from '../types/fuel';
 import type { Language } from '../i18n/translations';
 import { daysBetween, finnishDateKey, finnishWeekKey } from './finnishTime';
-import type { StationMayor } from './stationMayors';
 
 /**
  * The server pays XP for reports, votes and fill-ups, but not yet for finished quests and badge
@@ -113,6 +112,11 @@ export const RANK_TIERS: RankTierDefinition[] = [
     hasDivisions: false,
   },
 ];
+
+/** The league with this number, counted from 1 like the server does. */
+export function leagueTier(league: number): RankTierDefinition {
+  return RANK_TIERS[Math.min(RANK_TIERS.length, Math.max(1, league)) - 1];
+}
 
 export interface BadgeDefinition {
   id: BadgeId;
@@ -333,6 +337,8 @@ export interface DriverStats {
   visitedStationIds: string[];
   visitedCities: string[];
   stationUpdateCounts: Record<string, number>;
+  /** The driver's reports of the last 30 days */
+  ownReportIds: number[];
   weeklyChainsReported: StationBrand[];
   dailyDateKey: string;
   dailyStaleRescues: number;
@@ -352,6 +358,7 @@ export const DEFAULT_DRIVER_STATS: DriverStats = {
   visitedStationIds: [],
   visitedCities: [],
   stationUpdateCounts: {},
+  ownReportIds: [],
   weeklyChainsReported: [],
   dailyDateKey: '',
   dailyStaleRescues: 0,
@@ -375,15 +382,16 @@ export function rollStatsToNow(stats: DriverStats, now = new Date()): DriverStat
   };
 }
 
-export interface LiveStationMayorRecord extends StationMayor {
-  handle: string;
-  xp: number;
+/** Who holds a crown stays unknown: a name next to a station would say where somebody drives. */
+export interface LiveStationMayorRecord {
+  updates: number;
+  league: number;
+  isMine: boolean;
 }
 
 export interface StationMayorStatus {
-  mayorHandle: string | null;
   mayorUpdates: number;
-  mayorTier: RankTierId;
+  mayorTier: RankTierDefinition;
   isUserMayor: boolean;
   isUnclaimed: boolean;
   userUpdates: number;
@@ -393,14 +401,12 @@ export interface StationMayorStatus {
 /** Who holds a station's crown, and how many more reports the driver needs to take it. */
 export function getStationMayor(
   mayor: LiveStationMayorRecord | undefined,
-  userId: string | null,
   userUpdates: number
 ): StationMayorStatus {
-  const isUserMayor = mayor !== undefined && mayor.reporterId === userId;
+  const isUserMayor = mayor?.isMine === true;
   return {
-    mayorHandle: mayor?.handle ?? null,
     mayorUpdates: mayor?.updates ?? 0,
-    mayorTier: getDriverProgress(mayor?.xp ?? 0).tier.id,
+    mayorTier: leagueTier(mayor?.league ?? 1),
     isUserMayor,
     isUnclaimed: !mayor,
     userUpdates,
@@ -408,11 +414,8 @@ export function getStationMayor(
   };
 }
 
-export function countUserHeldCrowns(
-  mayors: Record<string, LiveStationMayorRecord>,
-  userId: string | null
-): number {
-  return Object.values(mayors).filter((mayor) => mayor.reporterId === userId).length;
+export function countUserHeldCrowns(mayors: Record<string, LiveStationMayorRecord>): number {
+  return Object.values(mayors).filter((mayor) => mayor.isMine).length;
 }
 
 export interface BadgeStarProgress {
@@ -574,82 +577,42 @@ export function describeProgress(before: DriverSnapshot, after: DriverSnapshot, 
 }
 
 export interface LeaderboardDriver {
-  id: string;
   handle: string;
-  city: string;
   weeklyUpdates: number;
-  xp: number;
-  streakDays: number;
+  league: number;
   avatarDataUrl?: string;
   isCurrentUser?: boolean;
 }
 
-export function buildWeeklyLeaderboard(params: {
-  scope: 'local' | 'finland';
-  userCity: string;
+/** This week's drivers. The server's numbers are hours old, the signed-in driver's own ones are not. */
+export function buildWeeklyLeaderboard({
+  userHandle,
+  userAvatar,
+  userStats,
+  liveDrivers = [],
+  includeCurrentUser = true,
+}: {
   userHandle: string;
   userAvatar?: string;
   userStats: DriverStats;
   liveDrivers?: LeaderboardDriver[];
   includeCurrentUser?: boolean;
 }): LeaderboardDriver[] {
-  const {
-    scope,
-    userCity,
-    userHandle,
-    userAvatar,
-    userStats,
-    liveDrivers = [],
-    includeCurrentUser = true,
-  } = params;
-
-  const seenHandles = new Set<string>(
-    includeCurrentUser && userHandle ? [userHandle.toLowerCase()] : []
-  );
-  const mergedPeers: LeaderboardDriver[] = [];
-
-  for (const live of liveDrivers) {
-    if (!live.handle) continue;
-    const key = live.handle.toLowerCase();
-    if (seenHandles.has(key)) continue;
-    seenHandles.add(key);
-    mergedPeers.push({ ...live, isCurrentUser: false });
-  }
-
-  let peers = mergedPeers;
-
-  if (scope === 'local' && peers.length > 0) {
-    const metroCities = new Set(['helsinki', 'espoo', 'vantaa', 'kauniainen']);
-    const isMetro = metroCities.has(userCity.toLowerCase());
-    const localPeers = peers.filter((d) =>
-      isMetro
-        ? metroCities.has(d.city.toLowerCase())
-        : d.city.toLowerCase() === userCity.toLowerCase()
-    );
-    peers = localPeers;
-  }
-
-  const list =
+  const own: LeaderboardDriver[] =
     includeCurrentUser && userHandle
       ? [
-          ...peers,
           {
-            id: 'current-driver',
             handle: userHandle,
-            city: userCity,
             weeklyUpdates: userStats.weeklyUpdates,
-            xp: userStats.xp,
-            streakDays: userStats.streakDays,
+            league: RANK_TIERS.indexOf(getDriverProgress(userStats.xp).tier) + 1,
             avatarDataUrl: userAvatar,
             isCurrentUser: true,
           },
         ]
-      : peers;
-
-  return [...list].sort((a, b) => {
-    if (b.weeklyUpdates !== a.weeklyUpdates) return b.weeklyUpdates - a.weeklyUpdates;
-    return b.xp - a.xp;
-  });
+      : [];
+  const ownKey = own[0]?.handle.toLowerCase();
+  const others = liveDrivers.filter((driver) => driver.handle.toLowerCase() !== ownKey);
+  return [...others, ...own].sort((a, b) => b.weeklyUpdates - a.weeklyUpdates || b.league - a.league);
 }
 
 export function findNearbyStaleBounties(

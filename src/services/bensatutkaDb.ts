@@ -12,14 +12,11 @@ import {
   type StationBrand,
   type StationPerk,
 } from '../types/fuel';
-import { finnishWeekKey } from '../engine/finnishTime';
-import { currentStreak } from '../engine/gamification';
 import type { DriverStats, LeaderboardDriver, LiveStationMayorRecord } from '../engine/gamification';
 import { sentFillUpId, type SavedGarage } from '../engine/garage';
 import { applyPriceChanges, type LivePrices, type PriceChange } from '../engine/livePrices';
 import type { ReporterModerationRecord } from '../engine/moderation';
-import { HISTORY_DAYS, type ReportedPrice } from '../engine/priceHistory';
-import { pickStationMayors } from '../engine/stationMayors';
+import type { ReportedPrice } from '../engine/priceHistory';
 import { fetchAllRows } from './paging';
 import { supabase } from './supabaseClient';
 
@@ -49,9 +46,7 @@ interface StationPriceRow {
   fuel_type: FuelType;
   price: number;
   previous_price: number;
-  reporter_id: string | null;
-  reporter_handle: string;
-  reporter_trust: number;
+  report_id?: number | null;
   confirmations: number;
   flags: number;
   photo_verified: boolean;
@@ -60,8 +55,8 @@ interface StationPriceRow {
   updated_at: string;
 }
 
-const PRICE_COLUMNS =
-  'station_id,fuel_type,price,previous_price,reporter_id,reporter_handle,reporter_trust,confirmations,flags,photo_verified,gps_verified,source,updated_at';
+/** Not a list of names: asking for a column that the server lacks would cost all prices. */
+const PRICE_COLUMNS = '*';
 
 function rowToPriceChange(row: StationPriceRow): PriceChange {
   return {
@@ -71,9 +66,7 @@ function rowToPriceChange(row: StationPriceRow): PriceChange {
       price: Number(row.price),
       previousPrice: Number(row.previous_price),
       updatedAt: row.updated_at,
-      reporter: row.reporter_handle || 'Community',
-      reporterId: row.reporter_id ?? undefined,
-      reporterTrust: row.reporter_trust,
+      reportId: row.report_id ?? null,
       confirmations: row.confirmations,
       flags: row.flags,
       photoVerified: row.photo_verified,
@@ -152,16 +145,13 @@ export async function fetchEditedStationPerks(): Promise<Record<string, StationP
 
 /** Daily prices from the last two weeks of reports; empty when nobody has reported. */
 export async function fetchReportedPrices(fuelType: FuelType): Promise<ReportedPrice[]> {
-  const since = daysAgo(HISTORY_DAYS);
   return fetchAllRows<ReportedPrice>(
     (from, to) =>
       db()
-        .from('price_reports')
-        .select('station_id,price,created_at')
-        .eq('fuel_type', fuelType)
-        .gte('created_at', since)
+        .rpc('recent_prices', { p_fuel_type: fuelType })
         .order('created_at')
-        .order('id')
+        .order('station_id')
+        .order('price')
         .range(from, to),
     { maxRows: MAX_ROWS }
   );
@@ -171,56 +161,27 @@ export async function fetchReportedPrices(fuelType: FuelType): Promise<ReportedP
 // Leaderboard and station crowns
 // ---------------------------------------------------------------------------------------------
 
-/** This week's most active drivers. The server clears old weeks only when a driver reports again. */
+/** This week's most active drivers, as the server knew them a few hours ago. */
 export async function fetchLeaderboard(): Promise<LeaderboardDriver[]> {
-  const { data, error } = await db()
-    .from('profiles')
-    .select('id,handle,avatar_url,xp,weekly_updates,streak_days,last_report_date,visited_cities')
-    .eq('weekly_reset_key', finnishWeekKey())
-    .order('weekly_updates', { ascending: false })
-    .order('xp', { ascending: false })
-    .limit(200);
+  const { data, error } = await db().rpc('weekly_board');
   if (error) throw new Error(error.message);
-  return data.map((row) => ({
-    id: row.id as string,
-    handle: row.handle as string,
-    city: (row.visited_cities as string[])[0] ?? 'Suomi',
-    weeklyUpdates: row.weekly_updates as number,
-    xp: row.xp as number,
-    streakDays: currentStreak(row.streak_days as number, row.last_report_date as string | null),
-    avatarDataUrl: ownAvatar(row.avatar_url as string | null),
+  const rows = data as Array<{ handle: string; avatar_url: string | null; updates: number; league: number }>;
+  return rows.map((row) => ({
+    handle: row.handle,
+    weeklyUpdates: row.updates,
+    league: row.league,
+    avatarDataUrl: ownAvatar(row.avatar_url),
   }));
 }
 
 /** Who has reported most at each station during the last 30 days. */
 export async function fetchStationMayors(): Promise<Record<string, LiveStationMayorRecord>> {
-  const since = daysAgo(30);
-  const reports = await fetchAllRows<{ station_id: string; reporter_id: string | null }>(
-    (from, to) =>
-      db()
-        .from('price_reports')
-        .select('station_id,reporter_id')
-        .gte('created_at', since)
-        .order('created_at')
-        .order('id')
-        .range(from, to),
+  const rows = await fetchAllRows<{ station_id: string; updates: number; league: number; is_mine: boolean }>(
+    (from, to) => db().rpc('station_crowns').order('station_id').range(from, to),
     { maxRows: MAX_ROWS }
   );
-  const mayors = pickStationMayors(reports);
-
-  const ids = [...new Set(Object.values(mayors).map((mayor) => mayor.reporterId))];
-  const drivers = new Map<string, { handle: string; xp: number }>();
-  for (let i = 0; i < ids.length; i += 100) {
-    const { data, error } = await db().from('profiles').select('id,handle,xp').in('id', ids.slice(i, i + 100));
-    if (error) throw new Error(error.message);
-    for (const row of data) drivers.set(row.id as string, { handle: row.handle as string, xp: row.xp as number });
-  }
-
   return Object.fromEntries(
-    Object.entries(mayors).flatMap(([stationId, mayor]) => {
-      const driver = drivers.get(mayor.reporterId);
-      return driver ? [[stationId, { ...mayor, ...driver }]] : [];
-    })
+    rows.map((row) => [row.station_id, { updates: row.updates, league: row.league, isMine: row.is_mine }])
   );
 }
 
@@ -277,11 +238,11 @@ async function fetchDriverRecord(user: User): Promise<DriverRecord> {
   const since = daysAgo(30);
   const [profile, reports] = await Promise.all([
     db().from('profiles').select('*').eq('id', user.id).single(),
-    fetchAllRows<{ station_id: string }>(
+    fetchAllRows<{ id: number; station_id: string }>(
       (from, to) =>
         db()
           .from('price_reports')
-          .select('station_id')
+          .select('id,station_id')
           .eq('reporter_id', user.id)
           .gte('created_at', since)
           .order('created_at')
@@ -321,6 +282,7 @@ async function fetchDriverRecord(user: User): Promise<DriverRecord> {
       visitedStationIds: row.visited_station_ids,
       visitedCities: row.visited_cities,
       stationUpdateCounts,
+      ownReportIds: reports.map((report) => report.id),
       weeklyChainsReported: row.weekly_chains,
       dailyDateKey: row.daily_date_key ?? '',
       dailyStaleRescues: row.daily_stale_rescues,

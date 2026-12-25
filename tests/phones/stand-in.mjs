@@ -27,9 +27,7 @@ function prices() {
     fuel_type: '95E10',
     price,
     previous_price: price,
-    reporter_id: null,
-    reporter_handle: 'Test driver',
-    reporter_trust: 80,
+    report_id: 1,
     confirmations: 2,
     flags: 0,
     photo_verified: false,
@@ -80,7 +78,23 @@ function drivers() {
 /** What the database would answer. Everything not listed here is empty. */
 function rows(path, wantsOne) {
   if (path === '/rest/v1/station_prices') return prices();
-  if (path === '/rest/v1/profiles') return wantsOne ? drivers()[0] : drivers();
+  // Drivers can only read their own row
+  if (path === '/rest/v1/profiles') return wantsOne ? drivers()[0] : [];
+  if (path === '/rest/v1/rpc/weekly_board') {
+    return drivers().map((driver, i) => ({
+      handle: driver.handle,
+      avatar_url: null,
+      updates: driver.weekly_updates,
+      league: 6 - i,
+      is_me: i === 0,
+    }));
+  }
+  if (path === '/rest/v1/rpc/station_crowns') {
+    return [
+      { station_id: 'fi-n-404475753', updates: 4, league: 3, is_mine: false },
+      { station_id: 'fi-n-60067916', updates: 2, league: 6, is_mine: true },
+    ];
+  }
   return wantsOne ? null : [];
 }
 
