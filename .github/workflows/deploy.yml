@@ -53,9 +53,50 @@ jobs:
           path: dist
           retention-days: 3
 
+  phones:
+    name: Old phone browsers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # A stand-in answers for the database, and the Turnstile key is Cloudflare's public test key
+      - name: Build for the checks
+        run: npx vite build --outDir dist-phones
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:4180
+          VITE_SUPABASE_PUBLISHABLE_KEY: test-key
+          VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+
+      - name: Safari 15.4 and 16.0, Chrome 105, Firefox 115
+        run: |
+          check() {
+            docker run --rm --ipc=host -v "$PWD:/app:ro" -w /app \
+              -e ENGINES="$2" -e PLAYWRIGHT_DIR=/tmp/pw "mcr.microsoft.com/playwright:v$1-focal" \
+              bash -c "npm install --silent --ignore-scripts --prefix /tmp/pw playwright-core@$1 && node tests/phones/old-engines.mjs" \
+              > "phones-$1.log" 2>&1
+          }
+          check 1.20.2 webkit@15.4 & first=$!
+          check 1.25.2 chromium@105,webkit@16.0 & second=$!
+          check 1.36.2 firefox@115 & third=$!
+          result=0
+          for job in $first $second $third; do wait "$job" || result=1; done
+          cat phones-*.log
+          exit $result
+
   deploy:
     name: Deploy to Cloudflare Workers
-    needs: verify
+    needs: [verify, phones]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
