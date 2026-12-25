@@ -50,3 +50,31 @@ describe('fetchJson', () => {
     await expect(answer).rejects.toThrow();
   });
 });
+
+describe('fetchJson without AbortSignal.any and AbortSignal.timeout (iOS 15, Chrome 105)', () => {
+  const { any, timeout } = AbortSignal;
+  beforeAll(() => {
+    AbortSignal.any = undefined;
+    AbortSignal.timeout = undefined;
+  });
+  afterAll(() => {
+    AbortSignal.any = any;
+    AbortSignal.timeout = timeout;
+  });
+
+  it('returns the answer', async () => {
+    await expect(fetchJson(`${base}/fine`, 2000)).resolves.toEqual({ ok: true });
+  });
+
+  it('gives up when the answer never ends', async () => {
+    await expect(fetchJson(`${base}/stalls`, 150)).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('does not start when the caller has already cancelled', async () => {
+    const caller = new AbortController();
+    caller.abort();
+    await expect(fetchJson(`${base}/fine`, 2000, { signal: caller.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+  });
+});
