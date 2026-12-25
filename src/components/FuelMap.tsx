@@ -1,5 +1,6 @@
 import React, { Component, Suspense, lazy, useCallback, useRef, useState } from 'react';
 import { supportsWebGL2, type MapMemory, type RasterFallbackReason } from '../engine/mapEngine';
+import type { MapCover } from '../engine/mapCover';
 import { withTimeout } from '../engine/withTimeout';
 import type { Language } from '../i18n/translations';
 import type { ActiveRoute, EvaluatedStation } from '../types/fuel';
@@ -28,6 +29,8 @@ export interface FuelMapProps {
   onRequestGps: () => void;
   onMapViewportMoved?: (center: { lat: number; lng: number }) => void;
   hideSuspiciousPrices?: boolean;
+  /** What lies over the map: search, sheet or station panel. Keep it the same object while it is equal. */
+  cover: MapCover;
   lang: Language;
 }
 

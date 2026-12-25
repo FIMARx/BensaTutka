@@ -1,0 +1,222 @@
+import React, { useDeferredValue, useId, useMemo, useState } from 'react';
+import { LocateFixed, Loader2, MapPin, Search, X } from 'lucide-react';
+import { getCleanStationTitle } from '../engine/stationDisplay';
+import { topSearch } from '../engine/topSearch';
+import type { Language } from '../i18n/translations';
+import { FUEL_LABELS, type CityHub, type FuelType, type Station } from '../types/fuel';
+import { ChainBadge } from './BrandIcons';
+
+interface FuelTabsProps {
+  fuelType: FuelType;
+  lang: Language;
+  onChange: (fuel: FuelType) => void;
+  className?: string;
+}
+
+/** The four fuels, each a quarter of the width. */
+export const FuelTabs: React.FC<FuelTabsProps> = ({ fuelType, lang, onChange, className = '' }) => (
+  <div
+    role="group"
+    aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
+    className={`grid grid-cols-4 bg-[var(--bg-surface)] ${className}`}
+  >
+    {(Object.keys(FUEL_LABELS) as FuelType[]).map((fuel) => {
+      const isActive = fuel === fuelType;
+      return (
+        <button
+          key={fuel}
+          type="button"
+          onClick={() => onChange(fuel)}
+          aria-pressed={isActive}
+          className={`relative h-11 text-[13px] cursor-pointer ${
+            isActive ? 'font-bold text-[var(--text-primary)]' : 'font-medium text-[var(--text-secondary)]'
+          }`}
+        >
+          {FUEL_LABELS[fuel].short}
+          {isActive && (
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[var(--accent-primary)]"
+            />
+          )}
+        </button>
+      );
+    })}
+  </div>
+);
+
+interface PhoneTopBarProps {
+  stations: Station[];
+  /** Where prices are looked for now, like "Helsinki" */
+  locationLabel: string;
+  isLocating: boolean;
+  hasGps: boolean;
+  lang: Language;
+  onLocate: () => void;
+  onPickStation: (id: string) => void;
+  onPickPlace: (place: CityHub) => void;
+  className?: string;
+  /** What stands below the search field */
+  children?: React.ReactNode;
+}
+
+type Option = { key: string; pick: () => void; station?: Station; place?: CityHub };
+
+/** The search over the map. A station opens, a place moves the map there. */
+export const PhoneTopBar: React.FC<PhoneTopBarProps> = ({
+  stations,
+  locationLabel,
+  isLocating,
+  hasGps,
+  lang,
+  onLocate,
+  onPickStation,
+  onPickPlace,
+  className = '',
+  children,
+}) => {
+  const fi = lang === 'fi';
+  const id = useId();
+  const [query, setQuery] = useState('');
+  const [isOpen, setIsOpen] = useState(false);
+  const [highlighted, setHighlighted] = useState(0);
+  // Typing stays quick on old phones: the list follows when there is time
+  const lateQuery = useDeferredValue(query);
+  const found = useMemo(() => topSearch(lateQuery, stations), [lateQuery, stations]);
+  const options: Option[] = [
+    ...found.places.map((place) => ({ key: place.id, place, pick: () => onPickPlace(place) })),
+    ...found.stations.map((station) => ({ key: station.id, station, pick: () => onPickStation(station.id) })),
+  ];
+  const hasQuery = lateQuery.trim().length >= 2;
+  const showsList = isOpen && hasQuery;
+
+  const choose = (option: Option | undefined) => {
+    if (!option) return;
+    setQuery('');
+    setIsOpen(false);
+    (document.activeElement as HTMLElement | null)?.blur();
+    option.pick();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      setHighlighted((n) => Math.min(options.length - 1, Math.max(0, n + step)));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (showsList) choose(options[highlighted]);
+    } else if (e.key === 'Escape') {
+      setIsOpen(false);
+    }
+  };
+
+  const label = fi ? 'Hae asema tai paikka' : 'Search a station or place';
+  const locateLabel = fi ? `Paikanna minut (nyt ${locationLabel})` : `Find my location (now ${locationLabel})`;
+
+  return (
+    <search className={className}>
+      <div className="relative flex items-center h-12 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-[var(--shadow-md)]">
+        <Search className="w-[18px] h-[18px] ml-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+        <input
+          id={`${id}-field`}
+          type="text"
+          inputMode="search"
+          enterKeyHint="search"
+          role="combobox"
+          aria-label={label}
+          aria-expanded={showsList}
+          aria-controls={`${id}-list`}
+          aria-autocomplete="list"
+          aria-activedescendant={showsList && options.length > 0 ? `${id}-${highlighted}` : undefined}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder={label}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setHighlighted(0);
+            setIsOpen(true);
+          }}
+          onFocus={() => setIsOpen(true)}
+          onBlur={() => setIsOpen(false)}
+          onKeyDown={handleKeyDown}
+          className="flex-1 min-w-0 h-full px-2.5 bg-transparent text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+        />
+        {query ? (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            aria-label={fi ? 'Tyhjennä haku' : 'Clear the search'}
+            className="w-12 h-full shrink-0 inline-flex items-center justify-center text-[var(--text-secondary)] cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onLocate}
+            aria-label={locateLabel}
+            title={locateLabel}
+            className="w-12 h-full shrink-0 inline-flex items-center justify-center border-l border-[var(--border-subtle)] cursor-pointer"
+          >
+            {isLocating ? (
+              <Loader2 className="w-5 h-5 animate-spin text-[var(--text-muted)]" />
+            ) : (
+              <LocateFixed
+                className={`w-5 h-5 ${hasGps ? 'text-[var(--signal-best)]' : 'text-[var(--text-secondary)]'}`}
+              />
+            )}
+          </button>
+        )}
+
+        {showsList && (
+          <div
+            id={`${id}-list`}
+            role="listbox"
+            aria-label={label}
+            className="absolute inset-x-0 top-full mt-1.5 z-40 max-h-[min(60vh,420px)] sideways:max-h-[230px] overflow-y-auto py-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)]"
+          >
+            {options.map((option, i) => (
+              <button
+                key={option.key}
+                id={`${id}-${i}`}
+                type="button"
+                role="option"
+                tabIndex={-1}
+                aria-selected={i === highlighted}
+                // Before the field loses the focus, which closes the list
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => choose(option)}
+                className={`w-full flex items-center gap-3 px-3.5 min-h-[48px] py-1.5 text-left cursor-pointer ${
+                  i === highlighted ? 'bg-[var(--bg-elevated)]' : ''
+                }`}
+              >
+                {option.station ? (
+                  <ChainBadge brand={option.station.brand} size="sm" />
+                ) : (
+                  <MapPin className="w-5 h-5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                )}
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold break-words">
+                    {option.station ? getCleanStationTitle(option.station) : option.place?.name}
+                  </span>
+                  <span className="block text-xs text-[var(--text-secondary)] break-words">
+                    {option.station ? option.station.address || option.station.city : option.place?.region}
+                  </span>
+                </span>
+              </button>
+            ))}
+            {options.length === 0 && (
+              <p className="px-3.5 py-3 text-sm text-[var(--text-secondary)]">
+                {fi ? 'Ei löytynyt. Kokeile kaupunkia tai ketjua.' : 'Nothing found. Try a town or a chain.'}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+      {children}
+    </search>
+  );
+};

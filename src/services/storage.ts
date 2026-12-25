@@ -7,6 +7,7 @@ export const STORAGE_KEYS = {
   easyRead: 'bensatutka_v1_easy_read',
   navApp: 'bensatutka_v1_nav_app',
   mapLayer: 'bensatutka_v1_map_layer',
+  sheet: 'bensatutka_v1_sheet',
   account: 'bensatutka_v1_account',
   recentRoutes: 'bensatutka_v1_recent_routes',
   hideTrolls: 'bensatutka_v1_hide_trolls',

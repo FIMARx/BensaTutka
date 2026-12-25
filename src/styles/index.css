@@ -2,6 +2,11 @@
 @import "tailwindcss" source("../");
 @import "maplibre-gl/dist/maplibre-gl.css";
 
+/* Tablets and computers, and a phone on its side. Without either: a phone upright.
+   The same limits as src/engine/layout.ts. */
+@custom-variant wide (@media (min-width: 768px) and (min-height: 501px));
+@custom-variant sideways (@media (max-height: 500px) and (min-width: 560px));
+
 /* ============================================================================
    BensaTutka — Nordic Tarmac & Instrument Cluster Design System
    Flat hairline hierarchy · Tactile controls · Zero nested-card noise
@@ -40,9 +45,12 @@
   --btn-primary-fg: light-dark(#FFFFFF, #0B0C0E);
 
   /* Signature Automotive Cluster Accent (Classic Nordic/BMW Instrument Amber) */
-  --accent-primary: light-dark(#D94E0A, #FF6B1A);
-  --accent-primary-hover: light-dark(#B84006, #FF813D);
-  --accent-primary-soft: light-dark(rgba(217, 78, 10, 0.10), rgba(255, 107, 26, 0.14));
+  --accent-primary: light-dark(#C2410C, #FF6B1A);
+  --accent-primary-hover: light-dark(#A8380A, #FF813D);
+  --accent-primary-soft: light-dark(rgba(194, 65, 12, 0.10), rgba(255, 107, 26, 0.14));
+  /* Orange letters need more contrast than orange areas; and what stands on orange or red */
+  --accent-text: light-dark(#A8380A, #FF6B1A);
+  --on-accent: light-dark(#FFFFFF, #0B0C0E);
 
   /* Semantic Telemetry (restrained — text/dot/hairline, never noisy washes) */
   --signal-best: light-dark(#047857, #34D399);
@@ -203,6 +211,44 @@ input[type="range"].bt-slider::-moz-range-thumb {
   inset: 0;
 }
 
+/* The panel over the map on phones (PhoneSheet.tsx) */
+.bt-sheet {
+  border-radius: 18px 18px 0 0;
+  box-shadow: var(--shadow-lg);
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+
+.bt-sheet__edge {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Easier to hit than it looks: 8 px more above and below */
+.bt-sheet__edge::after {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+
+.bt-sheet__grip {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 40px;
+  height: 4px;
+  margin-left: -20px;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-sheet {
+    transition: none;
+  }
+}
+
 /* Native <dialog> modal best practices from Modern Web Guidance */
 dialog.bt-dialog {
   padding: 0;
@@ -279,19 +325,35 @@ dialog.bt-dialog::backdrop {
   color: var(--text-secondary) !important;
 }
 
-/* A phone on its side: pinching zooms, and these buttons would cover the location button */
-@media (max-width: 767px) and (max-height: 480px) {
+/* On a phone pinching zooms, and these buttons would take the little room there is */
+@media (max-width: 767px), (max-height: 500px) {
   .maplibregl-ctrl-group,
   .leaflet-control-zoom {
     display: none !important;
   }
 }
 
-@media (min-width: 768px) {
-  .bt-map--inspector-open .maplibregl-ctrl-bottom-right {
-    right: 380px !important;
-    transition: right 200ms ease;
-  }
+/* The map's own things stay clear of what lies over it (src/engine/mapCover.ts) */
+.bt-map-controls {
+  top: calc(var(--map-top, 0px) + 14px);
+  right: calc(var(--map-right, 0px) + 14px);
+  transition: right 200ms ease;
+}
+
+.bt-map-notice {
+  bottom: calc(var(--map-bottom, 0px) + 16px);
+}
+
+.maplibregl-ctrl-bottom-right,
+.maplibregl-ctrl-bottom-left,
+.bt-raster .leaflet-bottom {
+  bottom: var(--map-bottom, 0px) !important;
+}
+
+.maplibregl-ctrl-bottom-right,
+.bt-raster .leaflet-right {
+  right: var(--map-right, 0px) !important;
+  transition: right 200ms ease;
 }
 
 /* Crisp Apple-Maps / Airbnb Rounded Pill Markers */
@@ -444,12 +506,6 @@ html.bt-easy-read .bt-hide-easy {
 .bt-raster .leaflet-marker-pane .bt-pin__logo img {
   width: 100%;
   height: 100%;
-}
-
-@media (min-width: 768px) {
-  .bt-raster.bt-map--inspector-open .leaflet-bottom.leaflet-right {
-    right: 380px;
-  }
 }
 
 .bt-raster-pin {

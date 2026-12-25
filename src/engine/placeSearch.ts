@@ -4,7 +4,7 @@ import type { CityHub } from '../types/fuel';
 const MOST_PLACES = 8;
 
 /** Lower case without accents, so that "jyvaskyla" finds Jyväskylä. */
-const plain = (text: string) =>
+export const plain = (text: string) =>
   text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
 
 const beginsWith = (place: CityHub, query: string) => plain(place.name).startsWith(plain(query));

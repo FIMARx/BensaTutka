@@ -11,6 +11,7 @@ import {
   toVectorZoom,
   type RasterFallbackReason,
 } from '../engine/mapEngine';
+import { coverStyle, visibleMiddle } from '../engine/mapCover';
 import { BRAND_COLORS, type EvaluatedStation } from '../types/fuel';
 import type { MapEngineProps } from './FuelMap';
 import { createPinButton, createRouteEndpoint } from './mapPins';
@@ -22,7 +23,6 @@ interface RasterFallbackMapProps extends MapEngineProps {
 }
 
 const PILL_MIN_ZOOM = 11;
-const INSPECTOR_WIDTH_PX = 380;
 const NOTICE_VISIBLE_MS = 12_000;
 
 function link(href: string, text: string): string {
@@ -83,6 +83,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
   onMapViewportMoved,
   hideSuspiciousPrices = false,
   reason,
+  cover,
   lang,
   memory,
   onTryFullMap,
@@ -109,6 +110,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
     lang,
     onSelectStation,
     onMapViewportMoved,
+    cover,
   });
   latest.current = {
     stations,
@@ -119,11 +121,8 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
     lang,
     onSelectStation,
     onMapViewportMoved,
+    cover,
   };
-
-  /** Width of the map hidden behind the open station panel (it covers the whole map on phones). */
-  const coveredPx = () =>
-    latest.current.selectedStationId && window.innerWidth >= 768 ? INSPECTOR_WIDTH_PX : 0;
 
   const syncPins = useCallback(() => {
     const map = mapRef.current;
@@ -221,6 +220,10 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
       preferCanvas: true,
     });
     map.attributionControl.setPrefix(false);
+    // The remembered place belongs into the middle of what can be seen, not of the whole map
+    const middle = visibleMiddle(latest.current.cover);
+    const place = map.project([start.lat, start.lng]).subtract([middle.x, middle.y]);
+    map.setView(map.unproject(place), map.getZoom(), { animate: false });
 
     pinLayerRef.current = L.layerGroup().addTo(map);
     routeLayerRef.current = L.layerGroup().addTo(map);
@@ -229,7 +232,8 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
     map.on('moveend', () => {
       syncPins();
       const size = map.getSize();
-      const c = map.containerPointToLatLng([(size.x - coveredPx()) / 2, size.y / 2]);
+      const middle = visibleMiddle(latest.current.cover);
+      const c = map.containerPointToLatLng([size.x / 2 + middle.x, size.y / 2 + middle.y]);
       memory.current.view = { lat: c.lat, lng: c.lng, zoom: toVectorZoom(map.getZoom()) };
       latest.current.onMapViewportMoved?.({ lat: c.lat, lng: c.lng });
     });
@@ -341,7 +345,8 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
           ? Math.max(map.getZoom(), requested)
           : requested;
       const target = map.project([focusTarget.lat, focusTarget.lng], zoom);
-      map.setView(map.unproject(target.add([coveredPx() / 2, 0]), zoom), zoom);
+      const middle = visibleMiddle(latest.current.cover);
+      map.setView(map.unproject(target.subtract([middle.x, middle.y]), zoom), zoom);
     });
   }, [focusTarget, memory, moves]);
 
@@ -369,9 +374,11 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
     if (memory.current.fittedRoute === activeRoute.coordinates) return;
     moves.run(() => {
       memory.current.fittedRoute = activeRoute.coordinates;
+      const { cover } = latest.current;
+      const edge = cover.bottom > 0 ? { x: 28, y: 28 } : { x: 50, y: 65 };
       map.fitBounds(drawn.getBounds(), {
-        paddingTopLeft: [50, 70],
-        paddingBottomRight: [50 + coveredPx(), 60],
+        paddingTopLeft: [edge.x + cover.left, edge.y + cover.top],
+        paddingBottomRight: [edge.x + cover.right, edge.y + cover.bottom],
       });
     });
   }, [activeRoute, memory, moves]);
@@ -384,7 +391,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
   }, [noticeOpen]);
 
   const controlClass =
-    'w-10 h-10 inline-flex items-center justify-center transition-colors cursor-pointer';
+    'w-11 h-11 wide:w-10 wide:h-10 items-center justify-center transition-colors cursor-pointer';
   const idleControl = 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]';
   const activeControl = 'text-[var(--accent-primary)] bg-[var(--accent-primary-soft)]';
   const layerLabel = satellite
@@ -401,14 +408,15 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
     <div
       className={`relative w-full h-full overflow-hidden bg-[var(--bg-canvas)] bt-raster ${
         resolvedTheme === 'dark' && !satellite ? 'bt-raster--dark' : ''
-      } ${selectedStationId ? 'bt-map--inspector-open' : ''}`}
+      }`}
+      style={coverStyle(cover)}
     >
       <div ref={containerRef} className="w-full h-full" />
 
       {(tilesFailed || noticeOpen) && (
         <div
           role="status"
-          className={`absolute left-3.5 bottom-[152px] md:bottom-4 z-[1000] flex items-start gap-2 px-3 py-2 rounded-xl bg-[var(--bg-surface)]/95 backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] text-[11px] leading-snug text-[var(--text-secondary)] max-w-[min(320px,calc(100%-90px))]`}
+          className={`bt-map-notice absolute left-3.5 z-[1000] flex items-start gap-2 px-3 py-2 rounded-xl bg-[var(--bg-surface)]/95 backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] text-[11px] leading-snug text-[var(--text-secondary)] max-w-[min(320px,calc(100%-90px))]`}
         >
           <Info
             size={15}
@@ -463,9 +471,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
       )}
 
       <div
-        className={`absolute top-3.5 z-[1000] flex flex-col rounded-xl overflow-hidden bg-[var(--bg-surface)]/92 backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] divide-y divide-[var(--border-subtle)] transition-[right] duration-200 ${
-          selectedStationId ? 'right-3.5 md:right-[394px]' : 'right-3.5'
-        }`}
+        className="bt-map-controls absolute z-[1000] flex flex-col rounded-xl overflow-hidden bg-[var(--bg-surface)]/92 backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] divide-y divide-[var(--border-subtle)]"
       >
         <button
           type="button"
@@ -473,7 +479,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
           aria-pressed={satellite}
           aria-label={layerLabel}
           title={layerLabel}
-          className={`${controlClass} ${satellite ? activeControl : idleControl}`}
+          className={`inline-flex ${controlClass} ${satellite ? activeControl : idleControl}`}
         >
           {satellite ? <MapTrifold size={19} weight="duotone" /> : <GlobeHemisphereWest size={19} />}
         </button>
@@ -482,7 +488,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
           onClick={onRequestGps}
           aria-label={gpsLabel}
           title={gpsLabel}
-          className={`${controlClass} ${idleControl}`}
+          className={`hidden wide:inline-flex ${controlClass} ${idleControl}`}
         >
           <Crosshair size={19} />
         </button>
@@ -492,7 +498,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
           aria-expanded={noticeOpen}
           aria-label={infoLabel}
           title={infoLabel}
-          className={`${controlClass} ${idleControl}`}
+          className={`inline-flex ${controlClass} ${idleControl}`}
         >
           <Info size={19} />
         </button>

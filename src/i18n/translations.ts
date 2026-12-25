@@ -11,6 +11,9 @@ export interface Translations {
   navDiscounts: string;
   navGarage: string;
   navSettings: string;
+  navMap: string;
+  navReport: string;
+  navMe: string;
 
   // Header
   reportPrice: string;
@@ -50,8 +53,6 @@ export interface Translations {
   radarHintFillSoon: string;
   radarHintWatch: string;
   radarHintWait: string;
-  mapToggleList: (count: number | null) => string;
-  mapToggleMap: string;
   bestNetPill: string;
   bestRoutePill: string;
   searchThisArea: string;
@@ -141,6 +142,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     navDiscounts: 'Discounts',
     navGarage: 'Garage',
     navSettings: 'Settings',
+    navMap: 'Map',
+    navReport: 'Report',
+    navMe: 'Me',
 
     reportPrice: 'Report price',
     locating: 'Locating...',
@@ -178,8 +182,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     radarHintFillSoon: 'Prices often rise mid-week — fill up today',
     radarHintWatch: 'Good price window today',
     radarHintWait: 'Prices drifting down — no rush',
-    mapToggleList: (n) => (n === null ? 'List' : `List (${n})`),
-    mapToggleMap: 'Map',
     bestNetPill: 'Best choice',
     bestRoutePill: 'Best highway stop',
     searchThisArea: 'Search this area',
@@ -283,6 +285,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     navDiscounts: 'Edut',
     navGarage: 'Autotalli',
     navSettings: 'Asetukset',
+    navMap: 'Kartta',
+    navReport: 'Ilmoita',
+    navMe: 'Minä',
 
     reportPrice: 'Ilmoita hinta',
     locating: 'Paikannetaan...',
@@ -320,8 +325,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     radarHintFillSoon: 'Hinnat nousevat usein keskiviikkona — tankkaa tänään',
     radarHintWatch: 'Hyvä hetki tankata tänään',
     radarHintWait: 'Hinnat laskussa — ei kiirettä',
-    mapToggleList: (n) => (n === null ? 'Lista' : `Lista (${n})`),
-    mapToggleMap: 'Kartta',
     bestNetPill: 'Paras valinta',
     bestRoutePill: 'Paras pysähdys reitillä',
     searchThisArea: 'Hae tältä alueelta',

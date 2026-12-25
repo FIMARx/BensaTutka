@@ -3,10 +3,8 @@ import {
   AlertTriangle,
   Car,
   Flame,
-  List,
   Loader2,
   LocateFixed,
-  Map as MapIcon,
   Plus,
   Search,
   SlidersHorizontal,
@@ -87,6 +85,8 @@ import { playCelebrationFeedback } from './engine/soundFx';
 import { withTimeout } from './engine/withTimeout';
 import { driverStore, useDriver } from './hooks/useDriver';
 import { linkedFuel, placeStore, useAppPlace } from './hooks/useAppPlace';
+import { useHeight } from './hooks/useHeight';
+import { useLayout } from './hooks/useLayout';
 import { useLivePrices } from './hooks/useLivePrices';
 import { usePriceAlerts } from './hooks/usePriceAlerts';
 import {
@@ -103,6 +103,8 @@ import { STORAGE_KEYS, localStore } from './services/storage';
 import { estimateOneWayMinutes, getCleanStationTitle } from './engine/stationDisplay';
 import { startLocating } from './engine/locationFlow';
 import { stationLink } from './engine/appAddress';
+import { NOT_COVERED, type MapCover } from './engine/mapCover';
+import { sheetHeights, type SheetStop } from './engine/sheetSnap';
 import {
   fetchApproximateFinlandLocation,
   fetchOsmStationsNear,
@@ -123,6 +125,10 @@ import {
 } from './i18n/translations';
 import { BensaTutkaLogo, ChainBadge } from './components/BrandIcons';
 import { FuelMap, type MapLayerMode } from './components/FuelMap';
+import { MeView } from './components/MeView';
+import { PhoneNav } from './components/PhoneNav';
+import { PhoneSheet } from './components/PhoneSheet';
+import { FuelTabs, PhoneTopBar } from './components/PhoneTopBar';
 import { TopPickHero } from './components/TopPickHero';
 import { StationCard } from './components/StationCard';
 import { StationDetailPanel } from './components/StationDetailPanel';
@@ -176,8 +182,15 @@ const NO_HISTORY: CycleDayPoint[] = [];
 const isSameStation = (a: Station, b: Station) =>
   a.id === b.id || (Math.abs(a.lat - b.lat) < 0.0011 && Math.abs(a.lng - b.lng) < 0.002);
 
-/** On a phone the station panel covers the whole page. */
-const isPhone = () => window.matchMedia('(max-width: 767px)').matches;
+/** Search and fuels at the top of the map: upright, and only the search on a phone's side */
+const PHONE_TOP_PX = 112;
+const SIDEWAYS_TOP_PX = 64;
+const STATION_PANEL_PX = 380;
+
+const readSheetStop = (): SheetStop => {
+  const saved = localStore.read<unknown>(STORAGE_KEYS.sheet, 'half');
+  return saved === 'low' || saved === 'full' ? saved : 'half';
+};
 
 export function App() {
   const initialLangState = useMemo(getInitialLanguage, []);
@@ -259,7 +272,12 @@ export function App() {
   const { place, go } = useAppPlace();
   const { tab: activeTab, stationId: selectedStationId } = place;
   const [panelCollapsed, setPanelCollapsed] = useState(false);
-  const [mobileShowMap, setMobileShowMap] = useState(false);
+  const layout = useLayout();
+  const isWide = layout === 'wide';
+  const [bodyRef, bodyHeight] = useHeight<HTMLDivElement>();
+  const [sheetStop, setSheetStop] = useState<SheetStop>(readSheetStop);
+  useEffect(() => localStore.write(STORAGE_KEYS.sheet, sheetStop), [sheetStop]);
+  const [stationStop, setStationStop] = useState<SheetStop>('half');
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number }>({
     lat: FINLAND_HUBS[0].lat,
     lng: FINLAND_HUBS[0].lng,
@@ -918,11 +936,28 @@ export function App() {
     say(`Asemat alueella: ${place.label}`, `Showing stations near ${place.label}`);
   };
 
+  /** A place picked in the search over the map */
+  const handlePickPlace = (place: CityHub) => {
+    viewTakenRef.current = true;
+    go({ tab: 'map', stationId: null });
+    setSheetStop((stop) => (stop === 'full' ? 'half' : stop));
+    setSearchAreaOverride({ lat: place.lat, lng: place.lng });
+    setSearchQuery('');
+    setFocusTarget({ lat: place.lat, lng: place.lng, zoom: 12.2, ts: Date.now() });
+  };
+
+  const handlePhoneTab = (id: ActiveTab) => {
+    // The map's own button, pressed on the map: show more of the map
+    if (id === 'map' && activeTab === 'map' && !selectedStationId) setSheetStop('low');
+    openTab(id);
+  };
+
   /** Opens a tab so that it can be seen: the panel can be collapsed or covered. */
   const openTab = useCallback((id: ActiveTab) => {
-    go(isPhone() ? { tab: id, stationId: null } : { tab: id });
+    // On a phone the station covers the page
+    go(isWide ? { tab: id } : { tab: id, stationId: null });
     setPanelCollapsed(false);
-  }, [go]);
+  }, [go, isWide]);
 
   const handleRailTabClick = (id: ActiveTab) => {
     if (activeTab === id) {
@@ -947,6 +982,7 @@ export function App() {
 
   const lookAtStation = (id: string) => {
     viewTakenRef.current = true;
+    setStationStop('half');
     const found = stations.find((s) => s.id === id);
     if (found) {
       setFocusTarget({
@@ -1486,9 +1522,6 @@ export function App() {
     { id: 'garage', label: t.navGarage, Icon: CarProfileIcon },
   ];
 
-  // Signed-in drivers open the ranks from their level in the header
-  const mobileNavItems = account ? navItems.filter((n) => n.id !== 'ranks') : navItems;
-
   const favoriteEvaluated = useMemo(
     () =>
       favoriteStationIds
@@ -1528,18 +1561,30 @@ export function App() {
     showTopPickHero && exploreSort === 'best' && bestStation
       ? exploreStations.filter((s) => s.station.id !== bestStation.station.id)
       : exploreStations;
-  const listLabel =
-    activeTab === 'route'
-      ? activeRoute
-        ? t.mapToggleList(routeDisplayStations.length)
-        : t.navRoute
-      : t.mapToggleList(
-          experienceMode === 'simple' && !activeRoute ? null : exploreListItems.length
-        );
+  // Phones: the map with a sheet over it, or beside the list. Other pages take all the room.
+  const isRouteForm = activeTab === 'route' && !activeRoute;
+  const showsMap =
+    selectedStation !== null || activeTab === 'map' || (activeTab === 'route' && (layout !== 'phone' || !isRouteForm));
+  const hasSheet = layout === 'phone' && showsMap;
+  const cover = useMemo<MapCover>(() => {
+    if (layout === 'wide') return { ...NOT_COVERED, right: selectedStation ? STATION_PANEL_PX : 0 };
+    if (layout === 'sideways') return { ...NOT_COVERED, top: SIDEWAYS_TOP_PX };
+    const stop = selectedStation ? stationStop : sheetStop;
+    const heights = sheetHeights(bodyHeight, PHONE_TOP_PX);
+    return { ...NOT_COVERED, top: PHONE_TOP_PX, bottom: heights[stop === 'full' ? 'half' : stop] };
+  }, [layout, selectedStation !== null, stationStop, sheetStop, bodyHeight]);
+  const pagesOfMe: Partial<Record<ActiveTab, string>> = {
+    garage: t.navGarage,
+    discounts: t.navDiscounts,
+    radar: t.navRadar,
+    settings: t.navSettings,
+  };
+  const pageOfMe = isWide ? undefined : pagesOfMe[activeTab];
 
   return (
-    <div className="bt-frame flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="bt-frame flex flex-col sideways:flex-row overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Classic, Calm Top Header — 3 airy balanced zones */}
+      {isWide && (
       <header className="shrink-0 z-30 relative flex items-center justify-between gap-4 px-4 sm:px-5 h-[60px] bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
         {/* Left: Quiet Brand Identity + Subtle Location */}
         <div className="flex items-center gap-3.5 min-w-0">
@@ -1582,7 +1627,7 @@ export function App() {
         <div
           role="group"
           aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
-          className="hidden md:flex items-center gap-1 h-full"
+          className="flex items-center gap-1 h-full"
         >
           {(Object.keys(FUEL_LABELS) as FuelType[]).map((f) => {
             const active = fuelType === f;
@@ -1666,20 +1711,6 @@ export function App() {
             </button>
           )}
 
-          {/* Mobile-only Settings shortcut (desktop uses bottom-left rail Settings) */}
-          <button
-            type="button"
-            onClick={() => openTab('settings')}
-            aria-label={t.navSettings}
-            className={`md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg transition-colors cursor-pointer ${
-              activeTab === 'settings'
-                ? 'bg-[var(--bg-elevated)] text-[var(--accent-primary)]'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
-            }`}
-          >
-            <GearSix size={20} weight={activeTab === 'settings' ? 'duotone' : 'regular'} />
-          </button>
-
           <button
             type="button"
             onClick={() => openReportFlow(selectedStationId)}
@@ -1690,6 +1721,9 @@ export function App() {
           </button>
         </div>
       </header>
+      )}
+
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
 
       {alertBanner && (
         <div
@@ -1736,11 +1770,12 @@ export function App() {
       )}
 
       {/* Main Responsive Split Body */}
-      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+      <div ref={bodyRef} className="flex-1 flex min-h-0 overflow-hidden relative">
         {/* Desktop Left Navigation Rail — Premium Phosphor Duotone Cockpit Rail */}
+        {isWide && (
         <nav
           aria-label={lang === 'fi' ? 'Päävalikko' : 'Primary navigation'}
-          className="hidden md:flex flex-col items-center justify-between w-[88px] shrink-0 py-4 px-2 bg-[var(--bg-surface)] border-r border-[var(--border-subtle)]"
+          className="flex flex-col items-center justify-between gap-3 overflow-y-auto w-[88px] shrink-0 py-4 px-2 bg-[var(--bg-surface)] border-r border-[var(--border-subtle)]"
         >
           <div className="flex flex-col items-center gap-1.5 w-full">
             {navItems.map(({ id, label, Icon, dot }) => {
@@ -1816,66 +1851,66 @@ export function App() {
             </button>
           </div>
         </nav>
+        )}
 
-        {/* Left Flush Surface Panel (smoothly collapsible on desktop for full-screen map) */}
+        {/* The page: a panel beside the map, on an upright phone a sheet over it */}
         <main
-          className={`${
-            mobileShowMap && (activeTab === 'map' || activeTab === 'route')
-              ? 'hidden'
-              : 'flex'
-          } ${
-            panelCollapsed ? 'md:hidden' : 'md:flex'
-          } flex-col w-full md:w-[396px] lg:w-[416px] shrink-0 bg-[var(--bg-surface)] border-r border-[var(--border-subtle)] min-h-0 overflow-hidden`}
+          className={`${isWide && panelCollapsed ? 'hidden' : 'contents'} ${
+            !isWide && selectedStation ? 'invisible' : ''
+          }`}
         >
-          {/* Mobile Live Location & Fuel Strip */}
-          <div className="flex md:hidden items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border-subtle)] shrink-0">
-            <button
-              type="button"
-              onClick={handleRequestGps}
-              className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-semibold min-w-0 max-w-[160px] cursor-pointer"
-            >
-              {locationMode === 'locating' ? (
-                <Loader2 className="w-3.5 h-3.5 text-[var(--accent-primary)] animate-spin shrink-0" />
-              ) : (
-                <LocateFixed
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    locationMode === 'gps'
-                      ? 'text-[var(--signal-best)]'
-                      : 'text-[var(--accent-primary)]'
-                  }`}
-                />
-              )}
-              <span className="truncate">{locationLabel}</span>
-            </button>
-
-            <div
-              role="group"
-              aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
-              className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--bg-elevated)] shrink-0"
-            >
-              {(Object.keys(FUEL_LABELS) as FuelType[]).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setFuelType(f)}
-                  aria-pressed={fuelType === f}
-                  className={`px-2 h-7 rounded-md text-[11px] font-semibold cursor-pointer ${
-                    fuelType === f
-                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-secondary)]'
-                  }`}
-                >
-                  {FUEL_LABELS[f].short}
-                </button>
-              ))}
+        <PhoneSheet
+          isSheet={hasSheet}
+          stop={sheetStop}
+          onStop={setSheetStop}
+          frame={bodyHeight}
+          top={PHONE_TOP_PX}
+          title={
+            bestStation && sheetStop === 'low' ? (
+              <>
+                <span className="text-[13px] font-semibold truncate" data-may-cut>
+                  {getCleanStationTitle(bestStation.station)}
+                </span>
+                <span className="shrink-0 text-[15px] font-bold font-telemetry text-[var(--accent-text)]">
+                  {formatPriceNum(bestStation.effectivePrice, lang)} €/L
+                </span>
+              </>
+            ) : (
+              <span className="text-[13px] font-semibold">{t.nearbyStations(nearbyCount)}</span>
+            )
+          }
+          className={
+            hasSheet
+              ? ''
+              : `min-h-0 shrink-0 overflow-hidden border-r border-[var(--border-subtle)] ${
+                  showsMap || isWide ? 'w-full sideways:w-[45%] wide:w-[396px] wide:lg:w-[416px]' : 'w-full'
+                }`
+          }
+          lang={lang}
+        >
+          {layout === 'sideways' && showsMap && (
+            <FuelTabs
+              fuelType={fuelType}
+              lang={lang}
+              onChange={setFuelType}
+              className="shrink-0 border-b border-[var(--border-subtle)]"
+            />
+          )}
+          {pageOfMe && (
+            <div className="shrink-0 flex items-center gap-1 px-1 border-b border-[var(--border-subtle)]">
+              <button
+                type="button"
+                onClick={() => go({ tab: 'me' })}
+                aria-label={lang === 'fi' ? 'Takaisin omalle sivulle' : 'Back to your page'}
+                className="w-11 h-11 inline-flex items-center justify-center cursor-pointer"
+              >
+                <CaretLeft size={20} weight="bold" />
+              </button>
+              <span className="text-[15px] font-bold">{pageOfMe}</span>
             </div>
-          </div>
+          )}
 
-          <div
-            className={`flex-1 overflow-y-auto ${
-              activeTab === 'map' || activeTab === 'route' ? 'pb-24 md:pb-0' : ''
-            }`}
-          >
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
             {live.status === 'offline' && activeTab !== 'garage' && activeTab !== 'settings' && (
               <ConnectionNotice hasPrices={livePriceCount > 0} onRetry={live.retry} lang={lang} />
             )}
@@ -2689,17 +2724,32 @@ export function App() {
                 onResetPreferences={handleResetPreferences}
               />
             )}
+
+            {activeTab === 'me' && (
+              <MeView
+                account={account}
+                progress={driverProgress}
+                lang={lang}
+                onOpen={openTab}
+                onSignIn={() => askToSignIn('general')}
+              />
+            )}
           </div>
+        </PhoneSheet>
         </main>
 
         {/* Full-Bleed MapLibre Vector Map */}
         <section
           aria-label={lang === 'fi' ? 'Polttoaineiden hintakartta' : 'Fuel price map of Finland'}
-          className={`${
-            mobileShowMap && (activeTab === 'map' || activeTab === 'route')
-              ? 'flex'
-              : 'hidden md:flex'
-          } flex-1 relative min-w-0`}
+          className={
+            layout === 'phone'
+              ? showsMap
+                ? 'absolute inset-0'
+                : 'hidden'
+              : isWide || showsMap
+              ? 'flex flex-1 relative min-w-0'
+              : 'hidden'
+          }
           onPointerDownCapture={() => {
             viewTakenRef.current = true;
           }}
@@ -2722,16 +2772,18 @@ export function App() {
             onRequestGps={handleRequestGps}
             onMapViewportMoved={setMapViewCenter}
             hideSuspiciousPrices={hideSuspectedTrolls}
+            cover={cover}
             lang={lang}
           />
 
           {/* Google-Maps-Style Desktop Collapse / Expand Handle on the Panel Edge */}
+          {isWide && (
           <button
             type="button"
             onClick={() => setPanelCollapsed((c) => !c)}
             aria-label={panelCollapsed ? t.expandPanel : t.collapsePanel}
             title={panelCollapsed ? t.expandPanel : t.collapsePanel}
-            className="hidden md:inline-flex items-center justify-center absolute left-0 top-1/2 -translate-y-1/2 z-20 w-6 h-14 rounded-r-xl bg-[var(--bg-surface)]/95 hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-l-0 border-[var(--border-strong)] shadow-[var(--shadow-md)] transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center absolute left-0 top-1/2 -translate-y-1/2 z-20 w-6 h-14 rounded-r-xl bg-[var(--bg-surface)]/95 hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-l-0 border-[var(--border-strong)] shadow-[var(--shadow-md)] transition-colors cursor-pointer"
           >
             {panelCollapsed ? (
               <CaretRight size={15} weight="bold" />
@@ -2739,18 +2791,18 @@ export function App() {
               <CaretLeft size={15} weight="bold" />
             )}
           </button>
+          )}
 
           {/* Google-Maps-Style "Search this area" Pill — stays centered inside open map strip clear of map controls */}
           {showSearchThisArea && (
             <div
-              className={`pointer-events-none absolute top-3.5 left-3 z-20 flex justify-center transition-[right] duration-200 ${
-                selectedStation ? 'right-16 md:right-[448px]' : 'right-16'
-              }`}
+              className="pointer-events-none absolute left-3 z-10 flex justify-center transition-[right] duration-200"
+              style={{ top: cover.top + (isWide ? 14 : 8), right: cover.right + 68 }}
             >
               <button
                 type="button"
                 onClick={() => void handleSearchThisArea()}
-                className="pointer-events-auto inline-flex items-center gap-2 px-4 h-9 rounded-full text-xs font-bold bg-[var(--bg-surface)]/95 hover:bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] transition-colors cursor-pointer whitespace-nowrap max-w-full truncate"
+                className="pointer-events-auto inline-flex items-center gap-2 px-4 h-11 wide:h-9 rounded-full text-xs font-bold bg-[var(--bg-surface)]/95 hover:bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] transition-colors cursor-pointer whitespace-nowrap max-w-full truncate"
               >
                 <Search className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
                 <span className="truncate">{t.searchThisArea}</span>
@@ -2758,32 +2810,25 @@ export function App() {
             </div>
           )}
 
-          {/* Mobile-only Floating Best-Deal Pill (hidden on desktop since Top Pick is in the sidebar) */}
-          {bestStation && !selectedStation && (
-            <button
-              type="button"
-              onClick={() => handleSelectStation(bestStation.station.id)}
-              className="md:hidden absolute left-3 bottom-[92px] z-10 flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[var(--bg-surface)]/95 backdrop-blur-sm border border-[var(--border-strong)] shadow-[var(--shadow-lg)] transition cursor-pointer text-left max-w-[calc(100%-72px)]"
-            >
-              <span className="w-2 h-2 rounded-full bg-[var(--accent-primary)] shrink-0" />
-              <div className="min-w-0">
-                <div className="text-[11px] text-[var(--text-secondary)]">
-                  {activeRoute ? t.bestRoutePill : t.bestNetPill}
-                </div>
-                <div className="text-xs font-bold text-[var(--text-primary)] truncate">
-                  {getCleanStationTitle(bestStation.station)} ·{' '}
-                  <span className="font-telemetry text-[var(--accent-primary)]">
-                    {formatPriceNum(bestStation.effectivePrice, lang)} €/L
-                  </span>
-                </div>
-              </div>
-            </button>
-          )}
         </section>
 
         {/* Non-Modal Station Inspector Slide-Over */}
         {selectedStation && (
-          <div className="absolute inset-0 md:inset-y-0 md:left-auto md:right-0 md:w-[380px] z-30 shadow-[var(--shadow-lg)] border-l border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          <PhoneSheet
+            isSheet={layout === 'phone'}
+            stop={stationStop}
+            onStop={setStationStop}
+            frame={bodyHeight}
+            top={PHONE_TOP_PX}
+            lang={lang}
+            className={
+              isWide
+                ? 'absolute inset-y-0 right-0 w-[380px] z-30 shadow-[var(--shadow-lg)] border-l border-[var(--border-subtle)]'
+                : layout === 'sideways'
+                ? 'absolute inset-y-0 left-0 w-[45%] z-20 border-r border-[var(--border-subtle)]'
+                : ''
+            }
+          >
             <StationDetailPanel
               key={selectedStation.station.id}
               item={selectedStation}
@@ -2817,60 +2862,45 @@ export function App() {
               onToggleStationPerk={handleToggleStationPerk}
               onOpenReport={openReportFlow}
             />
-          </div>
+          </PhoneSheet>
         )}
 
-        {/* Mobile Floating Map / List Switcher */}
-        {(activeTab === 'map' || activeTab === 'route') && !selectedStation && (
-          <button
-            type="button"
-            onClick={() => setMobileShowMap((v) => !v)}
-            className="md:hidden absolute bottom-10 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-2 px-4 h-11 rounded-full text-xs font-semibold bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] shadow-[var(--shadow-lg)] cursor-pointer"
+        {!isWide && showsMap && (
+          <PhoneTopBar
+            stations={stations}
+            locationLabel={locationLabel}
+            isLocating={locationMode === 'locating'}
+            hasGps={locationMode === 'gps'}
+            lang={lang}
+            onLocate={handleRequestGps}
+            onPickStation={showStationOnMap}
+            onPickPlace={handlePickPlace}
+            className="absolute top-2 left-2 right-2 sideways:left-[calc(45%+8px)] z-30"
           >
-            {mobileShowMap ? (
-              <>
-                <List className="w-4 h-4" />
-                <span>{listLabel}</span>
-              </>
-            ) : (
-              <>
-                <MapIcon className="w-4 h-4" />
-                <span>{t.mapToggleMap}</span>
-              </>
+            {layout === 'phone' && (
+              <FuelTabs
+                fuelType={fuelType}
+                lang={lang}
+                onChange={setFuelType}
+                className="mt-1.5 rounded-xl overflow-hidden border border-[var(--border-strong)] shadow-[var(--shadow-md)]"
+              />
             )}
-          </button>
+          </PhoneTopBar>
         )}
       </div>
 
-      {/* Mobile Bottom Navigation — Phosphor Duotone */}
-      <nav
-        aria-label={lang === 'fi' ? 'Päävalikko' : 'Primary navigation'}
-        className="md:hidden shrink-0 z-20 grid grid-flow-col auto-cols-fr bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] pb-[env(safe-area-inset-bottom)]"
-      >
-        {mobileNavItems.map(({ id, label, Icon, dot }) => {
-          const isActive = activeTab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => openTab(id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center gap-1 min-h-[58px] text-[11px] transition-colors cursor-pointer ${
-                isActive ? 'text-[var(--accent-primary)] font-semibold' : 'text-[var(--text-muted)] font-medium'
-              }`}
-            >
-              <Icon size={21} weight={isActive ? 'duotone' : 'regular'} />
-              <span className="leading-[1.35]">{label}</span>
-              {dot && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-2 right-5 w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)]"
-                />
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      </div>
+
+      {!isWide && (
+        <PhoneNav
+          activeTab={activeTab}
+          hasRoute={activeRoute !== null}
+          lang={lang}
+          t={t}
+          onOpen={handlePhoneTab}
+          onReport={() => openReportFlow(selectedStationId)}
+        />
+      )}
 
       {/* Native <dialog> Report Price & Pylon OCR Modal */}
       <ReportPriceDialog
@@ -2918,7 +2948,7 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] text-xs font-semibold shadow-[var(--shadow-lg)] max-w-[90vw] text-center"
+          className="fixed top-[124px] sideways:top-16 wide:top-16 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] text-xs font-semibold shadow-[var(--shadow-lg)] max-w-[90vw] text-center"
         >
           {toast}
         </div>

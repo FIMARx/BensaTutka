@@ -31,6 +31,7 @@ import {
   type Translations,
 } from '../i18n/translations';
 import { estimateOneWayMinutes } from '../engine/stationDisplay';
+import { useLayout } from '../hooks/useLayout';
 import { getEffectiveConsumption } from '../engine/fuelMath';
 import { carTitle } from '../engine/garageForms';
 import {
@@ -39,7 +40,7 @@ import {
   getWazeNavigationUrl,
   isAppleDevice,
 } from '../services/externalGeo';
-import { Crown, GasPump, ShareNetwork, Star } from '@phosphor-icons/react';
+import { Crown, GasPump, NavigationArrow, ShareNetwork, Star } from '@phosphor-icons/react';
 import type { StationMayorStatus } from '../engine/gamification';
 import { AppleMapsIcon, ChainBadge, GoogleMapsIcon, WazeIcon } from './BrandIcons';
 import { RankCrest } from './RankBadges';
@@ -108,6 +109,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
 }) => {
   const { station, antiTroll, loyalty, priceEntry } = item;
   const hasPrice = item.hasPrice && Boolean(priceEntry);
+  /** On a phone the two things a driver does here stand in the footer, in reach of the thumb. */
+  const onPhone = useLayout() !== 'wide';
   const [editingPerks, setEditingPerks] = useState(false);
   const [copiedAddr, setCopiedAddr] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -134,6 +137,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   const nativeMapLabel = apple ? 'Apple Maps' : 'Google Maps';
 
   const wazePrimary = navApp === 'waze';
+  const headerBtnCls =
+    'inline-flex items-center justify-center w-11 h-11 wide:w-8 wide:h-8 rounded-lg transition-colors cursor-pointer';
   const primaryBtnCls =
     'inline-flex items-center justify-center gap-2 h-11 px-3 rounded-xl font-bold text-[13px] whitespace-nowrap bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] transition-colors';
   const secondaryBtnCls =
@@ -171,23 +176,23 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
       className="flex flex-col h-full bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden"
     >
       {/* Top Pinned Header */}
-      <div className="shrink-0 flex items-start justify-between gap-2.5 px-4 py-3.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
+      <div className="shrink-0 flex items-start justify-between gap-2.5 pl-4 pr-2 pb-2.5 wide:px-4 wide:py-3.5 sideways:pt-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
         <div className="min-w-0 flex items-start gap-2.5 flex-1">
-          <div className="mt-0.5 shrink-0">
+          <div className="mt-0.5 shrink-0 sideways:hidden">
             <ChainBadge brand={station.brand} size="md" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[16px] font-bold tracking-tight leading-snug truncate">
+            <h2 className="text-[16px] font-bold tracking-tight leading-snug break-words">
               {station.name}
             </h2>
             <div className="flex items-center gap-1 mt-0.5">
-              <p className="text-xs text-[var(--text-secondary)] truncate">{station.address}</p>
+              <p className="text-xs text-[var(--text-secondary)] break-words">{station.address}</p>
               <button
                 type="button"
                 onClick={() => void handleCopyAddress()}
                 aria-label={copiedAddr ? t.addressCopied : t.copyAddress}
                 title={copiedAddr ? t.addressCopied : t.copyAddress}
-                className="inline-flex items-center justify-center w-6 h-6 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+                className="hidden wide:inline-flex items-center justify-center w-6 h-6 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
               >
                 {copiedAddr ? (
                   <Check className="w-3.5 h-3.5 text-[var(--signal-best)]" />
@@ -196,7 +201,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                 )}
               </button>
             </div>
-            <div className="flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)] mt-0.5">
+            <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] mt-0.5 whitespace-nowrap">
               <span className="font-semibold text-[var(--text-primary)]">
                 {routeMode
                   ? t.offRouteDetour(formatKm(item.detourDistanceKm, lang))
@@ -212,14 +217,14 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center wide:gap-1 shrink-0">
           <button
             type="button"
             onClick={() => onToggleFavorite(station.id)}
             aria-pressed={isFavorite}
             aria-label={lang === 'fi' ? 'Suosikkiasema' : 'Favorite station'}
             title={lang === 'fi' ? 'Suosikkiasema' : 'Favorite station'}
-            className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-colors cursor-pointer ${
+            className={`${headerBtnCls} ${
               isFavorite
                 ? 'text-[var(--signal-gold)] bg-amber-400/12'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
@@ -233,7 +238,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
             onClick={() => onShareDeal(item)}
             aria-label={lang === 'fi' ? 'Jaa tarjous' : 'Share deal'}
             title={lang === 'fi' ? 'Jaa linkki kavereille' : 'Share deal link'}
-            className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            className={`${headerBtnCls} text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]`}
           >
             <ShareNetwork size={16} weight="regular" />
           </button>
@@ -241,7 +246,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            className={`${headerBtnCls} text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]`}
             aria-label={t.closePanel}
           >
             <X className="w-4 h-4" />
@@ -252,7 +257,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
       {/* Scrollable Content */}
       <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)]">
         {/* Price + Smart Platform-Adaptive Navigation */}
-        <section className="px-4 py-4 space-y-3.5">
+        <section className="px-4 py-3 wide:py-4 space-y-3.5">
           {isTroll && (
             <div className="p-3 rounded-xl bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-xs space-y-1">
               <div className="flex items-center gap-1.5 text-[var(--signal-danger)] font-bold">
@@ -354,6 +359,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
           )}
 
           {/* Platform-Adaptive 2-Button Navigation (Apple -> Waze + Apple Maps; Android/Desktop -> Waze + Google Maps) */}
+          {!onPhone && (
           <div className="grid grid-cols-2 gap-2 pt-0.5">
             <a
               href={wazeUrl}
@@ -379,6 +385,18 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               <span>{nativeMapLabel}</span>
             </a>
           </div>
+          )}
+          {onPhone && hasPrice && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void run(onQuickLogFillUp(item))}
+              className="w-full inline-flex items-center justify-center gap-2 h-11 px-3 rounded-xl text-[13px] font-semibold bg-[var(--signal-best-bg)] text-[var(--signal-best)] cursor-pointer disabled:opacity-50"
+            >
+              <GasPump size={17} weight="duotone" />
+              <span>{lang === 'fi' ? 'Tankkasin tästä' : 'I filled up here'}</span>
+            </button>
+          )}
         </section>
 
         {/* Human Cost Breakdown + Verdict (shown once a live price exists) */}
@@ -719,7 +737,24 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
 
       {/* Pinned Bottom Action Footer */}
       <div className="shrink-0 px-4 py-3 bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] flex items-center gap-2">
-        {hasPrice && (
+        {onPhone && (
+          <>
+            <button type="button" onClick={() => onOpenReport(station.id)} className={`flex-1 h-12 ${secondaryBtnCls}`}>
+              <PencilLine className="w-4 h-4 shrink-0" />
+              <span>{lang === 'fi' ? 'Tarkista hinnat' : 'Check prices'}</span>
+            </button>
+            <a
+              href={wazePrimary ? wazeUrl : nativeMapUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`flex-1 h-12 ${primaryBtnCls}`}
+            >
+              <NavigationArrow size={17} weight="fill" className="shrink-0" />
+              <span>{lang === 'fi' ? 'Aja' : 'Drive'}</span>
+            </a>
+          </>
+        )}
+        {!onPhone && hasPrice && (
           <button
             type="button"
             disabled={busy}
@@ -734,6 +769,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
           </button>
         )}
 
+        {!onPhone && (
         <button
           type="button"
           onClick={() => onOpenReport(station.id)}
@@ -742,6 +778,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
           <PencilLine className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">{t.updatePriceCta}</span>
         </button>
+        )}
       </div>
     </aside>
   );

@@ -15,6 +15,7 @@ import {
   type RasterFallbackReason,
 } from '../engine/mapEngine';
 import { withTimeout } from '../engine/withTimeout';
+import { coverStyle, isCovered } from '../engine/mapCover';
 import type { MapEngineProps, MapLayerMode } from './FuelMap';
 import { createPinButton, createRouteEndpoint } from './mapPins';
 
@@ -28,8 +29,6 @@ interface VectorMapProps extends MapEngineProps {
 const BASEMAP_PATIENCE_MS = 8000;
 const BASEMAP_MAX_TILE_ERRORS = 4;
 const LIGHTWEIGHT_TILES_TIMEOUT_MS = 5000;
-const INSPECTOR_WIDTH_PX = 380;
-const NO_PADDING = { top: 0, bottom: 0, left: 0, right: 0 };
 
 const FINNISH_CONTROL_TEXTS = {
   'AttributionControl.ToggleAttribution': 'Näytä tai piilota karttatiedot',
@@ -272,6 +271,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
   onRequestGps,
   onMapViewportMoved,
   hideSuspiciousPrices = false,
+  cover,
   lang,
   memory,
   onUnavailable,
@@ -302,6 +302,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
   const is3DRef = useRef<boolean>(is3D);
   const hideSuspiciousRef = useRef<boolean>(hideSuspiciousPrices);
   const langRef = useRef(lang);
+  const coverRef = useRef(cover);
   const currentStyleSigRef = useRef<string>(`${mapLayerMode}:${resolvedTheme}`);
   const onSelectRef = useRef(onSelectStation);
   const onViewportMovedRef = useRef(onMapViewportMoved);
@@ -317,6 +318,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
   is3DRef.current = is3D;
   hideSuspiciousRef.current = hideSuspiciousPrices;
   langRef.current = lang;
+  coverRef.current = cover;
   onSelectRef.current = onSelectStation;
   onViewportMovedRef.current = onMapViewportMoved;
 
@@ -823,6 +825,8 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     }
 
     mapRef.current = map;
+    // The start place belongs into the middle of what can be seen, not of the whole map
+    if (isCovered(coverRef.current)) map.setPadding(coverRef.current);
     currentStyleSigRef.current = `${mapLayerMode}:${resolvedTheme}`;
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'bottom-right');
     armWatchdog();
@@ -1033,12 +1037,15 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     }
   };
 
-  // Give the map its full width back when the station panel closes. Only then: every camera call
+  // Give the map its full size back when the station panel closes. Only then: every camera call
   // stops the one before it, so doing this on each update would cancel moves still under way.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || selectedStationId || map.getPadding().right === 0) return;
-    map.easeTo({ padding: NO_PADDING, duration: 300 });
+    if (!map || selectedStationId) return;
+    const { right, bottom } = map.getPadding();
+    const now = coverRef.current;
+    if (right === now.right && (bottom ?? 0) <= now.bottom) return;
+    map.easeTo({ padding: now, duration: 300 });
   }, [selectedStationId]);
 
   // Go to a requested place, keeping it clear of the station panel
@@ -1053,11 +1060,11 @@ export const VectorMap: React.FC<VectorMapProps> = ({
           ? Math.max(map.getZoom(), focusTarget.zoom)
           : focusTarget.zoom
         : Math.max(map.getZoom(), 12.2);
-      const panelOpen = Boolean(selectedIdRef.current) && window.innerWidth >= 768;
+      const { top, right, bottom, left } = coverRef.current;
       const camera = {
         center: [focusTarget.lng, focusTarget.lat] as [number, number],
         zoom,
-        padding: panelOpen ? { top: 24, bottom: 24, left: 24, right: INSPECTOR_WIDTH_PX } : NO_PADDING,
+        padding: { top, right, bottom, left },
       };
       // Nothing is drawn before the first style, so an animation would not advance
       if (styleReadyRef.current) map.flyTo({ ...camera, duration: 650, essential: true });
@@ -1104,11 +1111,11 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     if (memory.current.fittedRoute === activeRoute.coordinates) return;
     moves.run(() => {
       memory.current.fittedRoute = activeRoute.coordinates;
-      if (!selectedIdRef.current) map.setPadding(NO_PADDING);
+      map.setPadding(coverRef.current);
       const bounds = new maplibregl.LngLatBounds();
       activeRoute.coordinates.forEach((coord) => bounds.extend(coord));
       map.fitBounds(bounds, {
-        padding: { top: 80, bottom: 90, left: 60, right: 60 },
+        padding: coverRef.current.bottom > 0 ? 32 : { top: 80, bottom: 90, left: 60, right: 60 },
         ...(styleReadyRef.current ? { duration: 750 } : { linear: true, animate: false }),
       });
     });
@@ -1154,15 +1161,14 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     <div
       className={`relative w-full h-full overflow-hidden bg-[var(--bg-canvas)] ${
         resolvedTheme === 'dark' ? 'bt-map--dark' : ''
-      } ${selectedStationId ? 'bt-map--inspector-open' : ''}`}
+      }`}
+      style={coverStyle(cover)}
     >
       <div ref={containerRef} className="w-full h-full" />
 
       {/* Sleek Apple-Maps Stacked Right-Edge Controls (Map/Satellite · 2D/3D · GPS) */}
       <div
-        className={`absolute top-3.5 z-10 flex flex-col rounded-xl overflow-hidden bg-[var(--bg-surface)]/92 backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] divide-y divide-[var(--border-subtle)] transition-[right] duration-200 ${
-          selectedStationId ? 'right-3.5 md:right-[394px]' : 'right-3.5'
-        }`}
+        className="bt-map-controls absolute z-10 flex flex-col rounded-xl overflow-hidden bg-[var(--bg-surface)]/92 backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] divide-y divide-[var(--border-subtle)]"
       >
         <button
           type="button"
@@ -1170,7 +1176,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
           aria-pressed={satellite}
           aria-label={layerLabel}
           title={layerLabel}
-          className={`w-10 h-10 inline-flex items-center justify-center transition-colors cursor-pointer ${
+          className={`w-11 h-11 wide:w-10 wide:h-10 inline-flex items-center justify-center transition-colors cursor-pointer ${
             satellite
               ? 'text-[var(--accent-primary)] bg-[var(--accent-primary-soft)]'
               : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
@@ -1189,7 +1195,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
           aria-pressed={is3D}
           aria-label={tiltLabel}
           title={tiltLabel}
-          className={`w-10 h-10 inline-flex items-center justify-center text-[11px] font-bold font-telemetry transition-colors cursor-pointer ${
+          className={`w-11 h-11 wide:w-10 wide:h-10 inline-flex items-center justify-center text-xs font-bold font-telemetry transition-colors cursor-pointer ${
             is3D
               ? 'text-[var(--accent-primary)] bg-[var(--accent-primary-soft)]'
               : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
@@ -1203,7 +1209,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
           onClick={onRequestGps}
           aria-label={gpsLabel}
           title={gpsLabel}
-          className="w-10 h-10 inline-flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+          className="hidden wide:inline-flex w-10 h-10 items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
         >
           <Crosshair size={19} weight="regular" />
         </button>
