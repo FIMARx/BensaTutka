@@ -54,6 +54,12 @@
     return true;
   };
 
+  /** Large text may be paler: from 24 px, or bold from 18.66 px. */
+  const isLarge = (element) => {
+    const { fontSize, fontWeight } = getComputedStyle(element);
+    return parseFloat(fontSize) >= (Number(fontWeight) >= 700 ? 18.66 : 24);
+  };
+
   const SKIP = 'script,style,.maplibregl-map,.bt-raster,.visually-hidden,[aria-hidden="true"],:disabled';
 
   /** Every visible text on the page with its contrast, or only the ones that are in `only`. */
@@ -71,6 +77,7 @@
       const [light, dark] = [brightness(front), brightness(back)].sort((a, b) => b - a);
       found.push({
         contrast: (light + 0.05) / (dark + 0.05),
+        isLarge: isLarge(element),
         line: `${hex(front)} on ${hex(back)}: ${text.slice(0, 40)}`,
       });
     }
@@ -78,11 +85,11 @@
   };
 
   window.countTexts = (only) => texts(only).length;
-  /** "3.7 #D94E0A on #F1F1EE: Helsinki" for every text under the limit. */
+  /** "3.7 #D94E0A on #F1F1EE: Helsinki" for every text under the limit; two thirds do for large text. */
   window.lowContrast = (limit, only) => [
     ...new Set(
       texts(only)
-        .filter((t) => t.contrast < limit)
+        .filter((t) => t.contrast < (t.isLarge ? (limit * 2) / 3 : limit))
         .map((t) => `${t.contrast.toFixed(1)} ${t.line}`)
     ),
   ];

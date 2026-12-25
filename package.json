@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "deploy": "npm run build && wrangler deploy",
     "check:build": "node scripts/check-build.mjs",
+    "check:phones": "node tests/phones/sizes.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

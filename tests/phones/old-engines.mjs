@@ -6,16 +6,15 @@
 //
 // Plain Node 16: it runs inside the old Playwright images. These are the real engines on Linux,
 // not real phones.
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { loadPlaywright, openApp, STREET } from './open-app.mjs';
 import { startStandIn } from './stand-in.mjs';
 
-const { ENGINES, PLAYWRIGHT_DIR, PORT = '4180' } = process.env;
-if (!ENGINES || !PLAYWRIGHT_DIR) {
-  console.error('Set ENGINES (for example "webkit@15.4") and PLAYWRIGHT_DIR.');
+const { ENGINES, PORT = '4180' } = process.env;
+if (!ENGINES) {
+  console.error('Set ENGINES, for example "webkit@15.4".');
   process.exit(1);
 }
-const playwright = createRequire(`${PLAYWRIGHT_DIR}/`)('playwright-core');
+const playwright = loadPlaywright();
 
 const WINDOW = { width: 360, height: 740 };
 /** Task 10 of the phone plan raises this to 4.5. */
@@ -23,28 +22,6 @@ const LOWEST_CONTRAST = 2.5;
 const NAMES_CONTRAST = 4.5;
 /** Two of the stations that the stand-in has prices for. */
 const STATIONS = ['ABC Helsinki', 'Neste Express Helsinki'];
-
-/** Not in the app's own list of places, so the app has to ask the online search. */
-const STREET = 'Testikatu 12';
-const SEARCH_ANSWER = [
-  {
-    place_id: 1,
-    lat: '62.2426',
-    lon: '25.7473',
-    name: STREET,
-    display_name: `${STREET}, Jyväskylä, Suomi`,
-    address: { road: 'Testikatu', house_number: '12', city: 'Jyväskylä', state: 'Keski-Suomi' },
-  },
-];
-
-/**
- * Answers for other servers; everything else is blocked. The rough location gets a "not found",
- * because Safari 15.4 reports a blocked fetch as a script error even when the app handles it.
- */
-const ANSWERS = [
-  ['https://nominatim.openstreetmap.org/search', SEARCH_ANSWER],
-  ['https://ipwho.is/', { success: false }],
-];
 
 const THEMES = [
   { name: 'phone dark', phone: 'dark', chosen: null },
@@ -63,45 +40,15 @@ async function check(browser, engine, theme, url) {
     lines.push(...problems.slice(0, 12).map((problem) => `       ${problem}`));
   };
 
-  const context = await browser.newContext({
-    viewport: WINDOW,
-    colorScheme: theme.phone,
-    locale: 'fi-FI',
+  const { page, errors, appears, close } = await openApp(browser, {
+    url,
+    ...WINDOW,
+    phoneTheme: theme.phone,
+    // Like a driver who chose it on an earlier visit
+    saved: theme.chosen ? { 'color-scheme': theme.chosen } : {},
+    scripts: ['./contrast.js'],
   });
   try {
-    await context.route(
-      (address) => address.origin !== url,
-      (route) => {
-        const address = route.request().url();
-        const known = ANSWERS.find(([start]) => address.startsWith(start));
-        if (!known) return route.abort();
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          headers: { 'Access-Control-Allow-Origin': '*' },
-          body: JSON.stringify(known[1]),
-        });
-      }
-    );
-    await context.addInitScript({ path: fileURLToPath(new URL('./contrast.js', import.meta.url)) });
-    const page = await context.newPage();
-    const errors = [];
-    page.on('pageerror', (error) => errors.push(String(error.message ?? error)));
-    if (theme.chosen) {
-      // Like a driver who chose it on an earlier visit. Not in the app itself: opening it twice cuts
-      // off its first requests, and Safari reports those as script errors.
-      await page.goto(`${url}/blank`);
-      await page.evaluate((chosen) => localStorage.setItem('color-scheme', chosen), theme.chosen);
-    }
-    await page.goto(url);
-
-    /** Waits for something in the page; false when it does not come. */
-    const appears = (condition, argument) =>
-      page.waitForFunction(condition, argument, { timeout: 15_000 }).then(
-        () => true,
-        () => false
-      );
-
     if (!(await appears((stations) => window.countTexts(stations) > 0, STATIONS))) {
       report('the app starts', ['no station with a price after 15 seconds', ...errors]);
       return lines;
@@ -178,7 +125,7 @@ async function check(browser, engine, theme, url) {
     report('no script error', errors);
     return lines;
   } finally {
-    await context.close();
+    await close();
   }
 }
 

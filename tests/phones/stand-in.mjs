@@ -39,13 +39,59 @@ function prices() {
   }));
 }
 
+/** Monday of this week in Finland, as the real server writes it. */
+function weekKey() {
+  const today = new Date(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Helsinki' }));
+  today.setUTCDate(today.getUTCDate() - ((today.getUTCDay() + 6) % 7));
+  return today.toISOString().slice(0, 10);
+}
+
+/** Made-up drivers. The first one is signed in (see open-app.mjs); long names show what gets cut. */
+function drivers() {
+  return ['Test_driver_one', 'Pitkanmatkan_ajaja_9', 'Matti', 'W', 'Tankkaaja_Oulusta', 'Liisa_L'].map(
+    (handle, i) => ({
+      id: `00000000-0000-4000-8000-00000000000${i + 1}`,
+      handle,
+      avatar_url: null,
+      xp: 12_480 - i * 1_900,
+      trust_score: 92,
+      reports_count: 148,
+      weekly_updates: 23 - i * 3,
+      weekly_reset_key: weekKey(),
+      streak_days: 5,
+      last_report_date: weekKey(),
+      photo_reports_count: 12,
+      stale_bounties_count: 9,
+      trolls_flagged_count: 1,
+      fillups_logged_count: 2,
+      visited_station_ids: ['fi-n-404475753'],
+      visited_cities: ['Helsinki', 'Jyväskylä'],
+      weekly_chains: ['ABC'],
+      daily_date_key: '',
+      daily_stale_rescues: 0,
+      daily_photo_scans: 0,
+      strikes: 0,
+      false_reports: 0,
+      restricted_until: null,
+    })
+  );
+}
+
+/** What the database would answer. Everything not listed here is empty. */
+function rows(path, wantsOne) {
+  if (path === '/rest/v1/station_prices') return prices();
+  if (path === '/rest/v1/profiles') return wantsOne ? drivers()[0] : drivers();
+  return wantsOne ? null : [];
+}
+
 export function startStandIn({ dist, port }) {
   const root = resolve(dist);
   const server = createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://stand-in').pathname);
     if (path.startsWith('/rest/v1/')) {
       res.setHeader('Content-Type', 'application/json');
-      return res.end(JSON.stringify(path === '/rest/v1/station_prices' ? prices() : []));
+      const wantsOne = (req.headers.accept ?? '').includes('vnd.pgrst.object');
+      return res.end(JSON.stringify(rows(path, wantsOne)));
     }
     // No offline copy here: requests that pass through a service worker can't be answered by the
     // checks in Safari and Firefox, and would reach the real servers. tests/sw.test.mjs covers it.
