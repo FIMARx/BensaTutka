@@ -81,8 +81,8 @@ phone lay on its side, and Back left the app. Computers keep their layout.
 
 ### 25 December 2026: prices and crowns without names (part 2a)
 
-**This version needs the database file `docs/database/2026-12-25-phase-2a.sql`. Apply that first, then
-publish the app.** The other way round, crowns, ranks and price history stay empty.
+This version needs the database file `docs/database/2026-12-25-phase-2a.sql`. It was applied to the live
+database on 25 December 2026, before the app.
 
 | Change | Why | Where |
 |---|---|---|
@@ -106,8 +106,8 @@ phones yet.
   built; the rules for points (2b) and the new question at the station (2c) come next.
 - Sketches of the new phone screens: `docs/superpowers/specs/2026-12-25-phone-screens.html`
 - The first round of fixes: `docs/superpowers/plans/2026-12-24-firefox-librewolf-and-bug-fixes.md`
-- Database changes that are written and tested but **not applied**: `docs/database/`. Their tests run
-  on a copy: `docs/database/tests/`
+- Database changes: `docs/database/`. The first line of each file says whether it was applied. Their
+  tests run on a copy: `docs/database/tests/`
 
 ## How to work here
 
