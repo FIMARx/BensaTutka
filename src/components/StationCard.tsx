@@ -106,7 +106,7 @@ export const StationCard: React.FC<StationCardProps> = ({
 
           <div className="flex items-baseline gap-0.5 shrink-0 whitespace-nowrap">
             {!hasPrice ? (
-              <span className="text-[11.5px] font-semibold px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-muted)]">
+              <span className="text-[12px] font-semibold px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-muted)]">
                 {lang === 'fi' ? 'Ei hintaa' : 'No price'}
               </span>
             ) : isTroll && hideSuspiciousPrices ? (
@@ -138,7 +138,7 @@ export const StationCard: React.FC<StationCardProps> = ({
             <div className="flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)] flex-wrap">
               {item.isBestDeal && routeMode && (
                 <>
-                  <span className="font-bold text-[var(--accent-primary)]">{t.bestStop}</span>
+                  <span className="font-bold text-[var(--accent-text)]">{t.bestStop}</span>
                   <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
                 </>
               )}
@@ -190,7 +190,7 @@ export const StationCard: React.FC<StationCardProps> = ({
                 <>
                   <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
                   <span
-                    className={`inline-flex items-center gap-1 text-[11.5px] whitespace-nowrap ${
+                    className={`inline-flex items-center gap-1 text-[12px] whitespace-nowrap ${
                       freshness.tier === 'stale'
                         ? 'text-[var(--signal-warn)] font-semibold'
                         : 'text-[var(--text-muted)]'
@@ -251,7 +251,7 @@ export const StationCard: React.FC<StationCardProps> = ({
             </div>
 
             {proMode && hasPrice && !isTroll && (
-              <div className="flex items-center gap-1.5 text-[11px] font-telemetry text-[var(--text-muted)] pt-0.5 truncate">
+              <div className="flex items-center gap-1.5 text-[12px] font-telemetry text-[var(--text-muted)] pt-0.5 truncate">
                 <span>
                   {formatEur(item.fillCostEur, lang)} +{' '}
                   {formatEur(item.detourFuelCostEur + item.detourTimeCostEur, lang)}{' '}
@@ -269,7 +269,7 @@ export const StationCard: React.FC<StationCardProps> = ({
           <div className="flex items-center gap-2.5 shrink-0">
             <div className="text-right">
               {hasDiscount && !isTroll && (
-                <div className="text-[11.5px] font-telemetry text-[var(--text-muted)] whitespace-nowrap bt-hide-easy">
+                <div className="text-[12px] font-telemetry text-[var(--text-muted)] whitespace-nowrap bt-hide-easy">
                   <span className="line-through">{formatPriceNum(item.pumpPrice, lang)}</span>
                 </div>
               )}

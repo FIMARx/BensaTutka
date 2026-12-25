@@ -176,7 +176,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
       className="flex flex-col h-full bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden"
     >
       {/* Top Pinned Header */}
-      <div className="shrink-0 flex items-start justify-between gap-2.5 pl-4 pr-2 pb-2.5 wide:px-4 wide:py-3.5 sideways:pt-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
+      <div className="shrink-0 flex items-start justify-between gap-2.5 pl-4 pr-2 pb-2.5 wide:px-4 wide:py-3.5 pt-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
         <div className="min-w-0 flex items-start gap-2.5 flex-1">
           <div className="mt-0.5 shrink-0 sideways:hidden">
             <ChainBadge brand={station.brand} size="md" />
@@ -308,7 +308,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                     const freshness = getPriceFreshness(priceEntry.updatedAt, lang);
                     return (
                       <div
-                        className={`inline-flex items-center justify-end gap-1 text-[11px] mt-0.5 whitespace-nowrap ${
+                        className={`inline-flex items-center justify-end gap-1 text-[12px] mt-0.5 whitespace-nowrap ${
                           freshness.tier === 'stale'
                             ? 'text-[var(--signal-warn)] font-semibold'
                             : 'text-[var(--text-muted)]'
@@ -326,7 +326,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               </div>
 
               {loyalty.labels.length > 0 && (
-                <div className="inline-flex items-center max-w-full px-2.5 py-1 rounded-lg bg-[var(--signal-best-bg)] text-[11.5px] font-semibold text-[var(--signal-best)] truncate">
+                <div className="inline-flex items-center max-w-full px-2.5 py-1 rounded-lg bg-[var(--signal-best-bg)] text-[12px] font-semibold text-[var(--signal-best)] truncate">
                   <span className="truncate">{compactDiscountLabels(loyalty.labels, lang)}</span>
                 </div>
               )}
@@ -348,7 +348,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenReport(station.id)}
-                className="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold bg-[var(--accent-primary)] hover:brightness-110 text-white transition cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold bg-[var(--accent-primary)] hover:brightness-110 text-[var(--on-accent)] transition cursor-pointer"
               >
                 <PencilLine className="w-3.5 h-3.5" />
                 <span>
@@ -406,7 +406,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
             <h3 className="text-xs font-bold text-[var(--text-primary)]">
               {t.costSectionTitle}
             </h3>
-            <span className="text-[11px] text-[var(--text-muted)] truncate">
+            <span className="text-[12px] text-[var(--text-muted)] truncate">
               {carTitle(car, lang)}
             </span>
           </div>
@@ -496,7 +496,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)] shrink-0">
+                <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)] shrink-0">
                   {priceEntry.photoVerified && (
                     <span className="inline-flex items-center gap-1 text-[var(--signal-best)] font-semibold">
                       <Camera className="w-3 h-3" />
@@ -507,7 +507,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--text-secondary)]">
+              <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--text-secondary)]">
                 <span className="truncate">
                   {comparison && (
                     <>
@@ -523,7 +523,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                       : 'Earlier price restored'
                     : t.reportedBy(priceEntry.reporter)}
                 </span>
-                <span className="font-telemetry text-[11px] text-[var(--text-muted)] shrink-0">
+                <span className="font-telemetry text-[12px] text-[var(--text-muted)] shrink-0">
                   {antiTroll.score}/100
                 </span>
               </div>
@@ -540,7 +540,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                     />
                   </div>
                   {antiTroll.reasons.map((reason) => (
-                    <p key={reason} className="text-[11px] text-[var(--text-muted)]">
+                    <p key={reason} className="text-[12px] text-[var(--text-muted)]">
                       • {reason}
                     </p>
                   ))}
@@ -548,7 +548,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               )}
 
               {isOwnPrice ? (
-                <p className="text-[11.5px] text-[var(--text-muted)]">
+                <p className="text-[12px] text-[var(--text-muted)]">
                   {lang === 'fi'
                     ? 'Tämä on oma ilmoituksesi. Muut kuljettajat voivat vahvistaa sen.'
                     : 'This is your own report. Other drivers can confirm it.'}
@@ -574,7 +574,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                     <span>{t.wrongBtn(priceEntry.flags)}</span>
                   </button>
                   {hasRatedPrice && (
-                    <p className="col-span-2 text-[11.5px] text-[var(--text-muted)]">
+                    <p className="col-span-2 text-[12px] text-[var(--text-muted)]">
                       {lang === 'fi' ? 'Olet arvioinut tämän hinnan. Kiitos!' : 'You have rated this price. Thank you!'}
                     </p>
                   )}
@@ -603,7 +603,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                         : `${lang === 'fi' ? 'Aseman kuningas' : 'Station King'}: ${mayor.mayorHandle}`}
                     </span>
                   </div>
-                  <div className="text-[11px] text-[var(--text-muted)]">
+                  <div className="text-[12px] text-[var(--text-muted)]">
                     {mayor.isUserMayor
                       ? lang === 'fi'
                         ? `${mayor.mayorUpdates} ${mayor.mayorUpdates === 1 ? 'päivitys' : 'päivitystä'} · puolusta kruunuasi`
@@ -623,7 +623,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenReport(station.id)}
-                  className="px-2.5 h-7 rounded-lg text-[11px] font-bold bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/35 hover:brightness-110 transition cursor-pointer shrink-0"
+                  className="px-2.5 h-7 rounded-lg text-[12px] font-bold bg-[var(--accent-primary-soft)] text-[var(--accent-text)] border border-[var(--accent-primary)]/35 hover:brightness-110 transition cursor-pointer shrink-0"
                 >
                   {mayor.isUnclaimed
                     ? lang === 'fi'
@@ -645,7 +645,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               <h3 className="text-xs font-bold text-[var(--text-primary)]">
                 {t.allPumpGradesTitle}
               </h3>
-              <span className="text-[11px] text-[var(--text-muted)]">{t.tapToSwitchFuel}</span>
+              <span className="text-[12px] text-[var(--text-muted)]">{t.tapToSwitchFuel}</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -661,7 +661,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                     aria-pressed={isActive}
                     className={`flex items-center justify-between px-3 h-10 rounded-lg text-xs border transition-colors ${
                       isActive
-                        ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)] font-bold cursor-pointer'
+                        ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)] font-bold cursor-pointer'
                         : entry
                         ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer'
                         : 'bg-[var(--bg-elevated)]/40 border-[var(--border-subtle)]/60 text-[var(--text-muted)] opacity-55 cursor-not-allowed'
@@ -685,7 +685,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setEditingPerks((v) => !v)}
-                className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
+                className="text-[12px] font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
               >
                 {editingPerks ? t.doneLabel : t.verifyPerks}
               </button>
@@ -693,7 +693,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
 
             {editingPerks ? (
               <div className="space-y-2">
-                <p className="text-[11px] text-[var(--text-muted)]">{t.perksEditHint}</p>
+                <p className="text-[12px] text-[var(--text-muted)]">{t.perksEditHint}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {(Object.keys(PERK_META) as StationPerk[]).map((perk) => {
                     const active = station.perks.includes(perk);
@@ -704,7 +704,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                         aria-pressed={active}
                         disabled={busy}
                         onClick={() => void run(onToggleStationPerk(station.id, perk))}
-                        className={`inline-flex items-center gap-1 px-2.5 h-7 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-60 ${
+                        className={`inline-flex items-center gap-1 px-2.5 h-7 rounded-lg text-[12px] font-semibold border transition-colors cursor-pointer disabled:opacity-60 ${
                           active
                             ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border-[var(--btn-primary-bg)]'
                             : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
@@ -722,7 +722,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                 {station.perks.map((p) => (
                   <span
                     key={p}
-                    className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-secondary)]"
+                    className="inline-flex items-center px-2.5 py-1 rounded-lg text-[12px] font-medium bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-secondary)]"
                   >
                     {t.perkLabels[p]}
                   </span>

@@ -195,7 +195,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       tier={progress.tier.id}
                       size="md"
                     />
-                    <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] group-hover:bg-[var(--accent-primary)] group-hover:text-white transition-colors">
+                    <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] group-hover:bg-[var(--accent-primary)] group-hover:text-[var(--on-accent)] transition-colors">
                       <Camera size={11} weight="bold" />
                     </span>
                   </button>
@@ -258,7 +258,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {account.emailVerified && (
                         <span
                           title={fi ? 'Vahvistettu sähköposti' : 'Verified email'}
-                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--signal-best-bg)] text-[10px] font-bold text-[var(--signal-best)] shrink-0"
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--signal-best-bg)] text-[12px] font-bold text-[var(--signal-best)] shrink-0"
                         >
                           <ShieldCheck size={11} weight="duotone" />
                           <span>{fi ? 'Vahvistettu' : 'Verified'}</span>
@@ -285,7 +285,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <p
                 key={String(problem)}
                 role="alert"
-                className="text-[11px] text-[var(--signal-danger)] leading-snug"
+                className="text-[12px] text-[var(--signal-danger)] leading-snug"
               >
                 {problem}
               </p>
@@ -298,13 +298,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="font-semibold text-[var(--text-primary)] truncate">
                     LVL {progress.level} · {fi ? progress.fullTierLabelFi : progress.fullTierLabelEn}
                   </div>
-                  <div className="text-[11px] font-telemetry text-[var(--text-muted)]">
+                  <div className="text-[12px] font-telemetry text-[var(--text-muted)]">
                     {progress.xp.toLocaleString(fi ? 'fi-FI' : 'en-US')} XP ·{' '}
                     {fi ? 'luottamus' : 'trust'} {account.trustScore}/100
                   </div>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--signal-best)] shrink-0">
+              <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--signal-best)] shrink-0">
                 <ShieldCheck size={14} weight="duotone" />
                 <span>
                   {driverStats.reportsCount} {fi ? 'päiv.' : driverStats.reportsCount === 1 ? 'report' : 'reports'}
@@ -320,7 +320,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={() => void onUpdateAvatar(null)}
-                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--signal-danger)] cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--signal-danger)] cursor-pointer"
               >
                 <Trash size={12} />
                 <span>{fi ? 'Poista profiilikuva' : 'Remove profile photo'}</span>
@@ -369,7 +369,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="text-xs font-semibold text-[var(--text-primary)]">
               {fi ? 'Iso teksti (helppolukuinen)' : 'Large text (Easy Read)'}
             </div>
-            <div className="text-[11px] text-[var(--text-secondary)]">
+            <div className="text-[12px] text-[var(--text-secondary)]">
               {fi
                 ? 'Suurentaa hinnat ja piilottaa ylimääräisen teknisemmän datan'
                 : 'Enlarges prices and hides extra technical sub-lines'}
@@ -424,7 +424,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="text-xs font-medium text-[var(--text-primary)]">
               {fi ? 'Oma sijainti' : 'Current location'}
             </div>
-            <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] mt-0.5">
+            <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)] mt-0.5">
               <span
                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                   locationMode === 'gps'
@@ -522,7 +522,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="text-xs font-semibold text-[var(--text-primary)]">
               {fi ? 'Piilota epäilyttävät hinnat' : 'Hide suspicious prices'}
             </div>
-            <div className="text-[11px] text-[var(--text-secondary)]">
+            <div className="text-[12px] text-[var(--text-secondary)]">
               {trollCount > 0
                 ? fi
                   ? `${trollCount} ${trollCount === 1 ? 'epäilyttävä hinta' : 'epäilyttävää hintaa'} juuri nyt`
@@ -543,11 +543,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="text-xs font-semibold text-[var(--text-primary)]">
               {fi ? 'Suomen asematietokanta' : 'Finland station database'}
             </div>
-            <div className="text-[11px] text-[var(--text-secondary)] font-telemetry">
+            <div className="text-[12px] text-[var(--text-secondary)] font-telemetry">
               {formattedStationCount}{' '}
               {fi ? 'Neste, ABC, St1 & SEO -asemaa' : 'Neste, ABC, St1 & SEO stations'}
             </div>
-            <div className="flex items-center gap-1.5 text-[11px] mt-1">
+            <div className="flex items-center gap-1.5 text-[12px] mt-1">
               <span
                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                   liveDbStatus === 'connected'
@@ -622,7 +622,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   setConfirmingReset(false);
                   onResetPreferences();
                 }}
-                className="flex-1 h-8 rounded-lg text-xs font-bold bg-[var(--signal-danger)] text-white hover:brightness-110 transition cursor-pointer"
+                className="flex-1 h-8 rounded-lg text-xs font-bold bg-[var(--signal-danger)] text-[var(--on-accent)] hover:brightness-110 transition cursor-pointer"
               >
                 {fi ? 'Vahvista palautus' : 'Confirm reset'}
               </button>
@@ -647,7 +647,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
 
         {/* Quiet Native Footer */}
-        <div className="pt-3 border-t border-[var(--border-subtle)] space-y-1.5 text-[11px] text-[var(--text-muted)]">
+        <div className="pt-3 border-t border-[var(--border-subtle)] space-y-1.5 text-[12px] text-[var(--text-muted)]">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span>BensaTutka · OpenStreetMap · OpenFreeMap</span>
             <a
@@ -660,7 +660,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               })}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:underline transition-colors"
+              className="inline-flex items-center font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:underline transition-colors"
             >
               {fi ? 'Ilmoita bugi / palaute' : 'Report a bug · GitHub'}
             </a>
@@ -673,7 +673,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               href="https://github.com/FIMARx/BensaTutka/discussions"
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:underline transition-colors"
+              className="inline-flex items-center font-medium text-[var(--text-muted)] hover:text-[var(--accent-text)] hover:underline transition-colors"
             >
               {fi ? 'Ideat ja keskustelu' : 'Ideas & discussion'}
             </a>

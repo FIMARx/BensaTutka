@@ -91,7 +91,7 @@ const FillUpForm: React.FC<FillUpFormProps> = ({
       <div className="grid grid-cols-3 gap-2">
         {fields.map(({ key, label, placeholder }) => (
           <div key={key}>
-            <label htmlFor={`fill-${key}`} className="block text-[11px] text-[var(--text-muted)] mb-1">
+            <label htmlFor={`fill-${key}`} className="block text-[12px] text-[var(--text-muted)] mb-1">
               {label}
             </label>
             <input
@@ -115,11 +115,11 @@ const FillUpForm: React.FC<FillUpFormProps> = ({
         ))}
       </div>
       {problem ? (
-        <p id="fill-problem" role="alert" className="text-[11.5px] text-[var(--signal-danger)]">
+        <p id="fill-problem" role="alert" className="text-[12px] text-[var(--signal-danger)]">
           {describeFillUpProblem(problem, lastOdometerKm, lang)}
         </p>
       ) : (
-        <p className="text-[11px] text-[var(--text-muted)] leading-snug">
+        <p className="text-[12px] text-[var(--text-muted)] leading-snug">
           {fi
             ? 'Kulutus lasketaan mittarilukemien väliltä. Tankkaa täyteen, kun kirjaat lukeman.'
             : 'Consumption is measured between odometer readings. Fill the tank full when you enter one.'}
@@ -195,7 +195,7 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
           <h3 className="text-xs font-bold text-[var(--text-secondary)]">
             {fi ? 'Tankkausloki & säästöt' : 'Fill-up log & savings'}
           </h3>
-          <p className="text-[11px] text-[var(--text-muted)]">
+          <p className="text-[12px] text-[var(--text-muted)]">
             {fi
               ? `Kirjaa tankkaukset${isSignedIn ? ' (+15 XP)' : ''} ja mittaa todellinen kulutus`
               : `Log fills${isSignedIn ? ' (+15 XP)' : ''} and track real fuel economy`}
@@ -207,14 +207,14 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
           onClick={() => setIsAdding((v) => !v)}
           className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-bold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] cursor-pointer shrink-0"
         >
-          {!isAdding && <Plus className="w-3.5 h-3.5 text-[var(--accent-primary)]" />}
+          {!isAdding && <Plus className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
           <span>{isAdding ? (fi ? 'Sulje' : 'Close') : fi ? 'Kirjaa' : 'Log fill'}</span>
         </button>
       </div>
 
       <div className="grid grid-cols-3 divide-x divide-[var(--border-subtle)] pt-0.5">
         <div className="pr-3">
-          <div className="text-[11px] text-[var(--text-muted)]">
+          <div className="text-[12px] text-[var(--text-muted)]">
             {hasManyCars ? (fi ? 'Säästö, kaikki autot' : 'Saved, all cars') : fi ? 'Säästetty yht.' : 'Total saved'}
           </div>
           <div className="font-telemetry text-sm font-bold text-[var(--signal-best)] mt-0.5">
@@ -222,13 +222,13 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
           </div>
         </div>
         <div className="px-3">
-          <div className="text-[11px] text-[var(--text-muted)]">{fi ? '30 pv kulut' : '30d spend'}</div>
+          <div className="text-[12px] text-[var(--text-muted)]">{fi ? '30 pv kulut' : '30d spend'}</div>
           <div className="font-telemetry text-sm font-bold text-[var(--text-primary)] mt-0.5">
             {formatEur(monthlySpend, lang)}
           </div>
         </div>
         <div className="pl-3">
-          <div className="text-[11px] text-[var(--text-muted)]">{fi ? 'Mitattu kulutus' : 'Measured'}</div>
+          <div className="text-[12px] text-[var(--text-muted)]">{fi ? 'Mitattu kulutus' : 'Measured'}</div>
           <div className="font-telemetry text-sm font-bold text-[var(--text-primary)] mt-0.5">
             {measured !== null ? `${formatDecimal(measured, 1, lang)} L/100` : '—'}
           </div>
@@ -239,7 +239,7 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
         <button
           type="button"
           onClick={() => onChangeConsumption(baseConsumption(measured, Boolean(car.winterMode)))}
-          className="w-full px-3 py-2 rounded-lg bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/35 text-xs font-semibold text-[var(--accent-primary)] hover:brightness-110 transition cursor-pointer text-left"
+          className="w-full px-3 py-2 rounded-lg bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/35 text-xs font-semibold text-[var(--accent-text)] hover:brightness-110 transition cursor-pointer text-left"
         >
           {fi
             ? `Ota mitattu kulutus käyttöön: ${carTitle(car, lang)}, ${formatDecimal(measured, 1, lang)} L/100 km →`
@@ -269,7 +269,7 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
             <div key={log.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
               <div className="min-w-0">
                 <div className="font-semibold text-[var(--text-primary)] truncate">{log.stationName}</div>
-                <div className="text-[11px] text-[var(--text-muted)] font-telemetry">
+                <div className="text-[12px] text-[var(--text-muted)] font-telemetry">
                   {formatDecimal(log.liters, 1, lang)} L × {formatPriceNum(log.pricePerLiter, lang)} €
                   {log.odometerKm ? ` · ${log.odometerKm.toLocaleString(fi ? 'fi-FI' : 'en-US')} km` : ''}
                 </div>
@@ -280,7 +280,7 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
                     {formatEur(log.totalEur, lang)}
                   </div>
                   {log.savedVsMedianEur > 0.05 && (
-                    <div className="font-telemetry text-[11px] font-bold text-[var(--signal-best)]">
+                    <div className="font-telemetry text-[12px] font-bold text-[var(--signal-best)]">
                       -{formatEur(log.savedVsMedianEur, lang)}
                     </div>
                   )}
@@ -300,7 +300,7 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
                   }
                   className={`inline-flex items-center justify-center h-7 rounded-lg cursor-pointer ${
                     tappedId === log.id
-                      ? 'px-2.5 text-[11px] font-bold bg-[var(--signal-danger-bg)] text-[var(--signal-danger)] border border-[var(--signal-danger-border)]'
+                      ? 'px-2.5 text-[12px] font-bold bg-[var(--signal-danger-bg)] text-[var(--signal-danger)] border border-[var(--signal-danger-border)]'
                       : 'w-7 text-[var(--text-muted)] hover:text-[var(--signal-danger)]'
                   }`}
                 >
@@ -319,7 +319,7 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
             <button
               type="button"
               onClick={() => setShowsAll((v) => !v)}
-              className="w-full px-3 py-2 text-[11px] font-semibold text-[var(--accent-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              className="w-full px-3 py-2 text-[12px] font-semibold text-[var(--accent-text)] hover:bg-[var(--bg-hover)] cursor-pointer"
             >
               {showsAll
                 ? fi
@@ -333,7 +333,7 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
         </div>
       ) : (
         !isAdding && (
-          <p className="text-[11px] text-[var(--text-muted)]">
+          <p className="text-[12px] text-[var(--text-muted)]">
             {fi
               ? 'Ei kirjattuja tankkauksia vielä — napauta "Kirjaa" tai "Tankkasin" aseman tiedoista.'
               : 'No logged fill-ups yet — tap "Log fill" above or "Log fill-up" on any station.'}

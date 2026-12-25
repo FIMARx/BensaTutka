@@ -50,10 +50,27 @@ On iPhones before iOS 17.5 and on Android 7 the app showed black text on a black
 | `npm run check:build` | Finds code in `dist/` that is too new for those phones. | `scripts/check-build.mjs` |
 | New GitHub job "Old phone browsers" | Opens the app in real old browser engines. Nothing deploys unless it passes. | `tests/phones/`, `deploy.yml` |
 
+### 25 December 2026: the new phone layout (part 1b)
+
+The phone view was a shrunken computer view: tiny texts and buttons, half the height gone when the
+phone lay on its side, and Back left the app. Computers keep their layout.
+
+| Change | Why | Where |
+|---|---|---|
+| Three layouts: `wide:` (computer, tablet), `sideways:` (phone on its side), and the default (phone upright) | `md:` only knew the width, so a phone on its side counted as a computer. Don't use `md:` for the frame any more. | `engine/layout.ts`, `hooks/useLayout.ts`, first lines of `index.css` |
+| Every page and station has an address, and Back closes one thing at a time | `/reitti`, `/liiga`, `/mina`, `/auto`, `/edut`, `/tutka`, `/asetukset`, `/asema/<id>`. Change pages only through `go(...)`, open dialogs only through `useModalDialog`. | `engine/appAddress.ts`, `engine/placeStore.ts`, `hooks/useAppPlace.ts` |
+| Map with a sheet, five buttons, search on top | Everything within reach of the thumb. The old map/list switch is gone. | `PhoneSheet.tsx`, `PhoneNav.tsx`, `PhoneTopBar.tsx`, `MeView.tsx`, `engine/sheetSnap.ts` |
+| Both maps know what lies over them | A chosen station moves to the middle of the visible part. | `engine/mapCover.ts` |
+| Pins say cheap, expensive or old | Star, green, ▲ and dashes, so colour is not the only sign. | `engine/priceLevel.ts`, `engine/pinSpacing.ts`, `mapPins.ts` |
+| A price older than 72 hours is never the best choice | It is too uncertain to send a driver there. | `canBeBest` in `engine/fuelMath.ts` |
+| Texts have at least 12 px, buttons 44 px, fields 16 px, contrast 4.5:1 | One rule for phones in `index.css`. For text in the accent colour use `--accent-text`, for text on it `--on-accent`. | `index.css` |
+| `npm run check:phones` | Opens every page on six phone sizes and lists what does not fit. Also runs on GitHub. | `tests/phones/sizes.mjs` |
+
 ## What comes next
 
 The owner approved a plan in several phases: phones first, then voting and points, leagues, driver
-profiles, map and stations, alerts. Only part 1a is built.
+profiles, map and stations, alerts. Parts 1a and 1b are built. Part 1c (faster start, installing the
+app, the right map for weak phones) comes next.
 
 - The whole plan: `docs/superpowers/specs/2026-12-25-better-than-tankille-design.md`
 - Phase 1, task by task, with ticks for what is done:
@@ -70,7 +87,8 @@ npm test
 npm run build && npm run check:build
 ```
 
-All of them must pass before something counts as done.
+All of them must pass before something counts as done. After changes to the look also
+`npm run check:phones`; the first lines of `tests/phones/sizes.mjs` say what it needs.
 
 - Write the test first for every rule. Rules live in `src/engine/`, without React.
 - Nothing newer than iOS 15.4, Chrome 105 and Firefox 115 in the code of the app. The detailed map is

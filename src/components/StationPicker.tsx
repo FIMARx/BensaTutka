@@ -27,7 +27,7 @@ const StationName: React.FC<{ station: Station; large?: boolean }> = ({ station,
       <div className={`${large ? 'text-sm' : 'text-xs'} font-bold text-[var(--text-primary)] truncate`}>
         {getCleanStationTitle(station)}
       </div>
-      <div className="text-[11px] text-[var(--text-muted)] truncate">
+      <div className="text-[12px] text-[var(--text-muted)] truncate">
         {getReadableStationLocation(station)}
       </div>
     </div>
@@ -59,7 +59,7 @@ export const StationPicker: React.FC<StationPickerProps> = ({ options, selected,
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-xs">
         <span className="font-semibold text-[var(--text-secondary)]">{fi ? 'Asema' : 'Station'}</span>
-        <span className="text-[11px] text-[var(--text-muted)]">
+        <span className="text-[12px] text-[var(--text-muted)]">
           {fi ? 'Lähimmät ensin' : 'Closest first'}
         </span>
       </div>
@@ -126,10 +126,10 @@ export const StationPicker: React.FC<StationPickerProps> = ({ options, selected,
                 >
                   <StationName station={station} />
                   <span className="flex items-center gap-1.5 shrink-0">
-                    <span className="font-telemetry text-[11px] text-[var(--text-secondary)]">
+                    <span className="font-telemetry text-[12px] text-[var(--text-secondary)]">
                       {formatKm(distanceKm, lang)}
                     </span>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-[var(--accent-primary)]" />}
+                    {isSelected && <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
                   </span>
                 </button>
               );

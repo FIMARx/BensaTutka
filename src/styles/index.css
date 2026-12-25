@@ -37,7 +37,7 @@
   /* Ink — crisp readability even in car daylight or night glare */
   --text-primary: light-dark(#111316, #F6F7F9);
   --text-secondary: light-dark(#444A57, #B5BCC9);
-  --text-muted: light-dark(#666D7C, #8A92A3);
+  --text-muted: light-dark(#5F6675, #8A92A3);
 
   /* High-contrast Primary Action (Monochrome automotive control) */
   --btn-primary-bg: light-dark(#111316, #F3F4F6);
@@ -53,15 +53,15 @@
   --on-accent: light-dark(#FFFFFF, #0B0C0E);
 
   /* Semantic Telemetry (restrained — text/dot/hairline, never noisy washes) */
-  --signal-best: light-dark(#047857, #34D399);
+  --signal-best: light-dark(#046C4E, #34D399);
   --signal-best-bg: light-dark(rgba(4, 120, 87, 0.08), rgba(52, 211, 153, 0.10));
   --signal-best-border: light-dark(rgba(4, 120, 87, 0.25), rgba(52, 211, 153, 0.28));
 
-  --signal-warn: light-dark(#B45309, #FBBF24);
+  --signal-warn: light-dark(#9A4508, #FBBF24);
   --signal-warn-bg: light-dark(rgba(180, 83, 9, 0.09), rgba(251, 191, 36, 0.11));
   --signal-warn-border: light-dark(rgba(180, 83, 9, 0.26), rgba(251, 191, 36, 0.28));
 
-  --signal-danger: light-dark(#DC2626, #F87171);
+  --signal-danger: light-dark(#B91C1C, #F87171);
   --signal-danger-bg: light-dark(rgba(220, 38, 38, 0.08), rgba(248, 113, 113, 0.11));
   --signal-danger-border: light-dark(rgba(220, 38, 38, 0.28), rgba(248, 113, 113, 0.30));
 
@@ -211,6 +211,44 @@ input[type="range"].bt-slider::-moz-range-thumb {
   inset: 0;
 }
 
+/* Phones, upright and sideways: everything that is tapped is at least 44 px high and wide. Wins over
+   h-8 and the like, while min-h-[58px] still makes something larger. Pins on the map and the
+   sheet's handle have their own size and a larger invisible touch area. */
+@layer components {
+  @media (max-width: 767px), (max-height: 500px) {
+    button:not(.bt-pin, .bt-sheet__edge),
+    select,
+    textarea,
+    summary,
+    a[class*='inline-flex'],
+    input:not([type='checkbox']):not([type='radio']) {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    label[class*='cursor-pointer'] {
+      min-height: 44px;
+    }
+  }
+}
+
+/* Outside the layers, so that no utility class can make a text smaller or cut it */
+@media (max-width: 767px), (max-height: 500px) {
+  /* iPhones do not zoom in on a field with 16 px */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  /* Words wrap instead of being cut. data-may-cut: a line that has to stay one line. */
+  .truncate:not(input, [data-may-cut]) {
+    white-space: normal;
+    text-overflow: clip;
+    overflow-wrap: break-word;
+  }
+}
+
 /* The panel over the map on phones (PhoneSheet.tsx) */
 .bt-sheet {
   border-radius: 18px 18px 0 0;
@@ -272,6 +310,21 @@ dialog.bt-dialog:modal {
   overscroll-behavior: contain;
 }
 
+/* On phones a form takes the whole screen, like a page, or what the keyboard leaves of it
+   (useModalDialog.ts) */
+@media (max-width: 767px), (max-height: 500px) {
+  dialog.bt-dialog {
+    width: 100%;
+    max-width: 100%;
+    height: var(--seen-height, 100%);
+    max-height: 100%;
+    margin: var(--seen-top, 0) 0 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+    border: 0;
+    border-radius: 0;
+  }
+}
+
 dialog.bt-dialog::backdrop {
   background: rgba(6, 7, 9, 0.72);
   backdrop-filter: blur(4px);
@@ -317,7 +370,7 @@ dialog.bt-dialog::backdrop {
 .maplibregl-ctrl-attrib {
   background: var(--bg-surface) !important;
   color: var(--text-muted) !important;
-  font-size: 10px !important;
+  font-size: 12px !important;
   opacity: 0.8;
 }
 
@@ -399,10 +452,41 @@ dialog.bt-dialog::backdrop {
   box-shadow: 0 0 0 3px var(--accent-primary-soft), 0 10px 24px rgba(0, 0, 0, 0.48);
 }
 
+/* The finger gets 44 px in height, the eye sees the small pin */
+.bt-pin::after {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 44px;
+  transform: translateY(-50%);
+}
+
+.bt-pin__age {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.bt-pin--low {
+  background: var(--signal-best);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: var(--on-accent);
+}
+
+.bt-pin--high {
+  border: 1.5px solid var(--signal-danger);
+  color: var(--signal-danger);
+}
+
+.bt-pin--old {
+  border: 1.5px dashed var(--text-muted);
+  color: var(--text-muted);
+}
+
 .bt-pin--best {
   background: var(--accent-primary);
   border-color: rgba(255, 255, 255, 0.25);
-  color: #ffffff;
+  color: var(--on-accent);
   box-shadow: 0 6px 20px rgba(255, 107, 26, 0.42), 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
@@ -514,7 +598,7 @@ html.bt-easy-read .bt-hide-easy {
 }
 
 .bt-raster .leaflet-container .leaflet-control-attribution {
-  font-size: 10px;
+  font-size: 12px;
   background: color-mix(in srgb, var(--bg-surface) 85%, transparent);
   color: var(--text-muted);
 }

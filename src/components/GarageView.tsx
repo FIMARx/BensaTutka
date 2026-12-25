@@ -115,7 +115,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
                   <span
                     className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
                       isActive
-                        ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-white'
+                        ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-[var(--on-accent)]'
                         : 'border-[var(--border-strong)]'
                     }`}
                   >
@@ -125,7 +125,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
                     <div className="flex items-center gap-1.5">
                       <span className="text-sm font-semibold truncate">{title}</span>
                       {car.winterMode && (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[10px] font-semibold text-[var(--signal-sky)] shrink-0">
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[12px] font-semibold text-[var(--signal-sky)] shrink-0">
                           <Snowflake className="w-2.5 h-2.5" />
                           <span>{fi ? 'Talvi' : 'Winter'}</span>
                         </span>
@@ -157,7 +157,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
                           setTappedId(null);
                           onDeleteCar(car.id);
                         }}
-                        className="px-2.5 h-7 rounded-lg text-[11px] font-bold bg-[var(--signal-danger-bg)] text-[var(--signal-danger)] border border-[var(--signal-danger-border)] cursor-pointer whitespace-nowrap"
+                        className="px-2.5 h-7 rounded-lg text-[12px] font-bold bg-[var(--signal-danger-bg)] text-[var(--signal-danger)] border border-[var(--signal-danger-border)] cursor-pointer whitespace-nowrap"
                       >
                         {fi ? 'Poista?' : 'Remove?'}
                       </button>
@@ -186,7 +186,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
             <button
               type="button"
               onClick={() => setDialogFor(activeCar.id)}
-              className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer shrink-0"
+              className="text-[12px] font-semibold text-[var(--accent-text)] hover:underline cursor-pointer shrink-0"
             >
               {fi ? 'Muokkaa tietoja' : 'Edit specs'}
             </button>
@@ -206,7 +206,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
                 onClick={() => onUpdateCar({ ...activeCar, fuelType: f })}
                 className={`h-8 rounded-md text-xs font-bold transition-colors cursor-pointer ${
                   activeCar.fuelType === f
-                    ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-[var(--shadow-sm)]'
+                    ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] shadow-[var(--shadow-sm)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -249,7 +249,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
             <div className="flex items-center gap-1.5 font-telemetry font-bold">
               <span>{formatDecimal(effectiveCons, 1, lang)} L/100 km</span>
               {activeCar.winterMode && (
-                <span className="text-[10.5px] font-semibold text-[var(--signal-sky)]">(+12%)</span>
+                <span className="text-[12px] font-semibold text-[var(--signal-sky)]">(+12%)</span>
               )}
             </div>
           </div>
@@ -325,7 +325,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
             }
             className="bt-slider"
           />
-          <p className="text-[11px] text-[var(--text-muted)] mt-1">
+          <p className="text-[12px] text-[var(--text-muted)] mt-1">
             {countsTime
               ? fi
                 ? 'Lasketaan mukaan, kun asemia vertaillaan. 0 €/h jättää ajan pois.'
@@ -343,44 +343,44 @@ export const GarageView: React.FC<GarageViewProps> = ({
           <h3 className="text-xs font-bold text-[var(--text-secondary)]">
             {fi ? 'Autosi ajolaskuri nyt' : 'Live car economics'}
           </h3>
-          <span className="text-[11px] font-telemetry text-[var(--text-muted)]">
+          <span className="text-[12px] font-telemetry text-[var(--text-muted)]">
             {FUEL_LABELS[activeCar.fuelType].short}
           </span>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
           <div className="px-2.5 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
-            <div className="text-[10.5px] text-[var(--text-muted)]">
+            <div className="text-[12px] text-[var(--text-muted)]">
               {fi ? 'Tankkaus nyt' : 'Fill-up now'}
             </div>
             <div className="font-telemetry text-[15px] font-extrabold text-[var(--text-primary)] mt-0.5">
               {hasPrice ? `~${formatEur(estFillCostEur, lang)}` : '—'}
             </div>
-            <div className="text-[10px] font-telemetry text-[var(--text-muted)] mt-0.5">
+            <div className="text-[12px] font-telemetry text-[var(--text-muted)] mt-0.5">
               {activeCar.typicalFillLiters} L
             </div>
           </div>
 
           <div className="px-2.5 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
-            <div className="text-[10.5px] text-[var(--text-muted)]">
+            <div className="text-[12px] text-[var(--text-muted)]">
               {fi ? 'Toimintamatka' : 'Tank range'}
             </div>
             <div className="font-telemetry text-[15px] font-extrabold text-[var(--text-primary)] mt-0.5">
               ~{fullRangeKm} km
             </div>
-            <div className="text-[10px] font-telemetry text-[var(--text-muted)] mt-0.5">
+            <div className="text-[12px] font-telemetry text-[var(--text-muted)] mt-0.5">
               {fillRangeKm} km / {activeCar.typicalFillLiters} L
             </div>
           </div>
 
           <div className="px-2.5 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
-            <div className="text-[10.5px] text-[var(--text-muted)]">
+            <div className="text-[12px] text-[var(--text-muted)]">
               {fi ? 'Kulu / 100 km' : 'Cost / 100 km'}
             </div>
             <div className="font-telemetry text-[15px] font-extrabold text-[var(--text-primary)] mt-0.5">
               {hasPrice ? formatEur(costPer100KmEur, lang) : '—'}
             </div>
-            <div className="text-[10px] font-telemetry text-[var(--text-muted)] mt-0.5">
+            <div className="text-[12px] font-telemetry text-[var(--text-muted)] mt-0.5">
               {formatDecimal(effectiveCons, 1, lang)} L/100
             </div>
           </div>
@@ -401,7 +401,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
               </strong>{' '}
               ({detour10TimeEur > 0 ? 'polttoaine + aika' : 'polttoaine'}) — aseman
               on oltava vähintään{' '}
-              <strong className="font-telemetry text-[var(--accent-primary)]">
+              <strong className="font-telemetry text-[var(--accent-text)]">
                 {formatDecimal(breakEvenCentsPerLiter, 1, lang)} snt/L halvempi
               </strong>{' '}
               kannattaakseen.
@@ -414,7 +414,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
               </strong>{' '}
               ({detour10TimeEur > 0 ? 'fuel + time' : 'fuel burn'}) — a pump needs to
               be at least{' '}
-              <strong className="font-telemetry text-[var(--accent-primary)]">
+              <strong className="font-telemetry text-[var(--accent-text)]">
                 {formatDecimal(breakEvenCentsPerLiter, 1, lang)} c/L cheaper
               </strong>{' '}
               to beat filling nearby.

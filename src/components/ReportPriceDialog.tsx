@@ -187,7 +187,7 @@ const ReportForm: React.FC<ReportFormProps & { onCancel: () => void }> = ({
   };
 
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="p-4 space-y-4 overflow-y-auto">
+    <form onSubmit={(e) => void handleSubmit(e)} className="flex-1 min-h-0 px-4 pt-4 space-y-4 overflow-y-auto scroll-pb-24">
       {reporterStanding.level !== 'good' && (
         <div
           role="alert"
@@ -207,7 +207,7 @@ const ReportForm: React.FC<ReportFormProps & { onCancel: () => void }> = ({
             <ShieldAlert className="w-4 h-4 shrink-0" />
             <span>{reporterStanding.title}</span>
           </div>
-          <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
+          <p className="text-[12px] text-[var(--text-secondary)] leading-snug">
             {reporterStanding.message}
           </p>
         </div>
@@ -223,7 +223,7 @@ const ReportForm: React.FC<ReportFormProps & { onCancel: () => void }> = ({
       <div className="space-y-1.5">
         <StationPicker options={options} selected={selected} lang={lang} onChoose={setChosenId} />
         {gpsVerified && (
-          <p className="flex items-center gap-1 text-[11px] font-semibold text-[var(--signal-best)]">
+          <p className="flex items-center gap-1 text-[12px] font-semibold text-[var(--signal-best)]">
             <MapPin className="w-3.5 h-3.5 shrink-0" />
             <span>{fi ? 'Olet asemalla (+5 XP)' : 'You are at the station (+5 XP)'}</span>
           </p>
@@ -235,7 +235,7 @@ const ReportForm: React.FC<ReportFormProps & { onCancel: () => void }> = ({
           <span className="font-semibold text-[var(--text-secondary)]">
             {fi ? 'Taulun hinnat (yksi tai useampi)' : 'Prices on the sign (one or more)'}
           </span>
-          <span className="text-[11px] text-[var(--text-muted)] font-telemetry">€/L</span>
+          <span className="text-[12px] text-[var(--text-muted)] font-telemetry">€/L</span>
         </div>
 
         <div className="grid grid-cols-4 gap-1.5">
@@ -254,8 +254,8 @@ const ReportForm: React.FC<ReportFormProps & { onCancel: () => void }> = ({
                 }`}
               >
                 <span
-                  className={`text-[11px] font-bold leading-none ${
-                    isSelected ? 'text-[var(--accent-primary)]' : ''
+                  className={`text-[12px] font-bold leading-none ${
+                    isSelected ? 'text-[var(--accent-text)]' : ''
                   }`}
                 >
                   {FUEL_LABELS[fuel].short}
@@ -280,7 +280,7 @@ const ReportForm: React.FC<ReportFormProps & { onCancel: () => void }> = ({
             </label>
             {differenceCents !== null && (
               <span
-                className={`font-telemetry text-[11px] font-bold ${
+                className={`font-telemetry text-[12px] font-bold ${
                   differenceCents < 0
                     ? 'text-[var(--signal-best)]'
                     : differenceCents > 0
@@ -322,7 +322,7 @@ const ReportForm: React.FC<ReportFormProps & { onCancel: () => void }> = ({
             <p
               id="report-price-problem"
               role="alert"
-              className="text-[11.5px] font-medium text-[var(--signal-danger)]"
+              className="text-[12px] font-medium text-[var(--signal-danger)]"
             >
               {describePriceProblem(problem, lang)}
             </p>
@@ -355,7 +355,7 @@ const ReportForm: React.FC<ReportFormProps & { onCancel: () => void }> = ({
         </p>
       )}
 
-      <div className="flex justify-end gap-2 pt-1">
+      <div className="sticky bottom-0 z-10 -mx-4 px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] flex justify-end gap-2 bg-[var(--bg-surface)] border-t border-[var(--border-subtle)]">
         <button
           type="button"
           onClick={onCancel}
@@ -366,7 +366,7 @@ const ReportForm: React.FC<ReportFormProps & { onCancel: () => void }> = ({
         <button
           type="submit"
           disabled={!canSend}
-          className="inline-flex items-center justify-center gap-2 px-5 h-11 rounded-xl text-sm font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] cursor-pointer disabled:opacity-45"
+          className="flex-1 wide:flex-none inline-flex items-center justify-center gap-2 px-5 h-11 rounded-xl text-sm font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] cursor-pointer disabled:opacity-45"
         >
           {sending && <Loader2 className="w-4 h-4 animate-spin" />}
           <span>
@@ -450,7 +450,7 @@ const AssessmentBox: React.FC<{ assessment: AntiTrollAssessment; lang: Language 
       </div>
       {assessment.status !== 'verified' &&
         assessment.reasons.map((reason) => (
-          <p key={reason} className="text-[11px] text-[var(--text-secondary)]">
+          <p key={reason} className="text-[12px] text-[var(--text-secondary)]">
             • {reason}
           </p>
         ))}

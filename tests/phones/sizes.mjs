@@ -67,6 +67,47 @@ const screens = runs.reduce((sum, run) => sum + run.sizes.length, 0);
 const nameOf = ({ page, lang, easy }, [width, height]) =>
   `${width}x${height} ${lang}${easy ? ' large text' : ''} ${page.name}`;
 
+/** What has to be in view without scrolling. Runs in the page. */
+function inView(pageName) {
+  const problems = [];
+  const seen = (element) => {
+    const box = element.getBoundingClientRect();
+    if (box.width === 0 || box.top < -1 || box.left < -1 || box.bottom > innerHeight + 1 || box.right > innerWidth + 1) return false;
+    // Near both edges, or a button that is cut off below would pass
+    return [box.top + 3, box.bottom - 3].every((y) =>
+      element.contains(document.elementFromPoint(box.left + box.width / 2, y))
+    );
+  };
+  const dialog = document.querySelector('dialog[open]');
+  if (dialog) {
+    const send = dialog.querySelector('button[type="submit"]');
+    if (pageName === 'report' && !(send && seen(send))) problems.push('the button that sends the price is not in view');
+    return problems;
+  }
+  // The size before this one may have left the page scrolled
+  for (const area of document.querySelectorAll('.overflow-y-auto')) area.scrollTop = 0;
+
+  const bar = [...document.querySelectorAll('nav')].find((nav) => nav.querySelectorAll('button').length === 5);
+  if (!bar || ![...bar.querySelectorAll('button')].every(seen)) problems.push('the five buttons are not all in view');
+  if (bar && innerWidth > innerHeight) {
+    const main = document.querySelector('main').firstElementChild.getBoundingClientRect();
+    if (main.height < innerHeight * 0.8) problems.push(`the page gets only ${Math.round(main.height)} of ${innerHeight} px`);
+  }
+  if (pageName === 'station') {
+    for (const words of [/^(Tarkista hinnat|Check prices)$/, /^(Aja|Drive)$/]) {
+      const button = [...document.querySelectorAll('button, a')].find((b) => words.test(b.innerText.trim()));
+      if (!button || !seen(button)) problems.push(`${words} is not in view`);
+    }
+    const header = [...document.querySelectorAll('h2')].find((h) => h.innerText.includes('ABC Helsinki') && seen(h));
+    const price = [...document.querySelectorAll('span, div, p')].find(
+      (e) => e.children.length === 0 && /^1[.,]689$/.test(e.innerText?.trim() ?? '') && seen(e) && parseFloat(getComputedStyle(e).fontSize) > 24
+    );
+    if (!header || !price) problems.push('the name or the price is not in view');
+    else if (price.getBoundingClientRect().bottom - header.getBoundingClientRect().top > 200) problems.push('the price is too far down');
+  }
+  return problems;
+}
+
 /** Opens one page once and checks it on every size of the run. */
 async function check(browser, url, run) {
   const { page: wantedPage, sizes, lang, theme, easy = false } = run;
@@ -93,6 +134,13 @@ async function check(browser, url, run) {
       `${url}/rest/v1/station_prices`
     );
     if (!gotPrices) return [`${first}: no prices asked from ${url}. Is PORT the one in the build?`];
+    const hasStyles = await appears(() => getComputedStyle(document.documentElement).getPropertyValue('--bg-surface'));
+    if (!hasStyles) {
+      const files = await page.evaluate(() =>
+        performance.getEntriesByType('resource').filter((e) => /\.css/.test(e.name)).map((e) => `${e.name} ${e.responseStatus}`)
+      );
+      return [`${first}: the page has no styles (${files.join(', ') || 'no style file asked for'})`];
+    }
     // The prices, the driver and the map's stand-in are drawn within this time
     await page.waitForTimeout(1200);
 
@@ -113,11 +161,13 @@ async function check(browser, url, run) {
         await page.setViewportSize({ width: size[0], height: size[1] });
         await page.waitForTimeout(400);
       }
+      // First, because the layout check scrolls through the page
+      const hidden = await page.evaluate(inView, wantedPage.name);
       const lines = await page.evaluate(`[
         ...window.checkLayout(),
         ...window.lowContrast(${LOWEST_CONTRAST}).map((line) => 'pale: ' + line),
       ]`);
-      found.push(...lines.map((line) => `${nameOf(run, size)}: ${line}`));
+      found.push(...[...hidden, ...lines].map((line) => `${nameOf(run, size)}: ${line}`));
     }
     return [...found, ...errors.map((e) => `${first}: script error: ${e.slice(0, 120)}`)];
   } finally {

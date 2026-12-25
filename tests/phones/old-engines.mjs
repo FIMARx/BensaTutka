@@ -17,9 +17,10 @@ if (!ENGINES) {
 const playwright = loadPlaywright();
 
 const WINDOW = { width: 360, height: 740 };
-/** Task 10 of the phone plan raises this to 4.5. */
-const LOWEST_CONTRAST = 2.5;
+const LOWEST_CONTRAST = 4.5;
 const NAMES_CONTRAST = 4.5;
+/** The button in the middle opens a form over the page instead of a page of its own. */
+const REPORT_BUTTON = 2;
 /** Two of the stations that the stand-in has prices for. */
 const STATIONS = ['ABC Helsinki', 'Neste Express Helsinki'];
 
@@ -93,13 +94,14 @@ async function check(browser, engine, theme, url) {
 
     const low = [];
     for (let i = 0; i < layout.pages; i++) {
+      if (i === REPORT_BUTTON) continue;
       await page.evaluate(`(${bar})().querySelectorAll('button')[${i}].click()`);
       await page.waitForTimeout(500);
       const label = await page.evaluate(`(${bar})().querySelectorAll('button')[${i}].innerText.trim()`);
       const found = await page.evaluate((limit) => window.lowContrast(limit), LOWEST_CONTRAST);
       low.push(...found.map((line) => `${label}: ${line}`));
     }
-    report(`no text under ${LOWEST_CONTRAST}:1 on ${layout.pages} pages`, low);
+    report(`no text under ${LOWEST_CONTRAST}:1 on ${layout.pages - 1} pages`, low);
 
     // Place search
     await page.evaluate(`(${bar})().querySelectorAll('button')[1].click()`);

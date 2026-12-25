@@ -178,7 +178,7 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({ event, lang, onDis
               <Crown size={24} weight="fill" />
             </div>
           ) : (
-            <div className="w-11 h-11 rounded-xl bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/40 text-[var(--accent-primary)] flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-xl bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/40 text-[var(--accent-text)] flex items-center justify-center shrink-0">
               {event.leveledUp ? (
                 <Trophy size={22} weight="duotone" />
               ) : (
@@ -189,21 +189,21 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({ event, lang, onDis
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-telemetry text-base font-extrabold text-[var(--accent-primary)]">
+              <span className="font-telemetry text-base font-extrabold text-[var(--accent-text)]">
                 +{event.xpGained} XP
               </span>
               {event.promotedLabel && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-400/15 text-[var(--signal-gold)]">
+                <span className="px-1.5 py-0.5 rounded text-[12px] font-bold uppercase tracking-wider bg-amber-400/15 text-[var(--signal-gold)]">
                   {event.promotedLabel}
                 </span>
               )}
               {event.isBounty && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
+                <span className="px-1.5 py-0.5 rounded text-[12px] font-bold uppercase tracking-wider bg-[var(--accent-primary-soft)] text-[var(--accent-text)]">
                   {fi ? 'Palkkioasema' : 'Bounty station'}
                 </span>
               )}
               {event.leveledUp && event.newLevel && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[var(--signal-best-bg)] text-[var(--signal-best)]">
+                <span className="px-1.5 py-0.5 rounded text-[12px] font-bold uppercase tracking-wider bg-[var(--signal-best-bg)] text-[var(--signal-best)]">
                   {fi ? `Taso ${event.newLevel}!` : `Level ${event.newLevel}!`}
                 </span>
               )}
@@ -221,7 +221,7 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({ event, lang, onDis
           (event.completedQuests && event.completedQuests.length > 0)) && (
           <div className="flex flex-wrap gap-1.5 mt-2.5 pt-2 border-t border-[var(--border-subtle)]">
             {event.newTownUnlocked && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--signal-best-bg)] text-[11px] font-bold text-[var(--signal-best)]">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--signal-best-bg)] text-[12px] font-bold text-[var(--signal-best)]">
                 <MapPin size={11} weight="fill" />
                 <span>
                   {fi ? `Uusi kunta: ${event.newTownUnlocked}` : `New Town: ${event.newTownUnlocked}`}
@@ -231,7 +231,7 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({ event, lang, onDis
             {event.completedQuests?.map((q) => (
               <span
                 key={q}
-                className="px-2 py-0.5 rounded-md bg-amber-400/15 text-[11px] font-bold text-[var(--signal-gold)]"
+                className="px-2 py-0.5 rounded-md bg-amber-400/15 text-[12px] font-bold text-[var(--signal-gold)]"
               >
                 {fi ? `Tehtävä: ${q}` : `Quest: ${q}`}
               </span>
@@ -239,7 +239,7 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({ event, lang, onDis
             {badgeNames.map((name) => (
               <span
                 key={name}
-                className="px-2 py-0.5 rounded-md bg-[var(--signal-best-bg)] text-[11px] font-bold text-[var(--signal-best)]"
+                className="px-2 py-0.5 rounded-md bg-[var(--signal-best-bg)] text-[12px] font-bold text-[var(--signal-best)]"
               >
                 ★ {name}
               </span>
@@ -247,7 +247,7 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({ event, lang, onDis
             {event.reasons.slice(0, 3).map((r) => (
               <span
                 key={r}
-                className="px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] text-[11px] font-medium text-[var(--text-secondary)]"
+                className="px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] text-[12px] font-medium text-[var(--text-secondary)]"
               >
                 {r}
               </span>

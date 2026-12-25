@@ -17,5 +17,5 @@ const small = files.flatMap((name) =>
     )
 );
 
-// Becomes a normal test when every text has been made large enough
-it.fails('no text is smaller than 12 px', () => expect(small).toEqual([]));
+
+it('no text is smaller than 12 px', () => expect(small).toEqual([]));

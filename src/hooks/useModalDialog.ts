@@ -31,6 +31,26 @@ export function useModalDialog(open: boolean, onClose: () => void): RefObject<HT
     };
   }, [open]);
 
+  // The keyboard covers the lower part of the page on iPhones and on Android: say what is left
+  useEffect(() => {
+    const dialog = ref.current;
+    const seen = window.visualViewport;
+    if (!dialog || !open || !seen) return;
+    const fit = () => {
+      // Zoomed in with two fingers: then the window is small for another reason
+      const isZoomed = seen.scale > 1.01;
+      dialog.style.setProperty('--seen-height', isZoomed ? '100%' : `${seen.height}px`);
+      dialog.style.setProperty('--seen-top', isZoomed ? '0px' : `${seen.offsetTop}px`);
+    };
+    fit();
+    seen.addEventListener('resize', fit);
+    seen.addEventListener('scroll', fit);
+    return () => {
+      seen.removeEventListener('resize', fit);
+      seen.removeEventListener('scroll', fit);
+    };
+  }, [open]);
+
   // For browsers without closedby="any": a press that starts and ends outside closes the dialog
   useEffect(() => {
     const dialog = ref.current;

@@ -129,7 +129,7 @@ export const CarDialog: React.FC<CarDialogProps> = ({ car, lang, onSave, onClose
       <form onSubmit={handleSubmit} noValidate className="p-4 space-y-3.5 overflow-y-auto">
         {!car && (
           <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold text-[var(--text-muted)]">
+            <div className="text-[12px] font-semibold text-[var(--text-muted)]">
               {fi ? 'Suosittuja malleja (pikavalinta)' : 'Popular cars (quick fill)'}
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -145,7 +145,7 @@ export const CarDialog: React.FC<CarDialogProps> = ({ car, lang, onSave, onClose
                     setFuelType(presetFuel);
                     setProblem(null);
                   }}
-                  className="px-2.5 h-7 rounded-lg text-[11px] font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer transition-colors"
+                  className="px-2.5 h-7 rounded-lg text-[12px] font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer transition-colors"
                 >
                   {label}
                 </button>

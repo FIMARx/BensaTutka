@@ -51,6 +51,7 @@ import {
 } from './types/fuel';
 import {
   LOCAL_RADIUS_KM,
+  canBeBest,
   analyzePriceHikeRadar,
   evaluateStations,
   findBeatenCheaperSign,
@@ -66,6 +67,7 @@ import {
   type LeaderboardDriver,
   type LiveStationMayorRecord,
 } from './engine/gamification';
+import { priceLevels } from './engine/priceLevel';
 import type { EmailLink } from './engine/emailLink';
 import { MAX_FAVORITES, toggleFavorite } from './engine/garage';
 import { countPrices } from './engine/livePrices';
@@ -182,8 +184,9 @@ const NO_HISTORY: CycleDayPoint[] = [];
 const isSameStation = (a: Station, b: Station) =>
   a.id === b.id || (Math.abs(a.lat - b.lat) < 0.0011 && Math.abs(a.lng - b.lng) < 0.002);
 
-/** Search and fuels at the top of the map: upright, and only the search on a phone's side */
-const PHONE_TOP_PX = 112;
+/** Search and fuels at the top of the map: upright, with large text, and only the search sideways */
+const PHONE_TOP_PX = 116;
+const LARGE_TEXT_TOP_PX = 130;
 const SIDEWAYS_TOP_PX = 64;
 const STATION_PANEL_PX = 380;
 
@@ -651,6 +654,7 @@ export function App() {
       }),
     [stations, fuelType, effectiveCar, wallet, activeOrigin, pureWalletMath, lang]
   );
+  const levels = useMemo(() => priceLevels(allEvaluated, Date.now()), [allEvaluated]);
 
   const priceHistory = useMemo(() => {
     const nearby = allEvaluated.filter((e) => e.distanceKm <= LOCAL_RADIUS_KM);
@@ -750,9 +754,8 @@ export function App() {
       });
     }
 
-    const bestVerifiedIdx = list.findIndex(
-      (item) => item.hasPrice && item.antiTroll.status !== 'suspected_troll'
-    );
+    const now = Date.now();
+    const bestVerifiedIdx = list.findIndex((item) => canBeBest(item, now));
     return list.map((item, idx) => ({
       ...item,
       isBestDeal: idx === bestVerifiedIdx && routeSort !== 'along',
@@ -1566,13 +1569,14 @@ export function App() {
   const showsMap =
     selectedStation !== null || activeTab === 'map' || (activeTab === 'route' && (layout !== 'phone' || !isRouteForm));
   const hasSheet = layout === 'phone' && showsMap;
+  const phoneTop = easyRead ? LARGE_TEXT_TOP_PX : PHONE_TOP_PX;
   const cover = useMemo<MapCover>(() => {
     if (layout === 'wide') return { ...NOT_COVERED, right: selectedStation ? STATION_PANEL_PX : 0 };
     if (layout === 'sideways') return { ...NOT_COVERED, top: SIDEWAYS_TOP_PX };
     const stop = selectedStation ? stationStop : sheetStop;
-    const heights = sheetHeights(bodyHeight, PHONE_TOP_PX);
-    return { ...NOT_COVERED, top: PHONE_TOP_PX, bottom: heights[stop === 'full' ? 'half' : stop] };
-  }, [layout, selectedStation !== null, stationStop, sheetStop, bodyHeight]);
+    const heights = sheetHeights(bodyHeight, phoneTop, easyRead);
+    return { ...NOT_COVERED, top: phoneTop, bottom: heights[stop === 'full' ? 'half' : stop] };
+  }, [layout, selectedStation !== null, stationStop, sheetStop, bodyHeight, phoneTop, easyRead]);
   const pagesOfMe: Partial<Record<ActiveTab, string>> = {
     garage: t.navGarage,
     discounts: t.navDiscounts,
@@ -1696,7 +1700,7 @@ export function App() {
                 <RankCrest tier={driverProgress.tier.id} size={20} />
               )}
               <span className="font-telemetry">LVL {driverProgress.level}</span>
-              <span className="hidden sm:inline font-telemetry text-[11px] text-[var(--text-muted)] font-semibold">
+              <span className="hidden sm:inline font-telemetry text-[12px] text-[var(--text-muted)] font-semibold">
                 {driverProgress.xp} XP
               </span>
             </button>
@@ -1706,7 +1710,7 @@ export function App() {
               onClick={() => askToSignIn('general')}
               className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold border transition-colors cursor-pointer bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-primary)]"
             >
-              <SignInIcon size={15} weight="bold" className="text-[var(--accent-primary)]" />
+              <SignInIcon size={15} weight="bold" className="text-[var(--accent-text)]" />
               <span>{lang === 'fi' ? 'Kirjaudu' : 'Sign in'}</span>
             </button>
           )}
@@ -1716,7 +1720,7 @@ export function App() {
             onClick={() => openReportFlow(selectedStationId)}
             className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-lg text-[13px] font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+            <Plus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
             <span className="hidden sm:inline">{t.reportPrice}</span>
           </button>
         </div>
@@ -1793,7 +1797,7 @@ export function App() {
                         : t.collapsePanel
                       : label
                   }
-                  className={`group relative flex flex-col items-center justify-center gap-1.5 w-full py-2.5 px-1 rounded-xl text-[11px] tracking-[0.01em] border transition-all duration-150 cursor-pointer ${
+                  className={`group relative flex flex-col items-center justify-center gap-1.5 w-full py-2.5 px-1 rounded-xl text-[12px] tracking-[0.01em] border transition-all duration-150 cursor-pointer ${
                     isActive
                       ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-sm)]'
                       : 'border-transparent text-[var(--text-muted)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
@@ -1804,7 +1808,7 @@ export function App() {
                     weight={isActive ? 'duotone' : 'regular'}
                     className={`transition-colors ${
                       isActive
-                        ? 'text-[var(--accent-primary)]'
+                        ? 'text-[var(--accent-text)]'
                         : 'text-[var(--text-muted)] group-hover:text-[var(--text-secondary)]'
                     }`}
                   />
@@ -1826,7 +1830,7 @@ export function App() {
               type="button"
               onClick={() => handleRailTabClick('settings')}
               aria-current={activeTab === 'settings' && !panelCollapsed ? 'page' : undefined}
-              className={`group relative flex flex-col items-center justify-center gap-1.5 w-full py-2.5 px-1 rounded-xl text-[11px] tracking-[0.01em] border transition-all duration-150 cursor-pointer ${
+              className={`group relative flex flex-col items-center justify-center gap-1.5 w-full py-2.5 px-1 rounded-xl text-[12px] tracking-[0.01em] border transition-all duration-150 cursor-pointer ${
                 activeTab === 'settings' && !panelCollapsed
                   ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-sm)]'
                   : 'border-transparent text-[var(--text-muted)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
@@ -1837,7 +1841,7 @@ export function App() {
                 weight={activeTab === 'settings' && !panelCollapsed ? 'duotone' : 'regular'}
                 className={
                   activeTab === 'settings' && !panelCollapsed
-                    ? 'text-[var(--accent-primary)]'
+                    ? 'text-[var(--accent-text)]'
                     : 'text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors'
                 }
               />
@@ -1864,7 +1868,7 @@ export function App() {
           stop={sheetStop}
           onStop={setSheetStop}
           frame={bodyHeight}
-          top={PHONE_TOP_PX}
+          top={phoneTop} largeText={easyRead}
           title={
             bestStation && sheetStop === 'low' ? (
               <>
@@ -1939,7 +1943,7 @@ export function App() {
                           size={13}
                           weight={experienceMode === 'simple' ? 'duotone' : 'regular'}
                           className={
-                            experienceMode === 'simple' ? 'text-[var(--accent-primary)]' : ''
+                            experienceMode === 'simple' ? 'text-[var(--accent-text)]' : ''
                           }
                         />
                         <span>{lang === 'fi' ? 'Helppo' : 'Simple'}</span>
@@ -1959,7 +1963,7 @@ export function App() {
                           size={13}
                           weight={experienceMode === 'pro' ? 'duotone' : 'regular'}
                           className={
-                            experienceMode === 'pro' ? 'text-[var(--accent-primary)]' : ''
+                            experienceMode === 'pro' ? 'text-[var(--accent-text)]' : ''
                           }
                         />
                         <span>{lang === 'fi' ? 'Tarkka' : 'Pro'}</span>
@@ -1975,9 +1979,9 @@ export function App() {
                             ? 'Vaihda täyden ja puolikkaan tankin välillä (vaikuttaa kiertotien kannattavuuteen)'
                             : 'Toggle full vs half tank (recalculates whether driving further is worth it)'
                         }
-                        className={`inline-flex items-center gap-1 px-2 h-7 rounded-lg text-[11px] font-telemetry font-semibold border transition-colors cursor-pointer ${
+                        className={`inline-flex items-center gap-1 px-2 h-7 rounded-lg text-[12px] font-telemetry font-semibold border transition-colors cursor-pointer ${
                           fillScale === 'half'
-                            ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)]/40 text-[var(--accent-primary)]'
+                            ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)]/40 text-[var(--accent-text)]'
                             : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
@@ -2000,10 +2004,10 @@ export function App() {
                             ? 'Pelkkä € laskee tankkauksen + edestakaisen ajon bensan. + Aika lisää myös ajoajan arvon Autotallista.'
                             : 'Pure € counts fuel bill + gas burned driving there & back. + Time also adds your drive-time rate from Garage.'
                         }
-                        className={`inline-flex items-center gap-1 px-2 h-7 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer shrink-0 ${
+                        className={`inline-flex items-center gap-1 px-2 h-7 rounded-lg text-[12px] font-semibold border transition-colors cursor-pointer shrink-0 ${
                           pureWalletMath
                             ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                            : 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)]/40 text-[var(--accent-primary)]'
+                            : 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)]/40 text-[var(--accent-text)]'
                         }`}
                       >
                         {pureWalletMath ? (
@@ -2028,7 +2032,7 @@ export function App() {
                 {/* Starred Favorite Stations Quick Strip */}
                 {!activeRoute && favoriteEvaluated.length > 0 && (
                   <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                    <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text-secondary)]">
                       <Star size={12} weight="fill" className="text-[var(--signal-gold)]" />
                       <span>{lang === 'fi' ? 'Suosikkiasemat' : 'Favorite stations'}</span>
                     </div>
@@ -2079,7 +2083,7 @@ export function App() {
                               ? 'Muut hyvät vaihtoehdot lähellä'
                               : 'Next best options nearby'}
                           </span>
-                          <span className="text-[11px] text-[var(--text-muted)]">
+                          <span className="text-[12px] text-[var(--text-muted)]">
                             {lang === 'fi' ? 'Ero #1:een' : 'vs #1'}
                           </span>
                         </div>
@@ -2109,7 +2113,7 @@ export function App() {
                                     <div className="text-xs font-bold text-[var(--text-primary)] truncate">
                                       {getCleanStationTitle(item.station)}
                                     </div>
-                                    <div className="text-[11px] text-[var(--text-secondary)] flex items-center gap-1 flex-wrap">
+                                    <div className="text-[12px] text-[var(--text-secondary)] flex items-center gap-1 flex-wrap">
                                       <span>
                                         {t.minDrive(mins)} · {formatKm(item.distanceKm, lang)}
                                       </span>
@@ -2140,7 +2144,7 @@ export function App() {
                                   <div className="font-telemetry text-sm font-bold text-[var(--text-primary)] whitespace-nowrap">
                                     {formatPriceNum(item.effectivePrice, lang)} €
                                   </div>
-                                  <div className="font-telemetry text-[11px] text-[var(--text-muted)] whitespace-nowrap">
+                                  <div className="font-telemetry text-[12px] text-[var(--text-muted)] whitespace-nowrap">
                                     {extraEur >= 0.05
                                       ? `+${formatEur(extraEur, lang)}`
                                       : lang === 'fi'
@@ -2175,7 +2179,7 @@ export function App() {
                         role="status"
                         className="flex items-center gap-2 px-4 py-5 border-b border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)]"
                       >
-                        <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-primary)]" />
+                        <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-text)]" />
                         <span>{lang === 'fi' ? 'Ladataan live-hintoja…' : 'Loading live prices…'}</span>
                       </div>
                     )}
@@ -2183,7 +2187,7 @@ export function App() {
                     {live.status === 'connected' && (
                     <section className="px-4 py-5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/45 space-y-3">
                       <div>
-                        <div className="text-xs font-bold text-[var(--accent-primary)]">
+                        <div className="text-xs font-bold text-[var(--accent-text)]">
                           {FUEL_LABELS[fuelType].short} · {locationLabel}
                         </div>
                         <h2 className="text-[18px] font-bold tracking-tight text-[var(--text-primary)] mt-1 leading-snug">
@@ -2219,7 +2223,7 @@ export function App() {
                           <span className="font-semibold text-[var(--text-secondary)]">
                             {lang === 'fi' ? 'Lähimmät asemat' : 'Nearest stations'}
                           </span>
-                          <span className="text-[11px] text-[var(--text-muted)]">
+                          <span className="text-[12px] text-[var(--text-muted)]">
                             {lang === 'fi' ? 'Napauta avataksesi' : 'Tap to inspect'}
                           </span>
                         </div>
@@ -2244,7 +2248,7 @@ export function App() {
                                     <div className="text-xs font-bold text-[var(--text-primary)] truncate">
                                       {getCleanStationTitle(item.station)}
                                     </div>
-                                    <div className="text-[11px] text-[var(--text-secondary)]">
+                                    <div className="text-[12px] text-[var(--text-secondary)]">
                                       {t.minDrive(mins)} · {formatKm(item.distanceKm, lang)}
                                     </div>
                                   </div>
@@ -2253,7 +2257,7 @@ export function App() {
                                   type="button"
                                   onClick={() => openReportFlow(item.station.id)}
                                   aria-label={`${lang === 'fi' ? 'Ilmoita hinta' : 'Report price'}: ${item.station.name}`}
-                                  className="px-2.5 h-7 rounded-md text-[11px] font-semibold bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 cursor-pointer transition-colors"
+                                  className="px-2.5 h-7 rounded-md text-[12px] font-semibold bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 cursor-pointer transition-colors"
                                 >
                                   {lang === 'fi' ? 'Ilmoita' : 'Report'}
                                 </button>
@@ -2324,7 +2328,7 @@ export function App() {
                       aria-expanded={showFilters}
                       className={`inline-flex items-center gap-1.5 px-3.5 h-11 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                         showFilters || selectedBrands.length > 0 || requiredPerks.length > 0 || hideSuspectedTrolls
-                          ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)]'
+                          ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)]'
                           : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -2421,7 +2425,7 @@ export function App() {
                               >
                                 <span>{t.perkLabels[perk]}</span>
                                 <span
-                                  className={`font-telemetry text-[11px] ${
+                                  className={`font-telemetry text-[12px] ${
                                     active ? 'opacity-80' : 'text-[var(--text-muted)]'
                                   }`}
                                 >
@@ -2458,7 +2462,7 @@ export function App() {
                       <button
                         type="button"
                         onClick={() => setActiveRoute(null)}
-                        className="font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer shrink-0 ml-2"
+                        className="font-semibold text-[var(--accent-text)] hover:underline cursor-pointer shrink-0 ml-2"
                       >
                         {t.clearRoute}
                       </button>
@@ -2759,6 +2763,7 @@ export function App() {
         >
           <FuelMap
             stations={mapDisplayStations}
+            levels={levels}
             selectedStationId={selectedStationId}
             hoveredStationId={hoveredStationId}
             onSelectStation={handleSelectStation}
@@ -2804,7 +2809,7 @@ export function App() {
                 onClick={() => void handleSearchThisArea()}
                 className="pointer-events-auto inline-flex items-center gap-2 px-4 h-11 wide:h-9 rounded-full text-xs font-bold bg-[var(--bg-surface)]/95 hover:bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] transition-colors cursor-pointer whitespace-nowrap max-w-full truncate"
               >
-                <Search className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
+                <Search className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
                 <span className="truncate">{t.searchThisArea}</span>
               </button>
             </div>
@@ -2819,7 +2824,7 @@ export function App() {
             stop={stationStop}
             onStop={setStationStop}
             frame={bodyHeight}
-            top={PHONE_TOP_PX}
+            top={phoneTop} largeText={easyRead}
             lang={lang}
             className={
               isWide

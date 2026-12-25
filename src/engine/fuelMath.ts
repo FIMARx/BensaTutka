@@ -712,11 +712,9 @@ export function evaluateStations(params: {
   });
 
   const limitKm = nearbyLimitKm(evaluations);
+  const now = Date.now();
   const best = evaluations.find(
-    (e) =>
-      e.hasPrice &&
-      e.antiTroll.status !== 'suspected_troll' &&
-      (activeRoute || e.distanceKm <= limitKm)
+    (e) => canBeBest(e, now) && (activeRoute || e.distanceKm <= limitKm)
   );
   evaluations.forEach((item, idx) => {
     item.rank = idx + 1;
@@ -724,6 +722,15 @@ export function evaluateStations(params: {
   });
 
   return evaluations;
+}
+
+/** An older price is too uncertain to send a driver there. */
+export const MAX_BEST_AGE_HOURS = 72;
+
+/** Whether a price is trusted and recent enough to be the best choice. */
+export function canBeBest(item: EvaluatedStation, now: number): boolean {
+  if (!item.hasPrice || !item.priceEntry || item.antiTroll.status === 'suspected_troll') return false;
+  return now - Date.parse(item.priceEntry.updatedAt) <= MAX_BEST_AGE_HOURS * 3_600_000;
 }
 
 /** How far a station can be and still be worth suggesting: further where all stations are far. */

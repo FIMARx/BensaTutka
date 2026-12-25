@@ -15,9 +15,11 @@ import {
   type RasterFallbackReason,
 } from '../engine/mapEngine';
 import { withTimeout } from '../engine/withTimeout';
+import { levelOf } from '../engine/priceLevel';
+import { pinSpacing } from '../engine/pinSpacing';
 import { coverStyle, isCovered } from '../engine/mapCover';
 import type { MapEngineProps, MapLayerMode } from './FuelMap';
-import { createPinButton, createRouteEndpoint } from './mapPins';
+import { AGE_MIN_ZOOM, createPinButton, createRouteEndpoint } from './mapPins';
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
@@ -258,6 +260,7 @@ async function loadStyle(
 
 export const VectorMap: React.FC<VectorMapProps> = ({
   stations,
+  levels,
   selectedStationId,
   hoveredStationId = null,
   onSelectStation,
@@ -294,6 +297,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
   const watchdogRef = useRef<BasemapWatchdog | null>(null);
 
   const stationsRef = useRef<EvaluatedStation[]>(stations);
+  const levelsRef = useRef(levels);
   const selectedIdRef = useRef<string | null>(selectedStationId);
   const hoveredIdRef = useRef<string | null>(hoveredStationId);
   const activeRouteRef = useRef<ActiveRoute | null>(activeRoute);
@@ -310,6 +314,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
   const lastHighlightSigRef = useRef<string>('');
 
   stationsRef.current = stations;
+  levelsRef.current = levels;
   selectedIdRef.current = selectedStationId;
   hoveredIdRef.current = hoveredStationId;
   activeRouteRef.current = activeRoute;
@@ -375,15 +380,15 @@ export const VectorMap: React.FC<VectorMapProps> = ({
       }
 
       // Generous spatial separation so price pills NEVER overlap each other
-      const minSpacingDeg = zoom >= 13 ? 0.004 : zoom >= 11.5 ? 0.012 : 0.028;
+      const spacing = pinSpacing(zoom, map.getCenter().lat, zoom >= AGE_MIN_ZOOM);
       for (const item of visibleCandidates) {
         if (chosen.length >= maxViewportPins + pinnedAlways.length) break;
         if (chosenIds.has(item.station.id)) continue;
 
         const overlaps = chosen.some(
           (c) =>
-            Math.abs(c.station.lat - item.station.lat) < minSpacingDeg &&
-            Math.abs(c.station.lng - item.station.lng) < minSpacingDeg * 2.1
+            Math.abs(c.station.lat - item.station.lat) < spacing.lat &&
+            Math.abs(c.station.lng - item.station.lng) < spacing.lng
         );
         if (!overlaps) {
           chosen.push(item);
@@ -404,6 +409,8 @@ export const VectorMap: React.FC<VectorMapProps> = ({
           hovered: item.station.id === hoveredId,
           hideSuspicious: hideSuspiciousRef.current,
           lang: langRef.current,
+          level: levelOf(item, levelsRef.current),
+          showAge: zoom >= AGE_MIN_ZOOM,
         },
         () => onSelectRef.current(item.station.id)
       );
@@ -1126,6 +1133,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     syncViewportMarkers();
   }, [
     stations,
+    levels,
     selectedStationId,
     hoveredStationId,
     hideSuspiciousPrices,
@@ -1178,7 +1186,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
           title={layerLabel}
           className={`w-11 h-11 wide:w-10 wide:h-10 inline-flex items-center justify-center transition-colors cursor-pointer ${
             satellite
-              ? 'text-[var(--accent-primary)] bg-[var(--accent-primary-soft)]'
+              ? 'text-[var(--accent-text)] bg-[var(--accent-primary-soft)]'
               : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
           }`}
         >
@@ -1197,7 +1205,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
           title={tiltLabel}
           className={`w-11 h-11 wide:w-10 wide:h-10 inline-flex items-center justify-center text-xs font-bold font-telemetry transition-colors cursor-pointer ${
             is3D
-              ? 'text-[var(--accent-primary)] bg-[var(--accent-primary-soft)]'
+              ? 'text-[var(--accent-text)] bg-[var(--accent-primary-soft)]'
               : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
           }`}
         >

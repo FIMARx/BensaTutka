@@ -1,6 +1,7 @@
 import React, { Component, Suspense, lazy, useCallback, useRef, useState } from 'react';
 import { supportsWebGL2, type MapMemory, type RasterFallbackReason } from '../engine/mapEngine';
 import type { MapCover } from '../engine/mapCover';
+import type { PriceLevel } from '../engine/priceLevel';
 import { withTimeout } from '../engine/withTimeout';
 import type { Language } from '../i18n/translations';
 import type { ActiveRoute, EvaluatedStation } from '../types/fuel';
@@ -9,6 +10,8 @@ export type MapLayerMode = 'standard' | 'satellite';
 
 export interface FuelMapProps {
   stations: EvaluatedStation[];
+  /** What each price is worth compared with its neighbours, by station */
+  levels: Map<string, PriceLevel>;
   selectedStationId: string | null;
   hoveredStationId?: string | null;
   onSelectStation: (id: string) => void;

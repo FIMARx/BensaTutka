@@ -119,7 +119,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
     >
       {/* Timing cue from Radar — plain human advice */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-bold text-[var(--accent-primary)] shrink-0">
+        <span className="text-xs font-bold text-[var(--accent-text)] shrink-0">
           {t.topPickLabel}
         </span>
         {radar.hasLiveData && (
@@ -167,7 +167,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
 
           {freshness && (
             <div
-              className={`inline-flex items-center gap-1 mt-1.5 text-[11.5px] font-medium ${
+              className={`inline-flex items-center gap-1 mt-1.5 text-[12px] font-medium ${
                 freshness.tier === 'stale'
                   ? 'text-[var(--signal-warn)] font-semibold'
                   : 'text-[var(--text-muted)]'
@@ -215,7 +215,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
       {isSimple && (
         <div className="grid grid-cols-3 divide-x divide-[var(--border-subtle)] pt-0.5">
           <div className="pr-3">
-            <div className="text-[11px] text-[var(--text-muted)]">
+            <div className="text-[12px] text-[var(--text-muted)]">
               {isFi ? `Tankkaus (${car.typicalFillLiters} L)` : `Fill (${car.typicalFillLiters} L)`}
             </div>
             <div className="font-telemetry text-sm font-bold text-[var(--text-primary)] mt-0.5 whitespace-nowrap">
@@ -224,7 +224,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
           </div>
 
           <div className="px-3">
-            <div className="text-[11px] text-[var(--text-muted)]">
+            <div className="text-[12px] text-[var(--text-muted)]">
               {item.detourTimeCostEur > 0
                 ? isFi
                   ? 'Ajo + aika'
@@ -239,7 +239,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
           </div>
 
           <div className="pl-3">
-            <div className="text-[11px] text-[var(--text-muted)]">
+            <div className="text-[12px] text-[var(--text-muted)]">
               {isFi ? 'Todellinen hinta' : 'Real total'}
             </div>
             <div className="font-telemetry text-sm font-bold text-[var(--signal-best)] mt-0.5 whitespace-nowrap">

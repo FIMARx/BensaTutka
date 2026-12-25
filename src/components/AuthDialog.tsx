@@ -75,7 +75,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
       <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-[var(--border-subtle)]">
         <div className="min-w-0">
           {reason !== 'recovery' && (
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--signal-best)]">
+            <div className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--signal-best)]">
               <ShieldCheck size={14} weight="duotone" />
               <span>{fi ? 'Vahvistettu tili vaaditaan' : 'Verified account required'}</span>
             </div>

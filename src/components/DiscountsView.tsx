@@ -161,11 +161,11 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
             <div className="font-telemetry text-xl font-extrabold text-[var(--signal-best)] whitespace-nowrap leading-none">
               ~{fi ? `${annualSavingsEur.toFixed(0)} €/v` : `€${annualSavingsEur.toFixed(0)}/yr`}
             </div>
-            <div className="font-telemetry text-[11px] text-[var(--text-secondary)] whitespace-nowrap mt-1">
+            <div className="font-telemetry text-[12px] text-[var(--text-secondary)] whitespace-nowrap mt-1">
               ~{formatEur(perFillSavingsEur, lang)} / {fi ? 'tankkaus' : 'fill'}
             </div>
             {bestActiveCents > 0 && (
-              <div className="font-telemetry text-[10.5px] text-[var(--text-muted)] whitespace-nowrap">
+              <div className="font-telemetry text-[12px] text-[var(--text-muted)] whitespace-nowrap">
                 {fi ? 'jopa' : 'up to'} -{formatDecimal(bestActiveCents, 1, lang)} {centsUnit}
               </div>
             )}
@@ -174,7 +174,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
 
         {/* Editable Annual km/yr selector */}
         <div className="flex items-center justify-between gap-2">
-          <div className="text-[11px] text-[var(--text-muted)] font-telemetry truncate">
+          <div className="text-[12px] text-[var(--text-muted)] font-telemetry truncate">
             {carTitle(car, lang)} · ~{annualLiters.toLocaleString(fi ? 'fi-FI' : 'en-US')} L/
             {fi ? 'v' : 'yr'}
           </div>
@@ -185,7 +185,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                 type="button"
                 onClick={() => onChangeWallet({ ...wallet, annualKm: km })}
                 aria-pressed={annualKm === km}
-                className={`px-2 h-6 rounded-md text-[10.5px] font-bold font-telemetry cursor-pointer transition-colors ${
+                className={`px-2 h-6 rounded-md text-[12px] font-bold font-telemetry cursor-pointer transition-colors ${
                   annualKm === km
                     ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-sm)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -211,7 +211,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
               key={preset.id}
               type="button"
               onClick={() => applyPreset(preset.id)}
-              className="px-2.5 h-7 rounded-lg text-[11px] font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
+              className="px-2.5 h-7 rounded-lg text-[12px] font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
             >
               {preset.label}
             </button>
@@ -225,7 +225,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
           <h3 className="text-xs font-bold text-[var(--text-secondary)]">
             {fi ? 'Halvin ketju lähelläsi juuri nyt' : 'Best net price near you now'}
           </h3>
-          <span className="text-[10.5px] text-[var(--text-muted)]">
+          <span className="text-[12px] text-[var(--text-muted)]">
             {fi ? 'Napauta asemaa' : 'Tap to inspect'}
           </span>
         </div>
@@ -254,7 +254,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                   {best ? formatPriceNum(best.effectivePrice, lang) : '—'}
                 </div>
                 <div
-                  className={`text-[10px] font-semibold leading-none ${
+                  className={`text-[12px] font-semibold leading-none ${
                     isWinner ? 'text-[var(--signal-best)]' : 'text-[var(--text-muted)]'
                   }`}
                 >
@@ -273,7 +273,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
             <div className="text-xs font-semibold text-[var(--text-primary)]">
               {fi ? 'Sisällytä kuukausibonukset ja pisteet' : 'Include monthly cashback & points'}
             </div>
-            <div className="text-[11px] text-[var(--text-muted)]">
+            <div className="text-[12px] text-[var(--text-muted)]">
               {includeCashback
                 ? fi
                   ? 'S-Bonus ja K-Plussa mukana hinnoissa'
@@ -303,7 +303,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold">St1 Way</span>
                   {activeSt1Cents > 0 && (
-                    <span className="font-telemetry text-[11px] font-bold text-[var(--signal-best)]">
+                    <span className="font-telemetry text-[12px] font-bold text-[var(--signal-best)]">
                       -{formatDecimal(activeSt1Cents, 1, lang)} {centsUnit}
                     </span>
                   )}
@@ -360,7 +360,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                     {fi ? 'Neste-appi / kortti' : 'Neste App / Card'}
                   </span>
                   {activeNesteCents > 0 && (
-                    <span className="font-telemetry text-[11px] font-bold text-[var(--signal-best)]">
+                    <span className="font-telemetry text-[12px] font-bold text-[var(--signal-best)]">
                       -{formatDecimal(activeNesteCents, 1, lang)} {centsUnit}
                     </span>
                   )}
@@ -413,7 +413,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                 <div className="text-xs font-semibold text-[var(--text-primary)]">
                   {fi ? 'K-Plussa Nesteellä' : 'K-Plussa at Neste'}
                 </div>
-                <div className="text-[11px] text-[var(--text-muted)]">
+                <div className="text-[12px] text-[var(--text-muted)]">
                   {!includeCashback
                     ? fi
                       ? 'Ohitettu (vain suorat alennukset)'
@@ -443,7 +443,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                     {fi ? 'ABC-mobiili / S-Etukortti' : 'ABC-mobiili / S-Etukortti'}
                   </span>
                   {activeAbcCents > 0 && (
-                    <span className="font-telemetry text-[11px] font-bold text-[var(--signal-best)]">
+                    <span className="font-telemetry text-[12px] font-bold text-[var(--signal-best)]">
                       ≈ -{formatDecimal(activeAbcCents, 1, lang)} {centsUnit}
                     </span>
                   )}
@@ -473,7 +473,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                   <legend className="text-xs text-[var(--text-secondary)]">
                     {fi ? 'Bonustaso (snt/L)' : 'Bonus tier (c/L)'}
                   </legend>
-                  <span className="font-telemetry text-[11.5px] font-bold text-[var(--signal-best)] whitespace-nowrap">
+                  <span className="font-telemetry text-[12px] font-bold text-[var(--signal-best)] whitespace-nowrap">
                     {formatDecimal(abcBreakdown.tankkausCents, 1, lang)}
                     {wallet.sMaksutapaetu
                       ? ` + ${formatDecimal(abcBreakdown.maksutapaCents, 1, lang)}`
@@ -500,7 +500,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                         className="visually-hidden"
                       />
                       <span className="text-xs font-bold font-telemetry leading-none">{pct}%</span>
-                      <span className="text-[9.5px] text-[var(--text-muted)] font-telemetry mt-0.5 leading-none">
+                      <span className="text-[12px] text-[var(--text-muted)] font-telemetry mt-0.5 leading-none">
                         {pct} {fi ? 'snt' : 'c'}
                       </span>
                     </label>
@@ -510,7 +510,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
 
               {/* Single clean payment-method selector (no duplicate S-Bonus toggle!) */}
               <div className="space-y-1.5">
-                <div className="text-[11px] text-[var(--text-secondary)]">
+                <div className="text-[12px] text-[var(--text-secondary)]">
                   {fi ? 'Maksutapa ABC:llä' : 'How you pay at ABC'}
                 </div>
                 <div className="grid grid-cols-2 p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
@@ -524,10 +524,10 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                         : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    <span className="text-[11px] font-semibold leading-tight">
+                    <span className="text-[12px] font-semibold leading-tight">
                       {fi ? 'Muu kortti + S-Etu' : 'Other card + S-Card'}
                     </span>
-                    <span className="text-[10px] text-[var(--text-muted)] leading-tight mt-0.5">
+                    <span className="text-[12px] text-[var(--text-muted)] leading-tight mt-0.5">
                       {fi ? 'Vain Tankkausbonus' : 'Tankkausbonus only'}
                     </span>
                   </button>
@@ -542,16 +542,16 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                         : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    <span className="text-[11px] font-semibold leading-tight">
+                    <span className="text-[12px] font-semibold leading-tight">
                       S-Etukortti Visa
                     </span>
-                    <span className="text-[10px] text-[var(--signal-best)] font-semibold leading-tight mt-0.5">
+                    <span className="text-[12px] text-[var(--signal-best)] font-semibold leading-tight mt-0.5">
                       {fi ? '+0,5 % Maksutapaetu' : '+0.5% Maksutapaetu'}
                     </span>
                   </button>
                 </div>
 
-                <p className="text-[10.5px] text-[var(--text-muted)] leading-snug">
+                <p className="text-[12px] text-[var(--text-muted)] leading-snug">
                   {fi
                     ? 'Näytä S-Etukortti tai maksa ABC-mobiililla — muulla kortilla yksinään bonusta ei kerry (0 snt/L).'
                     : 'Swipe S-Etukortti or pay in ABC-mobiili at the pump — without it, 1–5% Tankkausbonus is not counted.'}
@@ -572,7 +572,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                     {fi ? 'SEO-etukortti' : 'SEO Club Card'}
                   </span>
                   {activeSeoCents > 0 && (
-                    <span className="font-telemetry text-[11px] font-bold text-[var(--signal-best)]">
+                    <span className="font-telemetry text-[12px] font-bold text-[var(--signal-best)]">
                       -{formatDecimal(activeSeoCents, 1, lang)} {centsUnit}
                     </span>
                   )}
@@ -619,7 +619,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
         </div>
       </form>
 
-      <div className="px-4 py-3 text-[11px] text-[var(--text-muted)]">
+      <div className="px-4 py-3 text-[12px] text-[var(--text-muted)]">
         {fi
           ? 'Teboil-asemat on piilotettu toiminnan ollessa keskeytettynä Suomessa.'
           : 'Teboil stations are hidden while operations in Finland remain suspended.'}

@@ -27,7 +27,7 @@ export const PhoneNav: React.FC<PhoneNavProps> = ({ activeTab, hasRoute, lang, t
         onClick={() => onOpen(id)}
         aria-current={isActive ? 'page' : undefined}
         className={`${itemClass} ${
-          isActive ? 'text-[var(--accent-primary)] font-semibold' : 'text-[var(--text-secondary)] font-medium'
+          isActive ? 'text-[var(--accent-text)] font-semibold' : 'text-[var(--text-secondary)] font-medium'
         }`}
       >
         <span className="h-7 inline-flex items-center">

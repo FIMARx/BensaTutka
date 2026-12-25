@@ -1,4 +1,5 @@
 import type { EvaluatedStation } from '../types/fuel';
+import { shortAge, type PriceLevel } from '../engine/priceLevel';
 import { formatPriceNum, type Language } from '../i18n/translations';
 import { BRAND_LOGO_MAP } from './BrandIcons';
 
@@ -7,9 +8,27 @@ interface PinState {
   hovered: boolean;
   hideSuspicious: boolean;
   lang: Language;
+  level: PriceLevel;
+  /** Whether the pin has room for the age of its price */
+  showAge: boolean;
 }
 
-function pinLabel(item: EvaluatedStation, lang: Language): string {
+/** From this zoom on the pins stand far enough apart for the age. */
+export const AGE_MIN_ZOOM = 13;
+
+/** The levels differ by sign and outline too, not only by colour. */
+const SIGNS: Partial<Record<PriceLevel, string>> = { best: '★', high: '▲' };
+
+const LEVEL_WORDS: Record<PriceLevel, Record<Language, string>> = {
+  best: { fi: 'paras valinta', en: 'best choice' },
+  low: { fi: 'halpa tällä alueella', en: 'cheap for this area' },
+  normal: { fi: '', en: '' },
+  high: { fi: 'kallis tällä alueella', en: 'expensive for this area' },
+  old: { fi: 'vanha hinta', en: 'old price' },
+  none: { fi: 'vanhentunut hinta', en: 'outdated price' },
+};
+
+function pinLabel(item: EvaluatedStation, { lang, level }: PinState): string {
   const fi = lang === 'fi';
   if (!item.hasPrice) {
     return `${item.station.name}, ${fi ? 'ei ilmoitettua hintaa' : 'no price reported yet'}`;
@@ -17,7 +36,10 @@ function pinLabel(item: EvaluatedStation, lang: Language): string {
   const price = `${formatPriceNum(item.effectivePrice, lang)} ${fi ? 'euroa litralta' : 'euros per liter'}`;
   const suspicious =
     item.antiTroll.status === 'suspected_troll' ? (fi ? ', epäilyttävä hinta' : ', suspicious price') : '';
-  return `${item.station.name}, ${price}${suspicious}`;
+  const words = suspicious ? '' : LEVEL_WORDS[level][lang];
+  const age = item.priceEntry ? shortAge(item.priceEntry.updatedAt, Date.now(), lang) : '';
+  const updated = age && (fi ? `päivitetty ${age} sitten` : `updated ${age} ago`);
+  return [`${item.station.name}, ${price}${suspicious}`, words, updated].filter(Boolean).join(', ');
 }
 
 /** The brand + price pill used by both the vector map and the lightweight map. */
@@ -32,11 +54,11 @@ export function createPinButton(
 
   const classes = ['bt-pin'];
   if (suspected) classes.push('bt-pin--troll');
-  else if (item.isBestDeal) classes.push('bt-pin--best');
+  else if (item.hasPrice) classes.push(`bt-pin--${state.level}`);
   if (state.selected) classes.push('bt-pin--selected');
   else if (state.hovered) classes.push('bt-pin--hovered');
   btn.className = classes.join(' ');
-  btn.setAttribute('aria-label', pinLabel(item, state.lang));
+  btn.setAttribute('aria-label', pinLabel(item, state));
 
   const logoInfo = BRAND_LOGO_MAP[item.station.brand];
   const logoWrap = document.createElement('span');
@@ -49,16 +71,23 @@ export function createPinButton(
   logoWrap.appendChild(logoImg);
 
   const priceSpan = document.createElement('span');
-  if (!item.hasPrice) {
+  if (!item.hasPrice || (state.level === 'none' && !suspected)) {
     priceSpan.textContent = '—';
     priceSpan.style.opacity = '0.55';
   } else if (suspected) {
     priceSpan.textContent = state.hideSuspicious ? '?' : `! ${formatPriceNum(item.pumpPrice, state.lang)}`;
   } else {
-    priceSpan.textContent = formatPriceNum(item.effectivePrice, state.lang);
+    const sign = SIGNS[state.level];
+    priceSpan.textContent = `${sign ? `${sign} ` : ''}${formatPriceNum(item.effectivePrice, state.lang)}`;
   }
 
   btn.append(logoWrap, priceSpan);
+  if (state.showAge && item.priceEntry && state.level !== 'none') {
+    const age = document.createElement('span');
+    age.className = 'bt-pin__age';
+    age.textContent = shortAge(item.priceEntry.updatedAt, Date.now(), state.lang);
+    btn.append(age);
+  }
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     onSelect();

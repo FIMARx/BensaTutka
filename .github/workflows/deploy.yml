@@ -97,6 +97,12 @@ jobs:
           cat phones-*.log
           exit $result
 
+      - name: Every page on six phone sizes
+        run: |
+          docker run --rm --ipc=host -v "$PWD:/app:ro" -w /app -e PLAYWRIGHT_DIR=/tmp/pw \
+            mcr.microsoft.com/playwright:v1.36.2-focal \
+            bash -c "npm install --silent --ignore-scripts --prefix /tmp/pw playwright-core@1.36.2 && node tests/phones/sizes.mjs"
+
   deploy:
     name: Deploy to Cloudflare Workers
     needs: [verify, phones]

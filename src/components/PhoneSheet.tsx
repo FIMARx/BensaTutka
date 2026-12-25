@@ -18,6 +18,7 @@ interface PhoneSheetProps {
   /** Height above the bottom bar, and what search and fuels take of it */
   frame: number;
   top: number;
+  largeText: boolean;
   /** A line in the edge that stays visible at every height */
   title?: React.ReactNode;
   className?: string;
@@ -32,12 +33,13 @@ export const PhoneSheet: React.FC<PhoneSheetProps> = ({
   onStop,
   frame,
   top,
+  largeText,
   title,
   className = '',
   lang,
   children,
 }) => {
-  const heights = sheetHeights(frame, top);
+  const heights = sheetHeights(frame, top, largeText);
   const visible = heights[stop];
   const edge = title ? 44 : 28;
   const sheetRef = useRef<HTMLDivElement>(null);

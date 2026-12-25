@@ -181,7 +181,7 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidget
       <div className="space-y-1.5">
         <div ref={containerRef} className="min-h-[65px] w-full" />
         {status === 'loading' && (
-          <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+          <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-muted)]">
             <ShieldCheck size={13} weight="duotone" className="text-[var(--signal-best)]" />
             <span>
               {fi ? 'Ladataan Cloudflare-bottisuojaa...' : 'Loading Cloudflare bot protection...'}
@@ -191,7 +191,7 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidget
         {(status === 'blocked' || status === 'failed') && (
           <div
             role="alert"
-            className="flex items-start gap-1.5 px-2.5 py-2 rounded-lg bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-[11px] text-[var(--signal-danger)]"
+            className="flex items-start gap-1.5 px-2.5 py-2 rounded-lg bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-[12px] text-[var(--signal-danger)]"
           >
             <WarningCircle size={14} weight="duotone" className="shrink-0 mt-0.5" />
             <div className="space-y-1">

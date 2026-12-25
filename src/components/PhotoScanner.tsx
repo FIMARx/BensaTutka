@@ -208,18 +208,18 @@ export const PhotoScanner: React.FC<PhotoScannerProps> = ({ lang, progress, onPr
         }}
       />
 
-      <div className="flex items-center gap-2">
+      <div className="grid min-[400px]:flex items-center gap-2">
         <button
           type="button"
           onClick={() => (stream ? setStream(null) : void startCamera())}
           disabled={progress !== null || startingCamera}
           className="flex-1 inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl text-xs font-bold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-[var(--text-primary)] cursor-pointer transition-colors whitespace-nowrap disabled:opacity-60"
         >
-          <Camera className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
+          <Camera className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
           <span>
             {stream ? (fi ? 'Sulje kamera' : 'Close camera') : fi ? 'Kuvaa hintataulu' : 'Snap the price sign'}
           </span>
-          {!stream && <span className="text-[10.5px] font-semibold text-[var(--signal-best)]">+30 XP</span>}
+          {!stream && <span className="text-[12px] font-semibold text-[var(--signal-best)]">+30 XP</span>}
         </button>
 
         <button
@@ -240,7 +240,7 @@ export const PhotoScanner: React.FC<PhotoScannerProps> = ({ lang, progress, onPr
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-4 top-4 h-44 rounded-lg border-2 border-dashed border-[var(--accent-primary)]/85 flex items-end justify-center pb-2"
           >
-            <span className="px-2 py-0.5 rounded bg-black/70 text-[10.5px] font-semibold text-white">
+            <span className="px-2 py-0.5 rounded bg-black/70 text-[12px] font-semibold text-white">
               {fi ? 'Kohdista hintataulu kehykseen' : 'Fit the price sign inside the frame'}
             </span>
           </div>
@@ -255,7 +255,7 @@ export const PhotoScanner: React.FC<PhotoScannerProps> = ({ lang, progress, onPr
             <button
               type="button"
               onClick={captureFrame}
-              className="inline-flex items-center gap-1.5 px-4 h-9 rounded-lg text-xs font-bold bg-[var(--accent-primary)] hover:brightness-110 text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 h-9 rounded-lg text-xs font-bold bg-[var(--accent-primary)] hover:brightness-110 text-[var(--on-accent)] cursor-pointer"
             >
               <Camera className="w-3.5 h-3.5" />
               <span>{fi ? 'Ota kuva ja lue hinnat' : 'Take photo & read prices'}</span>
@@ -265,7 +265,7 @@ export const PhotoScanner: React.FC<PhotoScannerProps> = ({ lang, progress, onPr
       )}
 
       {cameraNote && (
-        <p role="status" className="text-[11.5px] text-[var(--signal-warn)] font-medium">
+        <p role="status" className="text-[12px] text-[var(--signal-warn)] font-medium">
           {cameraNote}
         </p>
       )}
@@ -273,12 +273,12 @@ export const PhotoScanner: React.FC<PhotoScannerProps> = ({ lang, progress, onPr
       {progress && (
         <div className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent-primary)] shrink-0" />
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent-text)] shrink-0" />
             <span className="flex-1">{describeProgress(progress, fi)}</span>
             <button
               type="button"
               onClick={stopReading}
-              className="text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline cursor-pointer"
+              className="text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline cursor-pointer"
             >
               {fi ? 'Keskeytä' : 'Stop'}
             </button>
@@ -320,7 +320,7 @@ export const PhotoScanner: React.FC<PhotoScannerProps> = ({ lang, progress, onPr
                     type="button"
                     onClick={() => setShowRawText((v) => !v)}
                     aria-expanded={showRawText}
-                    className="text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] underline cursor-pointer"
+                    className="text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] underline cursor-pointer"
                   >
                     {showRawText
                       ? fi
@@ -331,7 +331,7 @@ export const PhotoScanner: React.FC<PhotoScannerProps> = ({ lang, progress, onPr
                       : 'Show the text that was read'}
                   </button>
                   {showRawText && (
-                    <pre className="mt-1 p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[10.5px] font-telemetry text-[var(--text-secondary)] whitespace-pre-wrap max-h-24 overflow-y-auto">
+                    <pre className="mt-1 p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[12px] font-telemetry text-[var(--text-secondary)] whitespace-pre-wrap max-h-24 overflow-y-auto">
                       {result.rawText}
                     </pre>
                   )}

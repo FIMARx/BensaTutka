@@ -264,7 +264,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                 {radar.riskScore}
                 <span className="text-xs font-medium text-[var(--text-muted)]">/100</span>
               </div>
-              <div className="text-[11px] text-[var(--text-muted)] mt-1">
+              <div className="text-[12px] text-[var(--text-muted)] mt-1">
                 {isFi ? 'Nousuriski' : 'Hike risk'}
               </div>
             </div>
@@ -301,7 +301,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
         {/* Spiking Stations (shown when local wave is detected) */}
         {topSpiking.length > 0 && (
           <div className="space-y-1.5 pt-1">
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-[12px]">
               <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--signal-danger)]">
                 <TrendUp size={13} weight="bold" />
                 <span>
@@ -332,7 +332,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                         <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
                           {getCleanStationTitle(item.station)}
                         </div>
-                        <div className="text-[11px] text-[var(--text-muted)]">
+                        <div className="text-[12px] text-[var(--text-muted)]">
                           {formatKm(item.distanceKm, lang)}
                         </div>
                       </div>
@@ -343,7 +343,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                         <div className="font-telemetry text-xs font-bold text-[var(--signal-danger)] whitespace-nowrap">
                           +{formatDecimal(jumpCents, 1, lang)} {centsUnit}
                         </div>
-                        <div className="font-telemetry text-[11px] text-[var(--text-muted)] whitespace-nowrap">
+                        <div className="font-telemetry text-[12px] text-[var(--text-muted)] whitespace-nowrap">
                           {formatPriceNum(item.pumpPrice, lang)} €
                         </div>
                       </div>
@@ -359,7 +359,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
         {/* Cheapest Holdouts / Best Local Picks */}
         {topHoldouts.length > 0 && (
           <div className="space-y-1.5 pt-1">
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-[12px]">
               <span className="font-semibold text-[var(--text-secondary)]">
                 {topSpiking.length > 0
                   ? isFi
@@ -388,7 +388,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                       <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
                         {getCleanStationTitle(item.station)}
                       </div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
+                      <div className="text-[12px] text-[var(--text-muted)]">
                         {formatKm(item.distanceKm, lang)}
                         {item.loyalty.totalDiscountEurPerLiter > 0 && (
                           <span className="text-[var(--signal-best)]">
@@ -424,7 +424,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                 : `${FUEL_LABELS[fuelType].short}, last 14 days`}
             </h3>
             {hasChartData && (
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-[12px] text-[var(--text-muted)]">
                 {isLocal
                   ? isFi
                     ? 'Lähiasemat (35 km)'
@@ -434,7 +434,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                   : 'All of Finland: too few prices nearby yet'}
               </p>
             )}
-            <p className="text-[11px] text-[var(--text-muted)]">
+            <p className="text-[12px] text-[var(--text-muted)]">
               {activePoint
                 ? `${formatPriceNum(activePoint.minPrice, lang)}–${formatPriceNum(
                     activePoint.maxPrice,
@@ -448,7 +448,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
 
           {activePoint && (
             <div className="text-right shrink-0">
-              <div className="flex items-center justify-end gap-1.5 text-[11px]">
+              <div className="flex items-center justify-end gap-1.5 text-[12px]">
                 <span className="text-[var(--text-muted)]">
                   {WEEKDAY_SHORT[lang][activePoint.dayOfWeek]} {activePoint.dayLabel}
                 </span>
@@ -609,7 +609,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
             </svg>
 
             {/* Crisp inline chart legend */}
-            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[10px] text-[var(--text-muted)]">
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12px] text-[var(--text-muted)]">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-0.5 rounded-full bg-[var(--accent-primary)]" />
                 <span>{isFi ? 'Keskihinta' : 'Average'}</span>
@@ -637,7 +637,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
             <div className="text-xs font-semibold text-[var(--text-primary)]">
               {isFi ? 'Kerätään 14 vrk hintahistoriaa' : 'Collecting 14-day price history'}
             </div>
-            <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+            <p className="text-[12px] text-[var(--text-muted)] leading-relaxed">
               {isFi
                 ? 'Hintakäyrä piirtyy automaattisesti, kun käyttäjät ilmoittavat live-hintoja eri päivinä.'
                 : 'The trend chart builds automatically as drivers submit live price reports across days.'}
@@ -648,7 +648,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
         {/* Flat 3-column inline telemetry strip */}
         <div className="grid grid-cols-3 divide-x divide-[var(--border-subtle)] pt-1">
           <div className="pr-3">
-            <div className="text-[11px] text-[var(--text-muted)]">
+            <div className="text-[12px] text-[var(--text-muted)]">
               {isFi ? '14 vrk alin' : '14d low'}
             </div>
             <div className="font-telemetry text-sm font-bold text-[var(--signal-best)] mt-0.5 whitespace-nowrap">
@@ -656,7 +656,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
             </div>
           </div>
           <div className="px-3">
-            <div className="text-[11px] text-[var(--text-muted)]">
+            <div className="text-[12px] text-[var(--text-muted)]">
               {isFi ? 'Lähimediaani' : 'Local median'}
             </div>
             <div className="font-telemetry text-sm font-bold mt-0.5 whitespace-nowrap">
@@ -664,7 +664,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
             </div>
           </div>
           <div className="pl-3">
-            <div className="text-[11px] text-[var(--text-muted)]">
+            <div className="text-[12px] text-[var(--text-muted)]">
               {isFi ? '14 vrk ylin' : '14d peak'}
             </div>
             <div className="font-telemetry text-sm font-bold text-[var(--signal-danger)] mt-0.5 whitespace-nowrap">
@@ -675,7 +675,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
 
         {/* 7-Day Finland Pump Pattern Cheat-Sheet */}
         <div className="pt-2.5 border-t border-[var(--border-subtle)] space-y-2">
-          <div className="flex items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center justify-between gap-2 text-[12px]">
             <span className="font-semibold text-[var(--text-secondary)]">
               {isFi ? 'Suomen viikkorytmi' : 'Finland weekly rhythm'}
             </span>
@@ -711,7 +711,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                     />
                   </div>
                   <span
-                    className={`text-[10px] leading-none ${
+                    className={`text-[12px] leading-none ${
                       isToday
                         ? 'font-bold text-[var(--text-primary)]'
                         : 'font-medium text-[var(--text-muted)]'
@@ -731,13 +731,13 @@ export const RadarView: React.FC<RadarViewProps> = ({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-sm font-bold">{isFi ? 'Älyhälytykset' : 'Smart alerts'}</h3>
-            <p className="text-[11px] text-[var(--text-muted)]">
+            <p className="text-[12px] text-[var(--text-muted)]">
               {isFi ? 'Toimivat, kun BensaTutka on auki.' : 'They work while BensaTutka is open.'}
             </p>
           </div>
 
           {browserPerm === 'denied' ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[11px] font-medium bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-[var(--border-subtle)] shrink-0">
+            <span className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[12px] font-medium bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-[var(--border-subtle)] shrink-0">
               <BellSlash size={14} weight="regular" />
               <span>{isFi ? 'Estetty selaimessa' : 'Blocked in the browser'}</span>
             </span>
@@ -772,7 +772,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
               <div className="text-xs font-semibold text-[var(--text-primary)]">
                 {isFi ? 'Hintanousun ennakkovaroitus' : 'Hike wave early warning'}
               </div>
-              <div className="text-[11px] text-[var(--text-muted)]">
+              <div className="text-[12px] text-[var(--text-muted)]">
                 {isFi
                   ? 'Hälytä kun 2+ lähiasemaa nousee +7 snt/L'
                   : 'Alert when 2+ nearby stations jump +7 c/L'}
@@ -792,7 +792,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
               <div className="text-xs font-semibold text-[var(--text-primary)]">
                 {isFi ? '14 vrk pohjahinta-hälytys' : '14-day local low alerts'}
               </div>
-              <div className="text-[11px] text-[var(--text-muted)]">
+              <div className="text-[12px] text-[var(--text-muted)]">
                 {isFi
                   ? 'Hälytä kun hinta alittaa kahden viikon alimman'
                   : 'Alert when a price goes below the two-week low'}
@@ -815,7 +815,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                     ? `Tavoitehinta · ${FUEL_LABELS[fuelType].short}`
                     : `Target ${FUEL_LABELS[fuelType].short} net price`}
                 </div>
-                <div className="text-[11px] text-[var(--text-muted)]">
+                <div className="text-[12px] text-[var(--text-muted)]">
                   {isFi
                     ? 'Ilmoita kun oma alennushinta alittaa rajan'
                     : 'Notify when discounted price drops below target'}
@@ -834,7 +834,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
               <div className="space-y-2.5 pt-0.5">
                 {/* Target price stepper + 14d low preset */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-[12px]">
                     <label htmlFor="target-price" className="text-[var(--text-muted)]">
                       {isFi
                         ? `Tavoite ${FUEL_LABELS[fuelType].short} (€/L)`
@@ -847,7 +847,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                           setIsEditingTarget(false);
                           setFuelTarget(lowest);
                         }}
-                        className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
+                        className="text-[12px] font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
                       >
                         {isFi
                           ? `Aseta 14 vrk alin (${formatPriceNum(lowest, lang)} €)`
@@ -907,7 +907,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
 
                 {/* Radius preset chips */}
                 <div className="space-y-1.5">
-                  <div className="text-[11px] text-[var(--text-muted)]">
+                  <div className="text-[12px] text-[var(--text-muted)]">
                     {isFi ? 'Hälytyssäde' : 'Alert radius'}
                   </div>
                   <div className="grid grid-cols-4 gap-1.5">
@@ -958,7 +958,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                                 targetStatus.matching.length === 1 ? 'station' : 'stations'
                               } under ${formatPriceNum(currentFuelTarget, lang)} € right now`}
                         </div>
-                        <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                        <div className="text-[12px] text-[var(--text-secondary)] truncate">
                           {getCleanStationTitle(targetStatus.matching[0].station)} ·{' '}
                           {formatPriceNum(targetStatus.matching[0].effectivePrice, lang)} € ·{' '}
                           {formatKm(targetStatus.matching[0].distanceKm, lang)}
@@ -974,7 +974,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                     className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer text-left"
                   >
                     <div className="min-w-0">
-                      <div className="text-[11px] text-[var(--text-secondary)]">
+                      <div className="text-[12px] text-[var(--text-secondary)]">
                         {isFi
                           ? `Ei vielä alle ${formatPriceNum(currentFuelTarget, lang)} € (${
                               alertSettings.targetRadiusKm
@@ -983,7 +983,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                               alertSettings.targetRadiusKm
                             } km yet`}
                       </div>
-                      <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
+                      <div className="text-[12px] text-[var(--text-muted)] truncate mt-0.5">
                         {isFi ? 'Lähin nyt' : 'Closest now'}:{' '}
                         <span className="font-telemetry font-semibold text-[var(--text-primary)]">
                           {formatPriceNum(targetStatus.cheapestInRadius.effectivePrice, lang)} €

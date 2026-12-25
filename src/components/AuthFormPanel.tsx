@@ -279,7 +279,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
     return (
       <div className="space-y-3.5">
         <div className="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] space-y-2.5 text-center">
-          <div className="mx-auto w-11 h-11 rounded-full bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/30 flex items-center justify-center text-[var(--accent-primary)]">
+          <div className="mx-auto w-11 h-11 rounded-full bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/30 flex items-center justify-center text-[var(--accent-text)]">
             <EnvelopeSimple size={22} weight="duotone" />
           </div>
           <div className="space-y-1">
@@ -301,7 +301,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
                 </>
               )}
             </p>
-            <p className="text-[11px] text-[var(--text-muted)]">
+            <p className="text-[12px] text-[var(--text-muted)]">
               {fi
                 ? 'Tarkista myös roskapostikansio, jos viesti ei näy minuutissa.'
                 : 'Check your spam folder if the email does not arrive within a minute.'}
@@ -366,7 +366,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
     return (
       <form onSubmit={(e) => void handleSubmitAuth(e)} className="space-y-3">
         <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-          <Key size={15} weight="duotone" className="text-[var(--accent-primary)] shrink-0" />
+          <Key size={15} weight="duotone" className="text-[var(--accent-text)] shrink-0" />
           <span>
             {fi
               ? 'Valitse uusi vähintään 8 merkin salasana tilillesi.'
@@ -454,7 +454,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
             <ArrowLeft size={13} weight="bold" />
             <span>{fi ? 'Takaisin kirjautumiseen' : 'Back to sign in'}</span>
           </button>
-          <span className="text-[11px] font-medium text-[var(--text-muted)]">
+          <span className="text-[12px] font-medium text-[var(--text-muted)]">
             {fi ? 'Salasanan palautus' : 'Password reset'}
           </span>
         </div>
@@ -524,7 +524,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
             onChange={(e) => setHandle(e.target.value)}
             className="w-full px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none text-sm placeholder:text-[var(--text-muted)]"
           />
-          <p id="auth-handle-hint" className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+          <p id="auth-handle-hint" className="text-[12px] text-[var(--text-muted)] mt-1 leading-snug">
             {HANDLE_RULE[lang]}{' '}
             {fi
               ? 'Jos nimi on varattu, sen perään lisätään numero.'
@@ -546,7 +546,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
               <button
                 type="button"
                 onClick={() => switchMode('forgot')}
-                className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
+                className="text-[12px] font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
               >
                 {fi ? 'Unohditko salasanan?' : 'Forgot password?'}
               </button>
@@ -617,7 +617,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
       )}
 
       {mode === 'signup' && (
-        <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)] leading-snug">
+        <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[12px] text-[var(--text-secondary)] leading-snug">
           <ShieldCheck
             size={15}
             weight="duotone"
@@ -639,7 +639,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
               type="button"
               disabled={busy || resendCooldown > 0}
               onClick={() => void handleResendVerification(unconfirmedEmail)}
-              className="inline-flex items-center gap-1 text-[11px] font-bold underline hover:opacity-80 cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1 text-[12px] font-bold underline hover:opacity-80 cursor-pointer disabled:opacity-50"
             >
               <EnvelopeSimple size={13} weight="bold" />
               <span>

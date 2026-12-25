@@ -356,9 +356,9 @@ export const DriverAvatar: React.FC<DriverAvatarProps> = ({
 
   const dims =
     size === 'xs'
-      ? 'w-6 h-6 text-[10px]'
+      ? 'w-6 h-6 text-[12px]'
       : size === 'sm'
-      ? 'w-8 h-8 text-[11px]'
+      ? 'w-8 h-8 text-[12px]'
       : size === 'lg'
       ? 'w-14 h-14 text-base'
       : 'w-11 h-11 text-sm';
@@ -389,7 +389,7 @@ export const DriverAvatar: React.FC<DriverAvatarProps> = ({
 
   return (
     <div
-      className={`${dims} rounded-full bg-[var(--accent-primary-soft)] border-2 ${ringColor[tier]} text-[var(--accent-primary)] font-telemetry font-bold flex items-center justify-center shrink-0 select-none`}
+      className={`${dims} rounded-full bg-[var(--accent-primary-soft)] border-2 ${ringColor[tier]} text-[var(--accent-text)] font-telemetry font-bold flex items-center justify-center shrink-0 select-none`}
     >
       {initials}
     </div>
@@ -411,7 +411,7 @@ const BADGE_ICON_MAP: Record<
 };
 
 const BADGE_TONE_CLASSES = {
-  amber: 'text-[var(--accent-primary)] bg-[var(--accent-primary-soft)] border-[var(--accent-primary)]/35',
+  amber: 'text-[var(--accent-text)] bg-[var(--accent-primary-soft)] border-[var(--accent-primary)]/35',
   emerald: 'text-[var(--signal-best)] bg-[var(--signal-best-bg)] border-[var(--signal-best)]/30',
   sky: 'text-[var(--signal-sky)] bg-sky-500/12 border-sky-400/30',
   rose: 'text-[var(--signal-danger)] bg-[var(--signal-danger-bg)] border-[var(--signal-danger)]/30',
@@ -466,19 +466,19 @@ export const AchievementBadgeTile: React.FC<AchievementBadgeTileProps> = ({ prog
         <div className="text-xs font-bold text-[var(--text-primary)] leading-tight truncate">
           {fi ? badge.nameFi : badge.nameEn}
         </div>
-        <div className="text-[10.5px] text-[var(--text-muted)] leading-snug mt-0.5 truncate">
+        <div className="text-[12px] text-[var(--text-muted)] leading-snug mt-0.5">
           {fi ? badge.descFi : badge.descEn}
         </div>
       </div>
 
       {/* Live Progress Bar toward Next Star */}
       <div className="space-y-1">
-        <div className="flex items-center justify-between text-[10px] font-telemetry">
+        <div className="flex items-center justify-between text-[12px] font-telemetry">
           <span className="text-[var(--text-secondary)] font-semibold">
             {nextTarget !== null ? `${value} / ${nextTarget}` : `${value} · MAX`}
           </span>
           {nextTarget !== null && SERVER_PAYS_BONUS_XP && (
-            <span className="text-[var(--accent-primary)] font-bold">
+            <span className="text-[var(--accent-text)] font-bold">
               +{badge.starBonusXp[stars]} XP
             </span>
           )}

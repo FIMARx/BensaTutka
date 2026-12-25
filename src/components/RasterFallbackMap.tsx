@@ -14,7 +14,9 @@ import {
 import { coverStyle, visibleMiddle } from '../engine/mapCover';
 import { BRAND_COLORS, type EvaluatedStation } from '../types/fuel';
 import type { MapEngineProps } from './FuelMap';
-import { createPinButton, createRouteEndpoint } from './mapPins';
+import { levelOf } from '../engine/priceLevel';
+import { pinSpacing } from '../engine/pinSpacing';
+import { AGE_MIN_ZOOM, createPinButton, createRouteEndpoint } from './mapPins';
 
 interface RasterFallbackMapProps extends MapEngineProps {
   reason: RasterFallbackReason;
@@ -69,6 +71,7 @@ function reasonText(reason: RasterFallbackReason, fi: boolean): string {
  */
 export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
   stations,
+  levels,
   selectedStationId,
   hoveredStationId = null,
   onSelectStation,
@@ -103,6 +106,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
 
   const latest = useRef({
     stations,
+    levels,
     selectedStationId,
     hoveredStationId,
     activeRoute,
@@ -114,6 +118,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
   });
   latest.current = {
     stations,
+    levels,
     selectedStationId,
     hoveredStationId,
     activeRoute,
@@ -153,14 +158,15 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
 
     if (showPills) {
       const maxPills = zoom >= 13 ? 40 : 24;
-      const spacing = zoom >= 14 ? 0.002 : zoom >= 13 ? 0.004 : zoom >= 12 ? 0.008 : 0.016;
+      const vectorZoom = toVectorZoom(zoom);
+      const spacing = pinSpacing(vectorZoom, map.getCenter().lat, vectorZoom >= AGE_MIN_ZOOM);
       for (const item of visible) {
         if (pills.length >= maxPills) break;
         if (pillIds.has(item.station.id)) continue;
         const overlaps = pills.some(
           (p) =>
-            Math.abs(p.station.lat - item.station.lat) < spacing &&
-            Math.abs(p.station.lng - item.station.lng) < spacing * 2.1
+            Math.abs(p.station.lat - item.station.lat) < spacing.lat &&
+            Math.abs(p.station.lng - item.station.lng) < spacing.lng
         );
         if (!overlaps) addPill(item);
       }
@@ -194,6 +200,8 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
           hovered: id === hoveredId,
           hideSuspicious: latest.current.hideSuspiciousPrices,
           lang: latest.current.lang,
+          level: levelOf(item, latest.current.levels),
+          showAge: toVectorZoom(zoom) >= AGE_MIN_ZOOM,
         },
         () => latest.current.onSelectStation(id)
       );
@@ -306,7 +314,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
   // Pills + dots
   useEffect(() => {
     syncPins();
-  }, [stations, selectedStationId, hoveredStationId, hideSuspiciousPrices, activeRoute, lang, syncPins]);
+  }, [stations, levels, selectedStationId, hoveredStationId, hideSuspiciousPrices, activeRoute, lang, syncPins]);
 
   // User location
   useEffect(() => {
@@ -393,7 +401,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
   const controlClass =
     'w-11 h-11 wide:w-10 wide:h-10 items-center justify-center transition-colors cursor-pointer';
   const idleControl = 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]';
-  const activeControl = 'text-[var(--accent-primary)] bg-[var(--accent-primary-soft)]';
+  const activeControl = 'text-[var(--accent-text)] bg-[var(--accent-primary-soft)]';
   const layerLabel = satellite
     ? fi
       ? 'Karttanäkymä'
@@ -416,13 +424,13 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
       {(tilesFailed || noticeOpen) && (
         <div
           role="status"
-          className={`bt-map-notice absolute left-3.5 z-[1000] flex items-start gap-2 px-3 py-2 rounded-xl bg-[var(--bg-surface)]/95 backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] text-[11px] leading-snug text-[var(--text-secondary)] max-w-[min(320px,calc(100%-90px))]`}
+          className={`bt-map-notice absolute left-3.5 z-[1000] flex items-start gap-2 px-3 py-2 rounded-xl bg-[var(--bg-surface)]/95 backdrop-blur-md border border-[var(--border-strong)] shadow-[var(--shadow-md)] text-[12px] leading-snug text-[var(--text-secondary)] max-w-[min(320px,calc(100%-90px))]`}
         >
           <Info
             size={15}
             weight="duotone"
             className={`shrink-0 mt-0.5 ${
-              tilesFailed ? 'text-[var(--signal-warn)]' : 'text-[var(--accent-primary)]'
+              tilesFailed ? 'text-[var(--signal-warn)]' : 'text-[var(--accent-text)]'
             }`}
           />
           <div className="space-y-1">
@@ -440,7 +448,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
                   setTilesFailed(false);
                   setTileAttempt((n) => n + 1);
                 }}
-                className="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
               >
                 <ArrowsClockwise size={12} weight="bold" />
                 {fi ? 'Yritä uudelleen' : 'Try again'}
@@ -450,7 +458,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
                 <button
                   type="button"
                   onClick={onTryFullMap}
-                  className="font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
+                  className="font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
                 >
                   {fi ? 'Kokeile täyttä karttaa' : 'Try the full map'}
                 </button>

@@ -9,6 +9,12 @@ describe('sheetSnap', () => {
   it('never puts a higher stop below a lower one', () =>
     expect(sheetHeights(200, 112)).toEqual({ low: 116, half: 116, full: 116 }));
 
+  it('shows enough of the list on a short phone', () =>
+    expect(sheetHeights(509, 116)).toEqual({ low: 116, half: 300, full: 393 }));
+
+  it('shows more of it with large text', () =>
+    expect(sheetHeights(502, 130, true).half).toBe(340));
+
   it('goes to the nearest stop when let go slowly', () => {
     expect(nextStop(heights, 300, 0)).toBe('half');
     expect(nextStop(heights, 200, 0.1)).toBe('low');

@@ -381,6 +381,13 @@ describe('the best deal', () => {
     expect(best([stationAt('empty', 2), stationAt('far', 150, { price: 1.9 })])).toBeUndefined();
   });
 
+  it('is never a price that is older than three days', () => {
+    const old = stationAt('old', 2, { price: 1.6, updatedAt: hoursAgo(73) });
+    expect(best([old, stationAt('fresh', 5, {})])).toBe('fresh');
+    expect(best([old])).toBeUndefined();
+    expect(best([stationAt('ok', 2, { price: 1.6, updatedAt: hoursAgo(71) })])).toBe('ok');
+  });
+
   it('may be further away where even the nearest station is far', () => {
     const lapland = [stationAt('empty', 50), stationAt('next', 65, {}), stationAt('far', 150, {})];
     expect(best(lapland)).toBe('next');

@@ -84,7 +84,7 @@ export const PlaceSearchInput: React.FC<PlaceSearchInputProps> = ({
   return (
     <div>
       <div className="relative flex items-center gap-2">
-        <label htmlFor={id} className="text-[11px] font-medium text-[var(--text-muted)] w-10 shrink-0">
+        <label htmlFor={id} className="text-[12px] font-medium text-[var(--text-muted)] w-10 shrink-0">
           {label}
         </label>
         <div className="relative flex-1 min-w-0">
@@ -118,10 +118,10 @@ export const PlaceSearchInput: React.FC<PlaceSearchInputProps> = ({
               field.confirm();
               close();
             }}
-            className="w-full bg-transparent text-sm font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] py-1.5 min-h-[36px] pr-6 focus:outline-none truncate"
+            className="w-full bg-transparent text-sm font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] py-1.5 min-h-11 wide:min-h-9 pr-6 focus:outline-none truncate"
           />
           {field.isSearching && (
-            <Loader2 className="w-3.5 h-3.5 text-[var(--accent-primary)] animate-spin absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Loader2 className="w-3.5 h-3.5 text-[var(--accent-text)] animate-spin absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none" />
           )}
 
           {isOpen && (
@@ -150,14 +150,14 @@ export const PlaceSearchInput: React.FC<PlaceSearchInputProps> = ({
                 >
                   <span className="inline-flex items-center gap-2 min-w-0">
                     {i === 0 ? (
-                      <LocateFixed className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
+                      <LocateFixed className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
                     ) : (
                       <MapPin className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
                     )}
                     <span className="font-semibold text-[var(--text-primary)] truncate">{nameOf(hub)}</span>
                   </span>
                   {i > 0 && (
-                    <span className="text-[11px] text-[var(--text-muted)] truncate shrink-0 max-w-[130px]">
+                    <span className="text-[12px] text-[var(--text-muted)] truncate shrink-0 max-w-[130px]">
                       {hub.region}
                     </span>
                   )}
@@ -182,7 +182,7 @@ export const PlaceSearchInput: React.FC<PlaceSearchInputProps> = ({
         </div>
       </div>
       {problem && !isOpen && (
-        <p id={`${id}-problem`} role="alert" className="pl-12 pb-1 text-[11.5px] text-[var(--signal-danger)]">
+        <p id={`${id}-problem`} role="alert" className="pl-12 pb-1 text-[12px] text-[var(--signal-danger)]">
           {problem}
         </p>
       )}

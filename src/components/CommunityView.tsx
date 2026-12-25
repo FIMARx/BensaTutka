@@ -142,7 +142,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       tier={progress.tier.id}
                       size="lg"
                     />
-                    <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[var(--bg-surface)] border border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] group-hover:bg-[var(--accent-primary)] group-hover:text-white group-hover:border-[var(--accent-primary)] transition-colors">
+                    <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[var(--bg-surface)] border border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] group-hover:bg-[var(--accent-primary)] group-hover:text-[var(--on-accent)] group-hover:border-[var(--accent-primary)] transition-colors">
                       <Camera size={12} weight="bold" />
                     </span>
                   </button>
@@ -156,17 +156,16 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 </div>
 
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                     <h2 className="text-[16px] font-bold text-[var(--text-primary)] truncate">
                       {account.handle}
                     </h2>
-                    <span className="font-telemetry text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] shrink-0">
+                    <span className="font-telemetry text-[12px] font-extrabold px-1.5 py-0.5 rounded bg-[var(--accent-primary-soft)] text-[var(--accent-text)] shrink-0">
                       LVL {progress.level}
                     </span>
                   </div>
                   <div
-                    className="text-xs font-bold mt-0.5"
-                    style={{ color: progress.tier.accentHex }}
+                    className="text-xs font-bold mt-0.5 text-[var(--text-secondary)]"
                   >
                     {fi ? progress.fullTierLabelFi : progress.fullTierLabelEn}
                   </div>
@@ -190,7 +189,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   {soundEnabled ? (
-                    <SpeakerHigh size={15} weight="duotone" className="text-[var(--accent-primary)]" />
+                    <SpeakerHigh size={15} weight="duotone" className="text-[var(--accent-text)]" />
                   ) : (
                     <SpeakerSlash size={15} weight="regular" />
                   )}
@@ -200,14 +199,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </div>
 
             {avatar.error && (
-              <p role="alert" className="text-[11px] text-[var(--signal-danger)] leading-snug">
+              <p role="alert" className="text-[12px] text-[var(--signal-danger)] leading-snug">
                 {avatar.error}
               </p>
             )}
 
             {/* XP Bar toward Next Sub-Division / League */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
+              <div className="flex items-center justify-between text-[12px]">
                 <span className="font-telemetry font-bold text-[var(--text-primary)]">
                   {progress.xp.toLocaleString(fi ? 'fi-FI' : 'en-US')} XP
                 </span>
@@ -233,7 +232,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             {/* 3-Column Flat Telemetry Strip */}
             <div className="grid grid-cols-3 divide-x divide-[var(--border-subtle)] pt-0.5">
               <div className="pr-3">
-                <div className="text-[11px] text-[var(--text-muted)]">
+                <div className="text-[12px] text-[var(--text-muted)]">
                   {fi ? 'Tämä viikko' : 'This week'}
                 </div>
                 <div className="font-telemetry text-sm font-bold text-[var(--text-primary)] mt-0.5">
@@ -241,10 +240,10 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 </div>
               </div>
               <div className="px-3">
-                <div className="text-[11px] text-[var(--text-muted)]">
+                <div className="text-[12px] text-[var(--text-muted)]">
                   {fi ? 'Päivitysputki' : 'Streak'}
                 </div>
-                <div className="font-telemetry text-sm font-bold text-[var(--accent-primary)] mt-0.5 inline-flex items-center gap-1">
+                <div className="font-telemetry text-sm font-bold text-[var(--accent-text)] mt-0.5 inline-flex items-center gap-1">
                   <Fire size={13} weight="duotone" />
                   <span>
                     {driverStats.streakDays} {fi ? 'pv' : 'd'}
@@ -252,7 +251,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 </div>
               </div>
               <div className="pl-3">
-                <div className="text-[11px] text-[var(--text-muted)]">
+                <div className="text-[12px] text-[var(--text-muted)]">
                   {fi ? 'Luottamus' : 'Trust'}
                 </div>
                 <div className="font-telemetry text-sm font-bold text-[var(--signal-best)] mt-0.5">
@@ -272,7 +271,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 }`}
               >
                 <div className="font-bold">{userStanding.title}</div>
-                <div className="text-[11px] text-[var(--text-secondary)] leading-snug">
+                <div className="text-[12px] text-[var(--text-secondary)] leading-snug">
                   {userStanding.message}
                 </div>
               </div>
@@ -309,13 +308,13 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
         {/* Full 10-League Clash-Style Metallic Crest Ladder (2 rows of 5) */}
         <div className="space-y-1.5 pt-0.5">
-          <div className="flex items-center justify-between text-[10.5px] text-[var(--text-muted)]">
+          <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
             <span className="font-semibold text-[var(--text-secondary)]">
               {fi ? '10 liigaa (III–I → Bensalegenda)' : '10 Leagues (III–I → Bensa Legend)'}
             </span>
             <span className="font-telemetry">65k XP</span>
           </div>
-          <div className="grid grid-cols-5 gap-1">
+          <div className="grid grid-cols-3 min-[360px]:grid-cols-4 gap-1">
             {RANK_TIERS.map((tier) => {
               const reached = Boolean(account) && progress.xp >= tier.minXp;
               const current = Boolean(account) && progress.tier.id === tier.id;
@@ -340,10 +339,10 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   }`}
                 >
                   <RankCrest tier={tier.id} size={24} />
-                  <span className="text-[9.5px] font-semibold text-[var(--text-primary)] mt-1 truncate max-w-full">
+                  <span className="text-[12px] font-semibold text-[var(--text-primary)] mt-1 truncate max-w-full">
                     {fi ? tier.nameFi : tier.nameEn === 'Bensa Legend' ? 'Legend' : tier.nameEn}
                   </span>
-                  <span className="font-telemetry text-[9px] text-[var(--text-muted)] leading-none mt-0.5">
+                  <span className="font-telemetry text-[12px] text-[var(--text-muted)] leading-none mt-0.5">
                     {xpTag}
                   </span>
                 </div>
@@ -363,7 +362,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               {fi ? 'Päivä- ja viikkotehtävät' : 'Daily & Weekly Quests'}
             </h3>
           </div>
-          <span className="font-telemetry text-[11px] font-semibold text-[var(--text-muted)]">
+          <span className="font-telemetry text-[12px] font-semibold text-[var(--text-muted)]">
             {quests.filter((q) => q.completed).length}/{quests.length}
           </span>
         </div>
@@ -383,7 +382,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider shrink-0 ${
+                      className={`px-1.5 py-0.5 rounded text-[12px] font-bold uppercase tracking-wider shrink-0 ${
                         q.cycle === 'daily'
                           ? 'bg-sky-500/15 text-[var(--signal-sky)]'
                           : 'bg-amber-400/15 text-[var(--signal-gold)]'
@@ -397,8 +396,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   </div>
 
                   <span
-                    className={`font-telemetry text-[11px] font-extrabold shrink-0 ${
-                      q.completed ? 'text-[var(--signal-best)]' : 'text-[var(--accent-primary)]'
+                    className={`font-telemetry text-[12px] font-extrabold shrink-0 ${
+                      q.completed ? 'text-[var(--signal-best)]' : 'text-[var(--accent-text)]'
                     }`}
                   >
                     {q.completed
@@ -409,7 +408,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 mt-1 text-[11px] text-[var(--text-muted)]">
+                <div className="flex items-center justify-between gap-2 mt-1 text-[12px] text-[var(--text-muted)]">
                   <span className="truncate">{fi ? q.descFi : q.descEn}</span>
                   <span className="font-telemetry font-semibold shrink-0">
                     {q.current}/{q.target}
@@ -441,36 +440,36 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               {fi ? 'Suomen karttavalloitus' : 'Finland Explorer Dex'}
             </h3>
           </div>
-          <span className="text-[11px] font-semibold text-[var(--signal-best)]">
+          <span className="text-[12px] font-semibold text-[var(--signal-best)]">
             {fi ? '+75 XP uusi kunta' : '+75 XP new town'}
           </span>
         </div>
 
         <div className="grid grid-cols-3 divide-x divide-[var(--border-subtle)]">
           <div className="pr-3">
-            <div className="text-[11px] text-[var(--text-muted)]">
+            <div className="text-[12px] text-[var(--text-muted)]">
               {fi ? 'Asemia' : 'Stations'}
             </div>
             <div className="font-telemetry text-sm font-bold text-[var(--text-primary)] mt-0.5">
               {driverStats.visitedStationIds.length}
-              <span className="text-[11px] font-normal text-[var(--text-muted)]">
+              <span className="text-[12px] font-normal text-[var(--text-muted)]">
                 /{allStations.length.toLocaleString(fi ? 'fi-FI' : 'en-US')}
               </span>
             </div>
           </div>
           <div className="px-3">
-            <div className="text-[11px] text-[var(--text-muted)]">
+            <div className="text-[12px] text-[var(--text-muted)]">
               {fi ? 'Kuntia' : 'Towns'}
             </div>
             <div className="font-telemetry text-sm font-bold text-[var(--signal-best)] mt-0.5">
               {driverStats.visitedCities.length}
-              <span className="text-[11px] font-normal text-[var(--text-muted)]">
+              <span className="text-[12px] font-normal text-[var(--text-muted)]">
                 /{totalFinlandTowns}
               </span>
             </div>
           </div>
           <div className="pl-3">
-            <div className="text-[11px] text-[var(--text-muted)]">
+            <div className="text-[12px] text-[var(--text-muted)]">
               {fi ? 'Kruunuja' : 'Crowns'}
             </div>
             <div className="font-telemetry text-sm font-bold text-[var(--signal-gold)] mt-0.5 inline-flex items-center gap-1">
@@ -485,13 +484,13 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             {driverStats.visitedCities.slice(0, 10).map((city) => (
               <span
                 key={city}
-                className="px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[11px] font-medium text-[var(--text-secondary)]"
+                className="px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[12px] font-medium text-[var(--text-secondary)]"
               >
                 {city}
               </span>
             ))}
             {driverStats.visitedCities.length > 10 && (
-              <span className="px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] text-[11px] font-telemetry text-[var(--text-muted)]">
+              <span className="px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] text-[12px] font-telemetry text-[var(--text-muted)]">
                 +{driverStats.visitedCities.length - 10}
               </span>
             )}
@@ -505,12 +504,12 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       <section className="px-4 py-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <Target size={16} weight="duotone" className="text-[var(--accent-primary)]" />
+            <Target size={16} weight="duotone" className="text-[var(--accent-text)]" />
             <h3 className="text-sm font-bold">
               {fi ? 'Palkkioasemat lähellä' : 'Bounty stations nearby'}
             </h3>
           </div>
-          <span className="text-[11px] font-semibold text-[var(--accent-primary)]">
+          <span className="text-[12px] font-semibold text-[var(--accent-text)]">
             {fi ? 'Päivitä & tienaa' : 'Update to earn'}
           </span>
         </div>
@@ -535,7 +534,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       <div className="text-xs font-bold text-[var(--text-primary)] truncate">
                         {getCleanStationTitle(item.station)}
                       </div>
-                      <div className="inline-flex items-center gap-1 text-[11px] text-[var(--signal-warn)] font-medium">
+                      <div className="inline-flex items-center gap-1 text-[12px] text-[var(--signal-warn)] font-medium">
                         <Clock size={11} weight="bold" />
                         <span>
                           {freshness ? freshness.relative : fi ? 'Ei hintaa vielä' : 'No price yet'} ·{' '}
@@ -545,7 +544,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     </div>
                   </div>
 
-                  <span className="font-telemetry text-[11px] font-extrabold px-2 py-1 rounded-lg bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/30 shrink-0 whitespace-nowrap">
+                  <span className="font-telemetry text-[12px] font-extrabold px-2 py-1 rounded-lg bg-[var(--accent-primary-soft)] text-[var(--accent-text)] border border-[var(--accent-primary)]/30 shrink-0 whitespace-nowrap">
                     +53 XP
                   </span>
                 </button>
@@ -589,7 +588,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             <button
               type="button"
               onClick={() => setScope('local')}
-              className={`px-2.5 h-7 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`px-2.5 h-7 rounded-md text-[12px] font-semibold transition-colors cursor-pointer ${
                 scope === 'local'
                   ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)]'
                   : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -600,7 +599,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             <button
               type="button"
               onClick={() => setScope('finland')}
-              className={`px-2.5 h-7 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`px-2.5 h-7 rounded-md text-[12px] font-semibold transition-colors cursor-pointer ${
                 scope === 'finland'
                   ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)]'
                   : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -612,7 +611,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         </div>
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/45 overflow-hidden">
-          <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--signal-best-bg)]/60 border-b border-[var(--signal-best)]/20 text-[10.5px] font-bold text-[var(--signal-best)]">
+          <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--signal-best-bg)]/60 border-b border-[var(--signal-best)]/20 text-[12px] font-bold text-[var(--signal-best)]">
             <span className="inline-flex items-center gap-1">
               <ArrowUp size={11} weight="bold" />
               <span>{fi ? 'Viikon kärkikolmikko' : 'This week’s top 3'}</span>
@@ -625,7 +624,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 <div className="text-xs font-semibold text-[var(--text-primary)]">
                   {fi ? 'Ei päivityksiä vielä tällä viikolla' : 'No updates yet this week'}
                 </div>
-                <p className="text-[11px] text-[var(--text-muted)]">
+                <p className="text-[12px] text-[var(--text-muted)]">
                   {fi
                     ? 'Ilmoita ensimmäinen tolppahinta ja nappaa viikon #1-sija.'
                     : 'Report the first pump sign price to claim #1 on this week’s board.'}
@@ -641,7 +640,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     : rank === 2
                     ? 'text-[var(--text-secondary)]'
                     : rank === 3
-                    ? 'text-amber-500'
+                    ? 'text-[var(--signal-warn)]'
                     : 'text-[var(--text-muted)]';
 
                 return (
@@ -673,13 +672,13 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                               {drv.handle}
                             </span>
                             {drv.isCurrentUser && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[var(--accent-primary)] text-white">
+                              <span className="text-[12px] font-bold px-1.5 py-0.5 rounded bg-[var(--accent-primary)] text-[var(--on-accent)]">
                                 {fi ? 'Sinä' : 'You'}
                               </span>
                             )}
                             <RankCrest tier={drvProgress.tier.id} size={17} />
                           </div>
-                          <div className="text-[11px] text-[var(--text-muted)] truncate">
+                          <div className="text-[12px] text-[var(--text-muted)]">
                             {fi ? drvProgress.fullTierLabelFi : drvProgress.fullTierLabelEn} ·{' '}
                             <span className="font-telemetry">
                               {drv.xp.toLocaleString(fi ? 'fi-FI' : 'en-US')} XP
@@ -692,7 +691,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                         <div className="font-telemetry text-sm font-extrabold text-[var(--text-primary)]">
                           {drv.weeklyUpdates}
                         </div>
-                        <div className="text-[10px] text-[var(--text-muted)]">
+                        <div className="text-[12px] text-[var(--text-muted)]">
                           {fi ? 'tällä vk' : 'this wk'}
                         </div>
                       </div>

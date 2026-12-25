@@ -19,7 +19,7 @@ export const ConnectionNotice: React.FC<{
         <div className="font-bold text-[var(--text-primary)]">
           {fi ? 'Live-hintoihin ei saada yhteyttä' : 'Live prices can’t be reached right now'}
         </div>
-        <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-snug">
+        <p className="text-[12px] text-[var(--text-secondary)] mt-0.5 leading-snug">
           {hasPrices
             ? fi
               ? 'Näet viimeksi ladatut hinnat. Yritämme uudelleen automaattisesti.'
