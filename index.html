@@ -43,14 +43,40 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- media="print" until loaded: a normal stylesheet link would hold back the whole app while a
+         blocker or a slow network keeps Google Fonts waiting -->
     <link
       href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
     />
     <title>BensaTutka — Smart Fuel Radar for Finland</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Replaced by the app. Shown only if the app's own files hang or fail. -->
+      <div id="boot-problem" role="alert" hidden style="padding: 24px; font-family: system-ui, sans-serif; text-align: center">
+        <p></p>
+        <button type="button" onclick="location.reload()" style="padding: 8px 16px; font: inherit"></button>
+      </div>
+    </div>
+    <script>
+      (function () {
+        function show() {
+          var box = document.getElementById('boot-problem');
+          if (!box) return;
+          var fi = document.documentElement.lang === 'fi';
+          box.querySelector('p').textContent = fi
+            ? 'BensaTutkan lataaminen kestää tavallista kauemmin. Tarkista yhteys tai mainosten esto.'
+            : 'BensaTutka is taking longer than usual to load. Check your connection or ad blocker.';
+          box.querySelector('button').textContent = fi ? 'Yritä uudelleen' : 'Try again';
+          box.hidden = false;
+        }
+        setTimeout(show, 10000);
+        addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') show(); }, true);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

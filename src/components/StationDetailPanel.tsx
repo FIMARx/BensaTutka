@@ -32,6 +32,7 @@ import {
 } from '../i18n/translations';
 import { estimateOneWayMinutes } from '../engine/stationDisplay';
 import { getEffectiveConsumption } from '../engine/fuelMath';
+import { carTitle } from '../engine/garageForms';
 import {
   getAppleMapsNavigationUrl,
   getGoogleMapsNavigationUrl,
@@ -40,7 +41,6 @@ import {
 } from '../services/externalGeo';
 import { Crown, GasPump, ShareNetwork, Star } from '@phosphor-icons/react';
 import type { StationMayorStatus } from '../engine/gamification';
-import type { ReporterStandingSummary } from '../engine/moderation';
 import { AppleMapsIcon, ChainBadge, GoogleMapsIcon, WazeIcon } from './BrandIcons';
 import { RankCrest } from './RankBadges';
 
@@ -50,19 +50,22 @@ interface StationDetailPanelProps {
   routeMode: boolean;
   navApp: 'waze' | 'google';
   isFavorite: boolean;
-  mayor: StationMayorStatus;
-  reporterStanding?: ReporterStandingSummary;
+  /** null while the crowns are not known yet */
+  mayor: StationMayorStatus | null;
+  isSignedIn: boolean;
+  /** Drivers cannot vote on a price that they reported themselves */
+  isOwnPrice: boolean;
+  hasRatedPrice: boolean;
   lang: Language;
   t: Translations;
   onClose: () => void;
   onToggleFavorite: (stationId: string) => void;
   onShareDeal: (item: EvaluatedStation) => void;
-  onQuickLogFillUp: (item: EvaluatedStation) => void;
+  onQuickLogFillUp: (item: EvaluatedStation) => Promise<void>;
   onSelectFuelType: (fuel: FuelType) => void;
-  onConfirmPrice: (stationId: string) => void;
-  onFlagPrice: (stationId: string) => void;
+  onVote: (stationId: string, vote: 'accurate' | 'wrong') => Promise<void>;
   onOpenReport: (stationId: string) => void;
-  onToggleStationPerk: (stationId: string, perk: StationPerk) => void;
+  onToggleStationPerk: (stationId: string, perk: StationPerk) => Promise<void>;
 }
 
 function compactDiscountLabels(labels: string[], lang: Language): string {
@@ -89,7 +92,9 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   navApp,
   isFavorite,
   mayor,
-  reporterStanding,
+  isSignedIn,
+  isOwnPrice,
+  hasRatedPrice,
   lang,
   t,
   onClose,
@@ -97,8 +102,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   onShareDeal,
   onQuickLogFillUp,
   onSelectFuelType,
-  onConfirmPrice,
-  onFlagPrice,
+  onVote,
   onOpenReport,
   onToggleStationPerk,
 }) => {
@@ -106,6 +110,17 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   const hasPrice = item.hasPrice && Boolean(priceEntry);
   const [editingPerks, setEditingPerks] = useState(false);
   const [copiedAddr, setCopiedAddr] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  /** One request at a time: a second tap while waiting would vote or log twice. */
+  const run = async (action: Promise<void>) => {
+    setBusy(true);
+    try {
+      await action;
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const isTroll = hasPrice && antiTroll.status === 'suspected_troll';
   const isCaution = hasPrice && antiTroll.status === 'caution';
@@ -139,6 +154,12 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
     1,
     lang
   )}`;
+  const comparison =
+    antiTroll.medianOf === 'local'
+      ? t.vsNearbyMedian(signedMedianCents)
+      : antiTroll.medianOf === 'national'
+      ? t.vsNationalMedian(signedMedianCents)
+      : null;
 
   const deltaEur = item.netSavingsVsLocalMedianEur;
   const savesClearly = deltaEur > 0.05;
@@ -146,7 +167,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
 
   return (
     <aside
-      aria-label={`${station.name} details`}
+      aria-label={`${station.name} · ${t.details}`}
       className="flex flex-col h-full bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden"
     >
       {/* Top Pinned Header */}
@@ -200,7 +221,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
             title={lang === 'fi' ? 'Suosikkiasema' : 'Favorite station'}
             className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-colors cursor-pointer ${
               isFavorite
-                ? 'text-amber-400 bg-amber-400/12'
+                ? 'text-[var(--signal-gold)] bg-amber-400/12'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
             }`}
           >
@@ -315,8 +336,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                 </div>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                   {lang === 'fi'
-                    ? 'Ajaako tästä ohi? Ilmoita ensimmäinen tolppahinta ja nappaa +53 XP sekä aseman kruunu.'
-                    : 'Passing by? Report the first pump sign price to earn +53 XP and claim the Station Crown.'}
+                    ? 'Ajatko tästä ohi? Ilmoita ensimmäinen tolppahinta ja ansaitse vähintään +53 XP.'
+                    : 'Passing by? Report the first pump sign price and earn at least +53 XP.'}
                 </p>
               </div>
               <button
@@ -368,7 +389,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               {t.costSectionTitle}
             </h3>
             <span className="text-[11px] text-[var(--text-muted)] truncate">
-              {car.make} {car.model}
+              {carTitle(car, lang)}
             </span>
           </div>
 
@@ -415,7 +436,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
             </div>
           </dl>
 
-          {!isTroll && (
+          {!isTroll && antiTroll.medianOf === 'local' && (
             <div
               className={`px-3 py-2 rounded-lg text-xs font-semibold ${
                 savesClearly
@@ -470,31 +491,19 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
 
               <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--text-secondary)]">
                 <span className="truncate">
-                  <span className="font-telemetry font-semibold text-[var(--text-primary)]">
-                    {t.vsNearbyMedian(signedMedianCents)}
-                  </span>{' '}
-                  · {t.reportedBy(priceEntry.reporter)}
-                  {reporterStanding && reporterStanding.level !== 'good' && (
-                    <span
-                      className={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                        reporterStanding.level === 'restricted'
-                          ? 'bg-[var(--signal-danger-bg)] text-[var(--signal-danger)]'
-                          : 'bg-[var(--signal-warn-bg)] text-[var(--signal-warn)]'
-                      }`}
-                    >
-                      {reporterStanding.level === 'restricted'
-                        ? lang === 'fi'
-                          ? 'Estetty'
-                          : 'Restricted'
-                        : reporterStanding.level === 'photo_only'
-                        ? lang === 'fi'
-                          ? 'Vain OCR'
-                          : 'OCR only'
-                        : lang === 'fi'
-                        ? `Varoitus (${reporterStanding.strikes}/3)`
-                        : `Warned (${reporterStanding.strikes}/3)`}
-                    </span>
+                  {comparison && (
+                    <>
+                      <span className="font-telemetry font-semibold text-[var(--text-primary)]">
+                        {comparison}
+                      </span>{' '}
+                      ·{' '}
+                    </>
                   )}
+                  {priceEntry.reporter === 'Restored previous'
+                    ? lang === 'fi'
+                      ? 'Aiempi hinta palautettu'
+                      : 'Earlier price restored'
+                    : t.reportedBy(priceEntry.reporter)}
                 </span>
                 <span className="font-telemetry text-[11px] text-[var(--text-muted)] shrink-0">
                   {antiTroll.score}/100
@@ -520,78 +529,95 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-2 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => onConfirmPrice(station.id)}
-                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer transition-colors"
-                >
-                  <ThumbsUp className="w-3.5 h-3.5 text-[var(--signal-best)]" />
-                  <span>{t.accurateBtn(priceEntry.confirmations)}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onFlagPrice(station.id)}
-                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer transition-colors"
-                >
-                  <ThumbsDown className="w-3.5 h-3.5 text-[var(--signal-danger)]" />
-                  <span>{t.wrongBtn(priceEntry.flags)}</span>
-                </button>
-              </div>
+              {isOwnPrice ? (
+                <p className="text-[11.5px] text-[var(--text-muted)]">
+                  {lang === 'fi'
+                    ? 'Tämä on oma ilmoituksesi. Muut kuljettajat voivat vahvistaa sen.'
+                    : 'This is your own report. Other drivers can confirm it.'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={busy || hasRatedPrice}
+                    onClick={() => void run(onVote(station.id, 'accurate'))}
+                    className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    <ThumbsUp className="w-3.5 h-3.5 text-[var(--signal-best)]" />
+                    <span>{t.accurateBtn(priceEntry.confirmations)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || hasRatedPrice}
+                    onClick={() => void run(onVote(station.id, 'wrong'))}
+                    className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    <ThumbsDown className="w-3.5 h-3.5 text-[var(--signal-danger)]" />
+                    <span>{t.wrongBtn(priceEntry.flags)}</span>
+                  </button>
+                  {hasRatedPrice && (
+                    <p className="col-span-2 text-[11.5px] text-[var(--text-muted)]">
+                      {lang === 'fi' ? 'Olet arvioinut tämän hinnan. Kiitos!' : 'You have rated this price. Thank you!'}
+                    </p>
+                  )}
+                </div>
+              )}
             </>
           )}
 
           {/* King of the Pump / Station Mayor Turf Strip */}
-          <div className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
-            <div className="flex items-center gap-2 min-w-0">
-              <RankCrest tier={mayor.mayorTier} size={24} />
-              <div className="min-w-0">
-                <div className="flex items-center gap-1 text-xs font-bold text-[var(--text-primary)]">
-                  <Crown size={12} weight="fill" className="text-amber-300 shrink-0" />
-                  <span className="truncate">
+          {mayor && (
+            <div className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+              <div className="flex items-center gap-2 min-w-0">
+                <RankCrest tier={mayor.mayorTier} size={24} />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-xs font-bold text-[var(--text-primary)]">
+                    <Crown size={12} weight="fill" className="text-[var(--signal-gold)] shrink-0" />
+                    <span className="truncate">
+                      {mayor.isUserMayor
+                        ? lang === 'fi'
+                          ? 'Hallitset tätä asemaa!'
+                          : 'You rule this station!'
+                        : mayor.isUnclaimed
+                        ? lang === 'fi'
+                          ? 'Aseman kruunu vapaa'
+                          : 'Station Crown unclaimed'
+                        : `${lang === 'fi' ? 'Aseman kuningas' : 'Station King'}: ${mayor.mayorHandle}`}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">
                     {mayor.isUserMayor
                       ? lang === 'fi'
-                        ? 'Hallitset tätä asemaa!'
-                        : 'You rule this station!'
+                        ? `${mayor.mayorUpdates} ${mayor.mayorUpdates === 1 ? 'päivitys' : 'päivitystä'} · puolusta kruunuasi`
+                        : `${mayor.mayorUpdates} ${mayor.mayorUpdates === 1 ? 'update' : 'updates'} · defend your crown`
                       : mayor.isUnclaimed
                       ? lang === 'fi'
-                        ? 'Aseman kruunu vapaa'
-                        : 'Station Crown unclaimed'
-                      : `${lang === 'fi' ? 'Aseman kuningas' : 'Station King'}: ${mayor.mayorHandle}`}
-                  </span>
-                </div>
-                <div className="text-[11px] text-[var(--text-muted)]">
-                  {mayor.isUserMayor
-                    ? lang === 'fi'
-                      ? `${mayor.userUpdates} päivitystä · puolusta kruunuasi`
-                      : `${mayor.userUpdates} updates · defend your crown`
-                    : mayor.isUnclaimed
-                    ? lang === 'fi'
-                      ? 'Päivitä ensimmäisenä ja lunasta (+100 XP)'
-                      : 'First update claims the crown (+100 XP)'
-                    : lang === 'fi'
-                    ? `${mayor.mayorUpdates} päivitystä · ${mayor.updatesNeededToClaim} lisää kruunuun (+100 XP)`
-                    : `${mayor.mayorUpdates} updates · ${mayor.updatesNeededToClaim} more to steal (+100 XP)`}
+                        ? 'Eniten päivityksiä tehnyt saa kruunun'
+                        : 'The most updates win the crown'
+                      : lang === 'fi'
+                      ? `${mayor.mayorUpdates} ${mayor.mayorUpdates === 1 ? 'päivitys' : 'päivitystä'} · ${mayor.updatesNeededToClaim} lisää kruunuun`
+                      : `${mayor.mayorUpdates} ${mayor.mayorUpdates === 1 ? 'update' : 'updates'} · ${mayor.updatesNeededToClaim} more to take the crown`}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {!mayor.isUserMayor && (
-              <button
-                type="button"
-                onClick={() => onOpenReport(station.id)}
-                className="px-2.5 h-7 rounded-lg text-[11px] font-bold bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/35 hover:brightness-110 transition cursor-pointer shrink-0"
-              >
-                {mayor.isUnclaimed
-                  ? lang === 'fi'
-                    ? 'Lunasta'
-                    : 'Claim'
-                  : lang === 'fi'
-                  ? 'Haasta'
-                  : 'Challenge'}
-              </button>
-            )}
-          </div>
+              {!mayor.isUserMayor && (
+                <button
+                  type="button"
+                  onClick={() => onOpenReport(station.id)}
+                  className="px-2.5 h-7 rounded-lg text-[11px] font-bold bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/35 hover:brightness-110 transition cursor-pointer shrink-0"
+                >
+                  {mayor.isUnclaimed
+                    ? lang === 'fi'
+                      ? 'Lunasta'
+                      : 'Claim'
+                    : lang === 'fi'
+                    ? 'Haasta'
+                    : 'Challenge'}
+                </button>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Interactive All Pump Grades + Station Services */}
@@ -658,8 +684,9 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                         key={perk}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => onToggleStationPerk(station.id, perk)}
-                        className={`inline-flex items-center gap-1 px-2.5 h-7 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        disabled={busy}
+                        onClick={() => void run(onToggleStationPerk(station.id, perk))}
+                        className={`inline-flex items-center gap-1 px-2.5 h-7 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-60 ${
                           active
                             ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border-[var(--btn-primary-bg)]'
                             : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
@@ -695,13 +722,12 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
         {hasPrice && (
           <button
             type="button"
-            onClick={() => onQuickLogFillUp(item)}
-            title={
-              lang === 'fi'
-                ? 'Kirjaa tankkaus Autotalliin (+15 XP)'
-                : 'Log this fill-up in Garage (+15 XP)'
-            }
-            className="inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl text-xs font-bold bg-[var(--signal-best-bg)] hover:brightness-110 text-[var(--signal-best)] border border-[var(--signal-best)]/30 transition cursor-pointer shrink-0 whitespace-nowrap"
+            disabled={busy}
+            onClick={() => void run(onQuickLogFillUp(item))}
+            title={`${lang === 'fi' ? 'Kirjaa tankkaus Autotalliin' : 'Log this fill-up in Garage'}${
+              isSignedIn ? ' (+15 XP)' : ''
+            }`}
+            className="inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl text-xs font-bold bg-[var(--signal-best-bg)] hover:brightness-110 text-[var(--signal-best)] border border-[var(--signal-best)]/30 transition cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50"
           >
             <GasPump size={15} weight="duotone" />
             <span>{lang === 'fi' ? 'Tankkasin' : 'Log fill-up'}</span>

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import type { CarProfile, EvaluatedStation, LoyaltyWallet, StationBrand } from '../types/fuel';
-import { calculateAbcBonusCents, getEffectiveConsumption } from '../engine/fuelMath';
+import { calculateAbcBonusCents, getEffectiveConsumption, nearbyLimitKm } from '../engine/fuelMath';
+import { carTitle } from '../engine/garageForms';
 import { formatDecimal, formatEur, formatPriceNum, type Language } from '../i18n/translations';
 import { ChainBadge } from './BrandIcons';
 import { ToggleSwitch } from './ToggleSwitch';
@@ -8,7 +9,8 @@ import { ToggleSwitch } from './ToggleSwitch';
 interface DiscountsViewProps {
   wallet: LoyaltyWallet;
   car: CarProfile;
-  localMedianPump: number;
+  /** What the car's fuel usually costs; 0 when nobody has reported a price for it */
+  usualPrice: number;
   nearbyEvaluated: EvaluatedStation[];
   lang: Language;
   onChangeWallet: (next: LoyaltyWallet) => void;
@@ -28,7 +30,7 @@ const CHAIN_GROUPS: Array<{ key: ChainGroupKey; badgeBrand: StationBrand; label:
 export const DiscountsView: React.FC<DiscountsViewProps> = ({
   wallet,
   car,
-  localMedianPump,
+  usualPrice,
   nearbyEvaluated,
   lang,
   onChangeWallet,
@@ -41,7 +43,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
   const annualLiters = Math.round((annualKm / 100) * getEffectiveConsumption(car));
 
   const abcBreakdown = calculateAbcBonusCents(
-    localMedianPump > 0 ? localMedianPump : 1.8,
+    usualPrice > 0 ? usualPrice : 1.8,
     wallet.sBonusPercent,
     wallet.sMaksutapaetu
   );
@@ -60,11 +62,10 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
 
   // Live "cheapest verified station near you per chain" scoreboard
   const chainBestNearby = useMemo(() => {
-    const priced = nearbyEvaluated.filter(
-      (e) => e.hasPrice && e.antiTroll.status !== 'suspected_troll'
+    const limitKm = nearbyLimitKm(nearbyEvaluated);
+    const pool = nearbyEvaluated.filter(
+      (e) => e.hasPrice && e.distanceKm <= limitKm && e.antiTroll.status !== 'suspected_troll'
     );
-    const localPool = priced.filter((e) => e.distanceKm <= 30);
-    const pool = localPool.length >= 4 ? localPool : priced;
 
     const bestByGroup: Record<ChainGroupKey, EvaluatedStation | null> = {
       Neste: null,
@@ -163,16 +164,18 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
             <div className="font-telemetry text-[11px] text-[var(--text-secondary)] whitespace-nowrap mt-1">
               ~{formatEur(perFillSavingsEur, lang)} / {fi ? 'tankkaus' : 'fill'}
             </div>
-            <div className="font-telemetry text-[10.5px] text-[var(--text-muted)] whitespace-nowrap">
-              {fi ? 'jopa' : 'up to'} -{formatDecimal(bestActiveCents, 1, lang)} {centsUnit}
-            </div>
+            {bestActiveCents > 0 && (
+              <div className="font-telemetry text-[10.5px] text-[var(--text-muted)] whitespace-nowrap">
+                {fi ? 'jopa' : 'up to'} -{formatDecimal(bestActiveCents, 1, lang)} {centsUnit}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Editable Annual km/yr selector */}
         <div className="flex items-center justify-between gap-2">
           <div className="text-[11px] text-[var(--text-muted)] font-telemetry truncate">
-            {car.make} {car.model} · ~{annualLiters.toLocaleString(fi ? 'fi-FI' : 'en-US')} L/
+            {carTitle(car, lang)} · ~{annualLiters.toLocaleString(fi ? 'fi-FI' : 'en-US')} L/
             {fi ? 'v' : 'yr'}
           </div>
           <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shrink-0">
@@ -465,7 +468,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
 
           {wallet.abcMobileEnabled && (
             <div className="pl-[60px] space-y-3">
-              <fieldset className="border-0 p-0 m-0">
+              <fieldset className="border-0 p-0">
                 <div className="flex items-center justify-between mb-1.5 gap-2">
                   <legend className="text-xs text-[var(--text-secondary)]">
                     {fi ? 'Bonustaso (snt/L)' : 'Bonus tier (c/L)'}

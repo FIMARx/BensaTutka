@@ -26,6 +26,19 @@ export default defineConfig({
   },
   build: {
     target: 'esnext',
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-maplibre', test: /node_modules[\\/]maplibre-gl/ },
+            { name: 'vendor-leaflet', test: /node_modules[\\/]leaflet/ },
+            { name: 'vendor-supabase', test: /node_modules[\\/]@supabase/ },
+            { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'vendor-icons', test: /node_modules[\\/](@phosphor-icons|lucide-react)/ },
+          ],
+        },
+      },
+    },
   },
   server: {
     port: 5173,

@@ -7,10 +7,7 @@ import {
   Compass,
   Crown,
   Fire,
-  Heart,
-  LockSimple,
   Scroll,
-  ShieldCheck,
   SpeakerHigh,
   SpeakerSlash,
   Target,
@@ -20,38 +17,42 @@ import type { DriverAccount, EvaluatedStation, Station } from '../types/fuel';
 import {
   BADGE_DEFINITIONS,
   RANK_TIERS,
+  SERVER_PAYS_BONUS_XP,
   buildWeeklyLeaderboard,
-  countUserHeldCrowns,
   evaluateActiveQuests,
   findNearbyStaleBounties,
   getBadgeStarProgress,
   getDriverProgress,
   type DriverStats,
   type LeaderboardDriver,
-  type LiveStationMayorRecord,
 } from '../engine/gamification';
 import type { ReporterStandingSummary } from '../engine/moderation';
-import { processAvatarImageFile } from '../engine/avatarImage';
 import { getCleanStationTitle } from '../engine/stationDisplay';
-import { formatEur, formatKm, getPriceFreshness, type Language } from '../i18n/translations';
+import { useAvatarPicker } from '../hooks/useAvatarPicker';
+import { formatKm, getPriceFreshness, type Language } from '../i18n/translations';
 import { ChainBadge } from './BrandIcons';
 import { AchievementBadgeTile, DriverAvatar, RankCrest } from './RankBadges';
+
+const BOUNTY_RADIUS_KM = 25;
 
 interface CommunityViewProps {
   account: DriverAccount | null;
   driverStats: DriverStats;
   userStanding: ReporterStandingSummary;
   allStations: Station[];
-  locationLabel: string;
+  /** Town used for the local leaderboard */
+  city: string;
   nearbyEvaluated: EvaluatedStation[];
-  liveLeaderboardDrivers?: LeaderboardDriver[];
-  liveMayors?: Record<string, LiveStationMayorRecord>;
+  liveLeaderboardDrivers: LeaderboardDriver[];
+  crownsHeld: number;
+  /** Until then no station is known to be without a price */
+  pricesLoaded: boolean;
   soundEnabled: boolean;
   onToggleSound: () => void;
   lang: Language;
-  onUploadAvatar: (dataUrl: string) => void;
+  onChangeAvatar: (image: Blob) => Promise<void>;
   onOpenReportForStation: (stationId: string) => void;
-  onOpenSettings: () => void;
+  onSignIn: () => void;
 }
 
 export const CommunityView: React.FC<CommunityViewProps> = ({
@@ -59,32 +60,25 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   driverStats,
   userStanding,
   allStations,
-  locationLabel,
+  city,
   nearbyEvaluated,
-  liveLeaderboardDrivers = [],
-  liveMayors = {},
+  liveLeaderboardDrivers,
+  crownsHeld,
+  pricesLoaded,
   soundEnabled,
   onToggleSound,
   lang,
-  onUploadAvatar,
+  onChangeAvatar,
   onOpenReportForStation,
-  onOpenSettings,
+  onSignIn,
 }) => {
   const fi = lang === 'fi';
   const [scope, setScope] = useState<'local' | 'finland'>('local');
-  const [uploading, setUploading] = useState(false);
+  const avatar = useAvatarPicker(onChangeAvatar, lang);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handle = account?.handle ?? '';
-  const progress = useMemo(
-    () => getDriverProgress(driverStats.xp, account?.trustScore ?? 76),
-    [driverStats.xp, account?.trustScore]
-  );
-
-  const crownsHeld = useMemo(
-    () => countUserHeldCrowns(allStations, driverStats, liveMayors, handle),
-    [allStations, driverStats, liveMayors, handle]
-  );
+  const progress = useMemo(() => getDriverProgress(driverStats.xp), [driverStats.xp]);
 
   const totalFinlandTowns = useMemo(() => {
     const set = new Set<string>();
@@ -105,39 +99,26 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const maxStarsPossible = BADGE_DEFINITIONS.length * 4;
 
   const bounties = useMemo(
-    () => findNearbyStaleBounties(nearbyEvaluated, 25, 3),
+    () => findNearbyStaleBounties(nearbyEvaluated, BOUNTY_RADIUS_KM, 3),
     [nearbyEvaluated]
   );
+  const hasStationsNearby = nearbyEvaluated.some((e) => e.distanceKm <= BOUNTY_RADIUS_KM);
 
   const leaderboard = useMemo(
     () =>
       buildWeeklyLeaderboard({
         scope,
-        userCity: locationLabel,
+        userCity: city,
         userHandle: handle,
         userAvatar: account?.avatarDataUrl,
         userStats: driverStats,
         liveDrivers: liveLeaderboardDrivers,
         includeCurrentUser: Boolean(account),
       }),
-    [scope, locationLabel, handle, account, driverStats, liveLeaderboardDrivers]
+    [scope, city, handle, account, driverStats, liveLeaderboardDrivers]
   );
 
   const userRankPos = account ? leaderboard.findIndex((d) => d.isCurrentUser) + 1 : 0;
-  const cleanCity = locationLabel.split(',')[0].trim() || 'Helsinki';
-
-  const handleAvatarPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setUploading(true);
-    try {
-      const dataUrl = await processAvatarImageFile(file, 160);
-      onUploadAvatar(dataUrl);
-    } finally {
-      setUploading(false);
-    }
-  };
 
   return (
     <div className="divide-y divide-[var(--border-subtle)]">
@@ -151,7 +132,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    disabled={uploading}
+                    disabled={avatar.busy}
                     title={fi ? 'Vaihda profiilikuva' : 'Upload profile photo'}
                     className="relative group rounded-full cursor-pointer block"
                   >
@@ -169,7 +150,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     ref={fileInputRef}
                     type="file"
                     accept="image/*"
-                    onChange={handleAvatarPicked}
+                    onChange={(e) => void avatar.pick(e)}
                     className="hidden"
                   />
                 </div>
@@ -217,6 +198,12 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 <RankCrest tier={progress.tier.id} size={46} />
               </div>
             </div>
+
+            {avatar.error && (
+              <p role="alert" className="text-[11px] text-[var(--signal-danger)] leading-snug">
+                {avatar.error}
+              </p>
+            )}
 
             {/* XP Bar toward Next Sub-Division / League */}
             <div className="space-y-1.5">
@@ -269,7 +256,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   {fi ? 'Luottamus' : 'Trust'}
                 </div>
                 <div className="font-telemetry text-sm font-bold text-[var(--signal-best)] mt-0.5">
-                  {progress.trustScore}/100
+                  {account.trustScore}/100
                 </div>
               </div>
             </div>
@@ -291,44 +278,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               </div>
             )}
 
-            {/* Community Impact Callout ("€ Saved Together") */}
-            {driverStats.communitySavedEur > 0 && (
-              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs">
-                <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
-                  <Heart size={14} weight="duotone" className="text-[var(--signal-best)] shrink-0" />
-                  <span>
-                    {fi ? 'Päivityksesi säästivät kuskeille' : 'Your updates saved drivers'}
-                  </span>
-                </span>
-                <span className="font-telemetry font-extrabold text-[var(--signal-best)] shrink-0">
-                  ~{formatEur(driverStats.communitySavedEur, lang)}
-                </span>
-              </div>
-            )}
-
-            {/* Functional League Perk Pill */}
-            <div
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs border ${
-                progress.instantAutoPublish
-                  ? 'bg-[var(--signal-best-bg)] border-[var(--signal-best)]/25 text-[var(--signal-best)] font-semibold'
-                  : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
-              }`}
-            >
-              {progress.instantAutoPublish ? (
-                <ShieldCheck size={15} weight="duotone" className="shrink-0" />
-              ) : (
-                <LockSimple size={14} weight="bold" className="shrink-0 text-[var(--text-muted)]" />
-              )}
-              <span className="leading-snug">
-                {progress.instantAutoPublish
-                  ? fi
-                    ? 'Välitön julkaisu auki — päivityksesi näkyvät heti'
-                    : 'Instant auto-publish unlocked — updates go live right away'
-                  : fi
-                  ? `${Math.max(0, 1200 - progress.xp).toLocaleString('fi-FI')} XP Kulta-liigaan → välitön julkaisu`
-                  : `${Math.max(0, 1200 - progress.xp).toLocaleString('en-US')} XP to Gold League → instant auto-publish`}
-              </span>
-            </div>
           </>
         ) : (
           <div className="space-y-3">
@@ -339,7 +288,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
                   {fi
-                    ? 'Kirjaudu sisään kerätäksesi XP:tä hintapäivityksistä, noustaksesi 10 liigassa ja valloittaaksesi asemakruunuja.'
+                    ? 'Kirjaudu sisään ja kerää XP:tä hintapäivityksistä, nouse 10 liigassa ja valloita asemakruunuja.'
                     : 'Sign in to earn XP from price updates, climb all 10 leagues, upload a profile photo, and claim Station Crowns.'}
                 </p>
               </div>
@@ -350,7 +299,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
             <button
               type="button"
-              onClick={onOpenSettings}
+              onClick={onSignIn}
               className="w-full h-10 px-4 rounded-lg text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] transition-colors cursor-pointer"
             >
               {fi ? 'Kirjaudu sisään tai luo tili' : 'Sign in or create account'}
@@ -377,9 +326,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               return (
                 <div
                   key={tier.id}
-                  title={`${fi ? tier.nameFi : tier.nameEn} (${tier.minXp.toLocaleString()} XP) — ${
-                    fi ? tier.perkFi : tier.perkEn
-                  }`}
+                  title={`${fi ? tier.nameFi : tier.nameEn} · ${tier.minXp.toLocaleString(
+                    fi ? 'fi-FI' : 'en-US'
+                  )} XP`}
                   className={`flex flex-col items-center py-1.5 px-1 rounded-lg border transition-colors ${
                     current
                       ? 'bg-[var(--bg-elevated)] border-[var(--accent-primary)]/70'
@@ -409,7 +358,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         <section className="px-4 py-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <Scroll size={16} weight="duotone" className="text-amber-300" />
+            <Scroll size={16} weight="duotone" className="text-[var(--signal-gold)]" />
             <h3 className="text-sm font-bold">
               {fi ? 'Päivä- ja viikkotehtävät' : 'Daily & Weekly Quests'}
             </h3>
@@ -436,8 +385,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     <span
                       className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider shrink-0 ${
                         q.cycle === 'daily'
-                          ? 'bg-sky-500/15 text-sky-400'
-                          : 'bg-amber-400/15 text-amber-300'
+                          ? 'bg-sky-500/15 text-[var(--signal-sky)]'
+                          : 'bg-amber-400/15 text-[var(--signal-gold)]'
                       }`}
                     >
                       {q.cycle === 'daily' ? (fi ? 'Päivä' : 'Daily') : fi ? 'Viikko' : 'Weekly'}
@@ -452,7 +401,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       q.completed ? 'text-[var(--signal-best)]' : 'text-[var(--accent-primary)]'
                     }`}
                   >
-                    {q.completed ? (fi ? '✓ Valmis' : '✓ Done') : `+${q.rewardXp} XP`}
+                    {q.completed
+                      ? fi
+                        ? '✓ Valmis'
+                        : '✓ Done'
+                      : SERVER_PAYS_BONUS_XP && `+${q.rewardXp} XP`}
                   </span>
                 </div>
 
@@ -520,7 +473,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             <div className="text-[11px] text-[var(--text-muted)]">
               {fi ? 'Kruunuja' : 'Crowns'}
             </div>
-            <div className="font-telemetry text-sm font-bold text-amber-300 mt-0.5 inline-flex items-center gap-1">
+            <div className="font-telemetry text-sm font-bold text-[var(--signal-gold)] mt-0.5 inline-flex items-center gap-1">
               <Crown size={13} weight="fill" />
               <span>{crownsHeld}</span>
             </div>
@@ -547,13 +500,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       </section>
       )}
 
-      {/* Section 4: 2× XP Stale Bounties Nearby */}
+      {/* Section 4: Stations nearby that need a new price */}
+      {pricesLoaded && (
       <section className="px-4 py-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Target size={16} weight="duotone" className="text-[var(--accent-primary)]" />
             <h3 className="text-sm font-bold">
-              {fi ? '2× XP Palkkioasemat lähellä' : '2× XP Stale Bounties Nearby'}
+              {fi ? 'Palkkioasemat lähellä' : 'Bounty stations nearby'}
             </h3>
           </div>
           <span className="text-[11px] font-semibold text-[var(--accent-primary)]">
@@ -599,22 +553,33 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             })}
           </div>
         ) : (
-          <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-[var(--signal-best-bg)] text-xs text-[var(--signal-best)] font-medium">
-            <CheckCircle size={15} weight="duotone" />
+          <div
+            className={`flex items-center gap-2 px-3 py-2.5 rounded-lg text-xs font-medium ${
+              hasStationsNearby
+                ? 'bg-[var(--signal-best-bg)] text-[var(--signal-best)]'
+                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+            }`}
+          >
+            {hasStationsNearby && <CheckCircle size={15} weight="duotone" />}
             <span>
-              {fi
-                ? 'Kaikki lähiasemat on päivitetty tuoreeltaan!'
-                : 'All nearby stations are freshly updated!'}
+              {hasStationsNearby
+                ? fi
+                  ? 'Kaikki lähiasemat on päivitetty tuoreeltaan!'
+                  : 'All nearby stations are freshly updated!'
+                : fi
+                ? `Ei asemia ${BOUNTY_RADIUS_KM} km:n säteellä.`
+                : `No stations within ${BOUNTY_RADIUS_KM} km.`}
             </span>
           </div>
         )}
       </section>
+      )}
 
-      {/* Section 5: Weekly Leaderboard with Green Top-3 Promotion Zone */}
+      {/* Section 5: Weekly leaderboard */}
       <section className="px-4 py-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <Trophy size={16} weight="duotone" className="text-amber-400" />
+            <Trophy size={16} weight="duotone" className="text-[var(--signal-gold)]" />
             <h3 className="text-sm font-bold">
               {fi ? 'Viikon aktiivisimmat' : 'Weekly Leaderboard'}
             </h3>
@@ -630,7 +595,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              {cleanCity}
+              {city}
             </button>
             <button
               type="button"
@@ -650,7 +615,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--signal-best-bg)]/60 border-b border-[var(--signal-best)]/20 text-[10.5px] font-bold text-[var(--signal-best)]">
             <span className="inline-flex items-center gap-1">
               <ArrowUp size={11} weight="bold" />
-              <span>{fi ? 'Top 3 nousualue · bonus-XP sunnuntaina' : 'Top 3 promotion zone · Sunday bonus XP'}</span>
+              <span>{fi ? 'Viikon kärkikolmikko' : 'This week’s top 3'}</span>
             </span>
           </div>
 
@@ -672,9 +637,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 const drvProgress = getDriverProgress(drv.xp);
                 const rankColor =
                   rank === 1
-                    ? 'text-amber-300'
+                    ? 'text-[var(--signal-gold)]'
                     : rank === 2
-                    ? 'text-slate-300'
+                    ? 'text-[var(--text-secondary)]'
                     : rank === 3
                     ? 'text-amber-500'
                     : 'text-[var(--text-muted)]';
@@ -746,7 +711,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           <h3 className="text-sm font-bold">
             {fi ? 'Tähtisaavutukset (4 tasoa)' : 'Progressive Badges (4 Stars)'}
           </h3>
-          <span className="font-telemetry text-xs font-semibold text-amber-300">
+          <span className="font-telemetry text-xs font-semibold text-[var(--signal-gold)]">
             ★ {totalStarsEarned}/{maxStarsPossible}
           </span>
         </div>

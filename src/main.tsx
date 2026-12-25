@@ -1,14 +1,18 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { removeObsoleteData } from './services/storage';
 import './styles/index.css';
 
-// Register lightweight PWA service worker in production builds
+// Register the service worker in production builds. The page's 'load' event waits for every last
+// image and font, so a hung one must not keep the offline copy from being made.
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
-  });
+  const register = () => void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  window.addEventListener('load', register, { once: true });
+  window.setTimeout(register, 4000);
 }
+
+removeObsoleteData();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

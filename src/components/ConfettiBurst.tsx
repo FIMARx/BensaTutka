@@ -174,7 +174,7 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({ event, lang, onDis
           {event.promotedTier ? (
             <RankCrest tier={event.promotedTier} size={46} />
           ) : event.claimedMayorStation ? (
-            <div className="w-11 h-11 rounded-xl bg-amber-400/15 border border-amber-400/45 text-amber-300 flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-xl bg-amber-400/15 border border-amber-400/45 text-[var(--signal-gold)] flex items-center justify-center shrink-0">
               <Crown size={24} weight="fill" />
             </div>
           ) : (
@@ -193,13 +193,13 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({ event, lang, onDis
                 +{event.xpGained} XP
               </span>
               {event.promotedLabel && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-400/15 text-amber-300">
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-400/15 text-[var(--signal-gold)]">
                   {event.promotedLabel}
                 </span>
               )}
               {event.isBounty && (
                 <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
-                  {fi ? '2× Palkkio' : '2× Bounty'}
+                  {fi ? 'Palkkioasema' : 'Bounty station'}
                 </span>
               )}
               {event.leveledUp && event.newLevel && (
@@ -231,7 +231,7 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({ event, lang, onDis
             {event.completedQuests?.map((q) => (
               <span
                 key={q}
-                className="px-2 py-0.5 rounded-md bg-amber-400/15 text-[11px] font-bold text-amber-300"
+                className="px-2 py-0.5 rounded-md bg-amber-400/15 text-[11px] font-bold text-[var(--signal-gold)]"
               >
                 {fi ? `Tehtävä: ${q}` : `Quest: ${q}`}
               </span>

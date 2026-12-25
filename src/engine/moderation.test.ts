@@ -1,39 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import {
-  getReporterStanding,
-  issueReporterStrike,
-  type ReporterModerationRecord,
-} from './moderation';
+import { getReporterStanding } from './moderation';
 
-describe('Reporter Strike & Progressive Restriction Engine', () => {
-  it('progresses from good -> warning (1) -> photo_only (2) -> 24h restricted (3)', () => {
-    const now = new Date('2026-12-21T01:00:00Z');
-    let ledger: Record<string, ReporterModerationRecord> = {};
+const now = new Date('2026-12-21T01:00:00Z');
 
+describe('getReporterStanding', () => {
+  it('starts in good standing', () => {
     expect(getReporterStanding(undefined, 'en', now).level).toBe('good');
+  });
 
-    const s1 = issueReporterStrike(ledger, 'Troll_99', 'Downvoted 3 times', now);
-    ledger = s1.nextLedger;
-    const st1 = getReporterStanding(s1.record, 'en', now);
-    expect(st1.level).toBe('warning');
-    expect(st1.canReportManual).toBe(true);
+  it('goes from a warning to photos only to a 24 hour ban', () => {
+    const first = getReporterStanding({ strikes: 1, falseReports: 1 }, 'en', now);
+    expect(first).toMatchObject({ level: 'warning', canReportManual: true });
 
-    const s2 = issueReporterStrike(ledger, 'Troll_99', 'Submitted 1.111 € fake price', now);
-    ledger = s2.nextLedger;
-    const st2 = getReporterStanding(s2.record, 'en', now);
-    expect(st2.level).toBe('photo_only');
-    expect(st2.canReportManual).toBe(false);
-    expect(st2.canReportPhotoOcr).toBe(true);
+    const second = getReporterStanding({ strikes: 2, falseReports: 2 }, 'en', now);
+    expect(second).toMatchObject({ level: 'photo_only', canReportManual: false, canReportPhotoOcr: true });
 
-    const s3 = issueReporterStrike(ledger, 'Troll_99', 'Repeated false report', now);
-    const st3 = getReporterStanding(s3.record, 'en', now);
-    expect(st3.level).toBe('restricted');
-    expect(st3.canReportManual).toBe(false);
-    expect(st3.canReportPhotoOcr).toBe(false);
-    expect(st3.remainingMinutes).toBeGreaterThan(1400);
+    const third = { strikes: 3, falseReports: 3, restrictedUntilIso: '2026-12-22T00:30:00Z' };
+    expect(getReporterStanding(third, 'en', now)).toMatchObject({
+      level: 'restricted',
+      canReportPhotoOcr: false,
+      remainingMinutes: 1410,
+    });
+    expect(getReporterStanding(third, 'fi', now).title).toContain('Ilmoituskielto');
+  });
 
-    // Localized Finnish copy check
-    const st3Fi = getReporterStanding(s3.record, 'fi', now);
-    expect(st3Fi.title).toContain('Ilmoituskielto');
+  it('goes back to photos only when the ban has run out, as the server does', () => {
+    const served = { strikes: 3, falseReports: 3, restrictedUntilIso: '2026-12-21T00:59:00Z' };
+    expect(getReporterStanding(served, 'en', now).level).toBe('photo_only');
   });
 });

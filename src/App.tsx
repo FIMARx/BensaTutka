@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Car,
@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  TrendingDown,
   X,
 } from 'lucide-react';
 import {
@@ -30,29 +31,19 @@ import {
   Trophy,
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react';
-import {
-  DEFAULT_ALERT_SETTINGS,
-  DEFAULT_CARS,
-  DEFAULT_LOYALTY_WALLET,
-  FINLAND_HUBS,
-  INITIAL_FINLAND_STATIONS,
-} from './data/finlandStations';
+import { FINLAND_HUBS, INITIAL_FINLAND_STATIONS } from './data/finlandStations';
 import {
   FUEL_LABELS,
   PERK_META,
   type ActiveRoute,
   type ActiveTab,
   type AlertSettings,
-  type BadgeId,
   type CarProfile,
   type CityHub,
   type CycleDayPoint,
-  type DriverAccount,
   type EvaluatedStation,
   type FillUpLog,
   type FuelType,
-  type LiveAlertBanner,
-  type LoyaltyWallet,
   type PriceEntry,
   type Station,
   type StationBrand,
@@ -61,56 +52,67 @@ import {
   type XpCelebrationEvent,
 } from './types/fuel';
 import {
+  LOCAL_RADIUS_KM,
   analyzePriceHikeRadar,
   evaluateStations,
   findBeatenCheaperSign,
   haversineKm,
+  usualPrice,
 } from './engine/fuelMath';
 import {
-  DEFAULT_DRIVER_STATS,
-  awardPriceReportXp,
+  countUserHeldCrowns,
+  describeProgress,
   getDriverProgress,
   getStationMayor,
-  hydrateDriverStats,
-  type DriverStats,
+  rollStatsToNow,
   type LeaderboardDriver,
   type LiveStationMayorRecord,
 } from './engine/gamification';
+import type { EmailLink } from './engine/emailLink';
+import { MAX_FAVORITES, toggleFavorite } from './engine/garage';
+import { countPrices } from './engine/livePrices';
+import { carTitle } from './engine/garageForms';
+import { getReporterStanding } from './engine/moderation';
+import { createAutoRefresh } from './engine/autoRefresh';
+import { findPriceAlerts } from './engine/priceAlerts';
+import { historyFor, type ReportedPrice } from './engine/priceHistory';
+import {
+  explainReportXp,
+  flagsUntilRejected,
+  type GpsFix,
+  type PriceReport,
+} from './engine/priceReport';
+import { describeServerError } from './engine/serverMessages';
 import { playCelebrationFeedback } from './engine/soundFx';
+import { withTimeout } from './engine/withTimeout';
+import { driverStore, useDriver } from './hooks/useDriver';
+import { useLivePrices } from './hooks/useLivePrices';
+import { usePriceAlerts } from './hooks/usePriceAlerts';
 import {
-  getReporterStanding,
-  issueReporterStrike,
-  lookupReporterRecord,
-  type ReporterModerationRecord,
-} from './engine/moderation';
-import { isSupabaseConfigured, supabase } from './services/supabaseClient';
-import {
-  deleteFillUpFromSupabase,
-  fetch14DayPriceHistoryFromSupabase,
-  fetchAllLiveStationPrices,
-  fetchCurrentUserBundle,
-  fetchLiveLeaderboardProfiles,
-  fetchLiveStationMayorsFromSupabase,
-  saveFillUpToSupabase,
-  signOutFromSupabase,
-  submitPriceReportToSupabase,
-  subscribeToLiveStationPrices,
-  syncUserGarageToSupabase,
-  toggleStationPerkInSupabase,
-  updateSupabaseHandle,
-  uploadAvatarDataUrlToSupabase,
-  voteStationPriceInSupabase,
+  fetchLeaderboard,
+  fetchReportedPrices,
+  fetchStationMayors,
+  saveAvatar,
+  saveHandle,
+  submitPriceReport,
+  toggleStationPerk,
+  voteStationPrice,
 } from './services/bensatutkaDb';
+import { STORAGE_KEYS, localStore } from './services/storage';
 import { estimateOneWayMinutes, getCleanStationTitle } from './engine/stationDisplay';
+import { startLocating } from './engine/locationFlow';
 import {
   fetchApproximateFinlandLocation,
   fetchOsmStationsNear,
   fetchRoadRoute,
+  placeLabel,
   reverseGeocodeFinland,
+  type ResolvedPlace,
 } from './services/externalGeo';
 import {
   TRANSLATIONS,
   detectBrowserLanguage,
+  formatDecimal,
   formatEur,
   formatKm,
   formatPriceNum,
@@ -134,63 +136,26 @@ import { GarageView } from './components/GarageView';
 import { SettingsView } from './components/SettingsView';
 import { CommunityView } from './components/CommunityView';
 import { ConfettiBurst } from './components/ConfettiBurst';
+import { ConnectionNotice } from './components/ConnectionNotice';
 import { DriverAvatar, RankCrest } from './components/RankBadges';
 import { AuthDialog, type AuthGateReason } from './components/AuthDialog';
-import { ReportPriceDialog, type PriceGradeUpdate } from './components/ReportPriceDialog';
+import { ReportPriceDialog } from './components/ReportPriceDialog';
 import { ToggleSwitch } from './components/ToggleSwitch';
-
-const STORAGE_KEYS = {
-  stationOverrides: 'bensatutka_v3_station_overrides',
-  cars: 'bensatutka_v1_cars',
-  activeCarId: 'bensatutka_v1_active_car',
-  wallet: 'bensatutka_v2_wallet',
-  alerts: 'bensatutka_v2_alerts',
-  lang: 'bensatutka_v1_lang',
-  easyRead: 'bensatutka_v1_easy_read',
-  navApp: 'bensatutka_v1_nav_app',
-  mapLayer: 'bensatutka_v1_map_layer',
-  account: 'bensatutka_v1_account',
-  recentRoutes: 'bensatutka_v1_recent_routes',
-  hideTrolls: 'bensatutka_v1_hide_trolls',
-  experienceMode: 'bensatutka_v1_experience_mode',
-  pureWalletMath: 'bensatutka_v1_pure_wallet_math',
-  driverStats: 'bensatutka_v1_driver_stats',
-  favorites: 'bensatutka_v1_favorites',
-  fillUpLogs: 'bensatutka_v1_fillup_logs',
-  fillScale: 'bensatutka_v1_fill_scale',
-  soundFx: 'bensatutka_v1_sound_fx',
-  reporterStrikes: 'bensatutka_v1_reporter_strikes',
-};
 
 type ExploreSortMode = 'best' | 'closest' | 'cheapest';
 type ExperienceMode = 'simple' | 'pro';
 type FillScaleMode = 'full' | 'half';
 
+/** A permission question can stay unanswered for ever, so the app stops waiting for it after this. */
+const LOCATE_GIVE_UP_MS = 8000;
+
 const ACTIVE_BRANDS: StationBrand[] = ['Neste', 'Neste Express', 'ABC', 'St1', 'SEO'];
 
-function readStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
 function getInitialLanguage(): { lang: Language; isExplicit: boolean } {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.lang);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed === 'fi' || parsed === 'en') {
-        return { lang: parsed, isExplicit: true };
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return { lang: detectBrowserLanguage(), isExplicit: false };
+  const chosen = localStore.read<unknown>(STORAGE_KEYS.lang, null);
+  return chosen === 'fi' || chosen === 'en'
+    ? { lang: chosen, isExplicit: true }
+    : { lang: detectBrowserLanguage(), isExplicit: false };
 }
 
 function getStoredTheme(): ThemePreference {
@@ -203,96 +168,91 @@ function getStoredTheme(): ThemePreference {
   return 'system';
 }
 
-const LEGACY_SYNTHETIC_REPORTERS = new Set([
-  'Mikko_E39',
-  'Joni_GTI',
-  'Aino_K',
-  'Sami_S4',
-  'Tomi_M3',
-  'Kalle_ST',
-  'Olli_WRX',
-  'Riku_E46',
-  'Lassi_TRE',
-  'Eetu_TKU',
-  'Janne_OUL',
-  'Aleksi_JKL',
-  'Veera_A4',
-  'Arttu_ROI',
-  'anon_9912',
-  'OSM Community Sync',
-  'Radar Contagion Feed',
-]);
+const NO_HISTORY: CycleDayPoint[] = [];
 
-function sanitizeStoredOverrides(raw: Record<string, Station>): Record<string, Station> {
-  const cleaned: Record<string, Station> = {};
-  for (const [id, st] of Object.entries(raw)) {
-    const cleanPrices: Partial<Record<FuelType, PriceEntry>> = {};
-    for (const [fuel, entry] of Object.entries(st.prices)) {
-      if (entry && !LEGACY_SYNTHETIC_REPORTERS.has(entry.reporter)) {
-        cleanPrices[fuel as FuelType] = entry;
-      }
-    }
-    if (Object.keys(cleanPrices).length > 0) {
-      cleaned[id] = { ...st, prices: cleanPrices };
-    }
-  }
-  return cleaned;
-}
+/** OpenStreetMap and our own list can place the same station a few dozen metres apart. */
+const isSameStation = (a: Station, b: Station) =>
+  a.id === b.id || (Math.abs(a.lat - b.lat) < 0.0011 && Math.abs(a.lng - b.lng) < 0.002);
 
-function sanitizeStoredCars(raw: CarProfile[]): CarProfile[] {
-  if (!Array.isArray(raw) || raw.length === 0) return DEFAULT_CARS;
-  const legacyIds = ['car-bmw-e90', 'car-vw-golf', 'car-volvo-v70', 'car-saab-biopower'];
-  if (raw.length === legacyIds.length && legacyIds.every((id, i) => raw[i]?.id === id)) {
-    return DEFAULT_CARS;
-  }
-  return raw;
-}
+/** On a phone the station panel covers the whole page. */
+const isPhone = () => window.matchMedia('(max-width: 767px)').matches;
 
 export function App() {
-  const [stationOverrides, setStationOverrides] = useState<Record<string, Station>>(() =>
-    sanitizeStoredOverrides(readStorage<Record<string, Station>>(STORAGE_KEYS.stationOverrides, {}))
+  const initialLangState = useMemo(getInitialLanguage, []);
+  const [lang, setLangState] = useState<Language>(initialLangState.lang);
+  const [hasExplicitLang, setHasExplicitLang] = useState<boolean>(initialLangState.isExplicit);
+  const setLang = useCallback((next: Language) => {
+    setLangState(next);
+    setHasExplicitLang(true);
+    localStore.write(STORAGE_KEYS.lang, next);
+  }, []);
+
+  const [toast, setToast] = useState<string | null>(null);
+  const showToast = setToast;
+  /** Shows a message in the language in use at that moment, also from work that started earlier. */
+  const langRef = useRef(lang);
+  useEffect(() => {
+    langRef.current = lang;
+  }, [lang]);
+  const say = useCallback((fi: string, en: string) => {
+    setToast(langRef.current === 'fi' ? fi : en);
+  }, []);
+  const sayServerError = useCallback(
+    (code: string) => say(describeServerError(code, 'fi'), describeServerError(code, 'en')),
+    [say]
   );
-  const [liveDbPrices, setLiveDbPrices] = useState<
-    Record<string, Partial<Record<FuelType, PriceEntry>>>
-  >({});
-  const [liveDbStatus, setLiveDbStatus] = useState<'connecting' | 'connected' | 'offline'>(() =>
-    isSupabaseConfigured ? 'connecting' : 'offline'
+
+  const [authDialogOpen, setAuthDialogOpen] = useState(false);
+  const [authDialogReason, setAuthDialogReason] = useState<AuthGateReason>('general');
+  /** The report that made the driver sign in; it opens once the account is there. */
+  const [pendingReport, setPendingReport] = useState<{
+    stationId: string | null;
+    signedIn: boolean;
+  } | null>(null);
+
+  const handleEmailLink = useCallback(
+    (link: EmailLink) => {
+      if (link === 'recovery') {
+        setAuthDialogReason('recovery');
+        setAuthDialogOpen(true);
+      } else if (link === 'confirmed') {
+        say(
+          'Sähköposti vahvistettu — tervetuloa BensaTutkaan!',
+          'Email verified — welcome to BensaTutka!'
+        );
+      } else {
+        say(
+          'Linkki on vanhentunut tai jo käytetty. Kirjaudu sisään tai pyydä uusi linkki.',
+          'This link has expired or was already used. Sign in or request a new one.'
+        );
+      }
+    },
+    [say]
   );
-  const [livePriceCount, setLivePriceCount] = useState<number>(0);
-  const [liveLeaderboardDrivers, setLiveLeaderboardDrivers] = useState<LeaderboardDriver[]>([]);
-  const [liveMayors, setLiveMayors] = useState<Record<string, LiveStationMayorRecord>>({});
-  const [liveCycleHistory, setLiveCycleHistory] = useState<CycleDayPoint[]>([]);
-  const [supabaseUserId, setSupabaseUserId] = useState<string | null>(null);
+  const { account, stats, standing, garage, fillUps } = useDriver(handleEmailLink);
+  const { cars, wallet, alertSettings, favoriteStationIds } = garage;
+  const { updateGarage } = driverStore;
+
+  const live = useLivePrices();
+  const livePriceCount = useMemo(() => countPrices(live.prices), [live.prices]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardDriver[]>([]);
+  /** null until they have been read once */
+  const [liveMayors, setLiveMayors] = useState<Record<string, LiveStationMayorRecord> | null>(null);
+  /** Prices reported in the last two weeks for one fuel */
+  const [reported, setReported] = useState<{ fuelType: FuelType; prices: ReportedPrice[] } | null>(null);
+  const [ownReportCount, setOwnReportCount] = useState(0);
   const [extraOsmStations, setExtraOsmStations] = useState<Station[]>([]);
 
-  // Combine all 1,495 nationwide Finland stations + Live Realtime prices + user edits
-  const stations = useMemo(() => {
-    const resolve = (s: Station): Station => {
-      const dbPrices = liveDbPrices[s.id];
-      const base = dbPrices ? { ...s, prices: { ...s.prices, ...dbPrices } } : s;
-      return stationOverrides[s.id] ?? base;
-    };
-    const merged = INITIAL_FINLAND_STATIONS.map(resolve);
-    if (extraOsmStations.length === 0) return merged;
-    return [...merged, ...extraOsmStations.map(resolve)];
-  }, [stationOverrides, liveDbPrices, extraOsmStations]);
-
-  const [cars, setCars] = useState<CarProfile[]>(() =>
-    sanitizeStoredCars(readStorage(STORAGE_KEYS.cars, DEFAULT_CARS))
+  // All 1,495 stations of the country and the ones found on OpenStreetMap, with live prices and services
+  const stations = useMemo(
+    () =>
+      [...INITIAL_FINLAND_STATIONS, ...extraOsmStations].map((s) => {
+        const prices = live.prices[s.id];
+        const perks = live.perks[s.id];
+        return prices || perks ? { ...s, prices: prices ?? s.prices, perks: perks ?? s.perks } : s;
+      }),
+    [live.prices, live.perks, extraOsmStations]
   );
-  const [activeCarId, setActiveCarId] = useState<string>(() => {
-    const saved = readStorage(STORAGE_KEYS.activeCarId, DEFAULT_CARS[0].id);
-    const cleaned = sanitizeStoredCars(readStorage(STORAGE_KEYS.cars, DEFAULT_CARS));
-    return cleaned.some((c) => c.id === saved) ? saved : cleaned[0].id;
-  });
-  const [wallet, setWallet] = useState<LoyaltyWallet>(() => ({
-    ...DEFAULT_LOYALTY_WALLET,
-    ...readStorage<Partial<LoyaltyWallet>>(STORAGE_KEYS.wallet, DEFAULT_LOYALTY_WALLET),
-  }));
-  const [alertSettings, setAlertSettings] = useState<AlertSettings>(() => ({
-    ...DEFAULT_ALERT_SETTINGS,
-    ...readStorage<Partial<AlertSettings>>(STORAGE_KEYS.alerts, DEFAULT_ALERT_SETTINGS),
-  }));
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('map');
   const [panelCollapsed, setPanelCollapsed] = useState(false);
@@ -307,7 +267,7 @@ export function App() {
   } | null>(null);
   const [mapViewCenter, setMapViewCenter] = useState<{ lat: number; lng: number } | null>(null);
   const [hoveredStationId, setHoveredStationId] = useState<string | null>(null);
-  const [locationLabel, setLocationLabel] = useState<string>('Locating...');
+  const [locationPlace, setLocationPlace] = useState<ResolvedPlace | null>(null);
   const [locationMode, setLocationMode] = useState<'locating' | 'gps' | 'approx' | 'fallback'>(
     'locating'
   );
@@ -319,48 +279,38 @@ export function App() {
     ts: number;
   } | null>(null);
 
+  /** The user chose what the map shows, so a position found later must not pull it away. */
+  const viewTakenRef = useRef(false);
+
   const activeCar = useMemo(
-    () => cars.find((c) => c.id === activeCarId) ?? cars[0],
-    [cars, activeCarId]
+    () => cars.find((c) => c.id === garage.activeCarId) ?? cars[0],
+    [cars, garage.activeCarId]
   );
 
   const [fuelType, setFuelType] = useState<FuelType>(activeCar.fuelType);
+  // The fuel follows the car, also when the garage arrives from the account a moment later
+  useEffect(() => setFuelType(activeCar.fuelType), [activeCar.id, activeCar.fuelType]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBrands, setSelectedBrands] = useState<StationBrand[]>([]);
   const [requiredPerks, setRequiredPerks] = useState<StationPerk[]>([]);
   const [hideSuspectedTrolls, setHideSuspectedTrolls] = useState<boolean>(() =>
-    readStorage<boolean>(STORAGE_KEYS.hideTrolls, false)
+    localStore.read<boolean>(STORAGE_KEYS.hideTrolls, false)
   );
   const [showFilters, setShowFilters] = useState(false);
   const [selectedStationId, setSelectedStationId] = useState<string | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(35);
   const [exploreSort, setExploreSort] = useState<ExploreSortMode>('best');
   const [experienceMode, setExperienceMode] = useState<ExperienceMode>(() =>
-    readStorage<ExperienceMode>(STORAGE_KEYS.experienceMode, 'simple')
+    localStore.read<ExperienceMode>(STORAGE_KEYS.experienceMode, 'simple')
   );
   const [pureWalletMath, setPureWalletMath] = useState<boolean>(() =>
-    readStorage<boolean>(STORAGE_KEYS.pureWalletMath, true)
+    localStore.read<boolean>(STORAGE_KEYS.pureWalletMath, true)
   );
   const [fillScale, setFillScale] = useState<FillScaleMode>(() =>
-    readStorage<FillScaleMode>(STORAGE_KEYS.fillScale, 'full')
+    localStore.read<FillScaleMode>(STORAGE_KEYS.fillScale, 'full')
   );
-  const [favoriteStationIds, setFavoriteStationIds] = useState<string[]>(() =>
-    readStorage<string[]>(STORAGE_KEYS.favorites, [])
-  );
-  const [fillUpLogs, setFillUpLogs] = useState<FillUpLog[]>(() =>
-    readStorage<FillUpLog[]>(STORAGE_KEYS.fillUpLogs, [])
-  );
-  const [storedDriverStats, setStoredDriverStats] = useState<DriverStats>(() => ({
-    ...DEFAULT_DRIVER_STATS,
-    ...readStorage<Partial<DriverStats>>(STORAGE_KEYS.driverStats, DEFAULT_DRIVER_STATS),
-  }));
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
-    readStorage<boolean>(STORAGE_KEYS.soundFx, true)
-  );
-  const [reporterStrikes, setReporterStrikes] = useState<
-    Record<string, ReporterModerationRecord>
-  >(() =>
-    readStorage<Record<string, ReporterModerationRecord>>(STORAGE_KEYS.reporterStrikes, {})
+    localStore.read<boolean>(STORAGE_KEYS.soundFx, true)
   );
   const [celebration, setCelebration] = useState<XpCelebrationEvent | null>(null);
 
@@ -370,52 +320,36 @@ export function App() {
     return { ...activeCar, typicalFillLiters: halfLiters };
   }, [activeCar, fillScale]);
 
-  // Accessibility, map layer & driver account preferences (managed in Settings)
-  const initialLangState = useMemo(getInitialLanguage, []);
-  const [lang, setLangState] = useState<Language>(initialLangState.lang);
-  const [hasExplicitLang, setHasExplicitLang] = useState<boolean>(initialLangState.isExplicit);
-  const setLang = useCallback((next: Language) => {
-    setLangState(next);
-    setHasExplicitLang(true);
-    try {
-      localStorage.setItem(STORAGE_KEYS.lang, JSON.stringify(next));
-    } catch {
-      // ignore
-    }
-  }, []);
+  // Accessibility and map preferences (managed in Settings)
   const [easyRead, setEasyRead] = useState<boolean>(() =>
-    readStorage<boolean>(STORAGE_KEYS.easyRead, false)
+    localStore.read<boolean>(STORAGE_KEYS.easyRead, false)
   );
   const [navApp, setNavApp] = useState<'waze' | 'google'>(() =>
-    readStorage<'waze' | 'google'>(STORAGE_KEYS.navApp, 'waze')
+    localStore.read<'waze' | 'google'>(STORAGE_KEYS.navApp, 'waze')
   );
   const [mapLayerMode, setMapLayerMode] = useState<MapLayerMode>(() =>
-    readStorage<MapLayerMode>(STORAGE_KEYS.mapLayer, 'standard')
+    localStore.read<MapLayerMode>(STORAGE_KEYS.mapLayer, 'standard')
   );
-  const [account, setAccount] = useState<DriverAccount | null>(() => {
-    const stored = readStorage<DriverAccount | null>(STORAGE_KEYS.account, null);
-    if (!stored || stored.email === 'kuski@bensatutka.fi') return null;
-    return stored;
-  });
-  const driverStats = useMemo(
-    () => hydrateDriverStats(account, storedDriverStats),
-    [account, storedDriverStats]
-  );
-  const driverProgress = useMemo(
-    () => getDriverProgress(driverStats.xp, account?.trustScore ?? 78),
-    [driverStats.xp, account?.trustScore]
-  );
-  const currentUserHandle = account?.handle ?? (lang === 'fi' ? 'Sinä' : 'You');
-  const currentUserStanding = useMemo(
-    () =>
-      getReporterStanding(lookupReporterRecord(reporterStrikes, currentUserHandle), lang),
-    [reporterStrikes, currentUserHandle, lang]
+  const driverStats = useMemo(() => rollStatsToNow(stats), [stats]);
+  const driverProgress = useMemo(() => getDriverProgress(driverStats.xp), [driverStats.xp]);
+  const currentUserStanding = useMemo(() => getReporterStanding(standing, lang), [standing, lang]);
+  const crownsHeld = useMemo(
+    () => countUserHeldCrowns(liveMayors ?? {}, account?.id ?? null),
+    [liveMayors, account?.id]
   );
   const t = TRANSLATIONS[lang];
+  const locationLabel = locationPlace
+    ? placeLabel(locationPlace, lang)
+    : locationMode === 'locating'
+    ? t.locating
+    : locationMode === 'gps'
+    ? t.yourLocation
+    : 'Helsinki';
+  const userCity = locationPlace?.city || 'Helsinki';
 
   const [activeRoute, setActiveRoute] = useState<ActiveRoute | null>(null);
   const [recentRoutes, setRecentRoutes] = useState<SavedRouteEntry[]>(() =>
-    readStorage<SavedRouteEntry[]>(STORAGE_KEYS.recentRoutes, [])
+    localStore.read<SavedRouteEntry[]>(STORAGE_KEYS.recentRoutes, [])
   );
   const [routeSegment, setRouteSegment] = useState<RouteSegmentFilter>('any');
   const [routeSort, setRouteSort] = useState<RouteSortMode>('best');
@@ -424,16 +358,15 @@ export function App() {
   const [isLoadingRoute, setIsLoadingRoute] = useState(false);
   const [isSyncingOsm, setIsSyncingOsm] = useState(false);
 
-  const [alertBanner, setAlertBanner] = useState<LiveAlertBanner | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-
+  const [ratedPrices, setRatedPrices] = useState<ReadonlySet<string>>(new Set());
   const [reportOpen, setReportOpen] = useState(false);
+  const reportOpenRef = useRef(reportOpen);
+  useEffect(() => {
+    reportOpenRef.current = reportOpen;
+  }, [reportOpen]);
   const [reportStationId, setReportStationId] = useState<string | null>(null);
-  const [authDialogOpen, setAuthDialogOpen] = useState(false);
-  const [authDialogReason, setAuthDialogReason] = useState<AuthGateReason>('general');
-  const [pendingReportStationId, setPendingReportStationId] = useState<string | null | undefined>(
-    undefined
-  );
+  /** Where the device really was, unlike userLocation, which can also be a guess */
+  const [gpsFix, setGpsFix] = useState<GpsFix | null>(null);
 
   const [theme, setTheme] = useState<ThemePreference>(getStoredTheme);
   const [systemTheme, setSystemTheme] = useState<'dark' | 'light'>(() =>
@@ -443,49 +376,25 @@ export function App() {
   const resolvedTheme: 'dark' | 'light' = theme === 'system' ? systemTheme : theme;
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.stationOverrides, JSON.stringify(stationOverrides));
-      localStorage.setItem(STORAGE_KEYS.cars, JSON.stringify(cars));
-      localStorage.setItem(STORAGE_KEYS.activeCarId, JSON.stringify(activeCarId));
-      localStorage.setItem(STORAGE_KEYS.wallet, JSON.stringify(wallet));
-      localStorage.setItem(STORAGE_KEYS.alerts, JSON.stringify(alertSettings));
-      localStorage.setItem(STORAGE_KEYS.easyRead, JSON.stringify(easyRead));
-      localStorage.setItem(STORAGE_KEYS.navApp, JSON.stringify(navApp));
-      localStorage.setItem(STORAGE_KEYS.mapLayer, JSON.stringify(mapLayerMode));
-      localStorage.setItem(STORAGE_KEYS.account, JSON.stringify(account));
-      localStorage.setItem(STORAGE_KEYS.recentRoutes, JSON.stringify(recentRoutes));
-      localStorage.setItem(STORAGE_KEYS.hideTrolls, JSON.stringify(hideSuspectedTrolls));
-      localStorage.setItem(STORAGE_KEYS.experienceMode, JSON.stringify(experienceMode));
-      localStorage.setItem(STORAGE_KEYS.pureWalletMath, JSON.stringify(pureWalletMath));
-      localStorage.setItem(STORAGE_KEYS.fillScale, JSON.stringify(fillScale));
-      localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify(favoriteStationIds));
-      localStorage.setItem(STORAGE_KEYS.fillUpLogs, JSON.stringify(fillUpLogs));
-      localStorage.setItem(STORAGE_KEYS.driverStats, JSON.stringify(storedDriverStats));
-      localStorage.setItem(STORAGE_KEYS.soundFx, JSON.stringify(soundEnabled));
-      localStorage.setItem(STORAGE_KEYS.reporterStrikes, JSON.stringify(reporterStrikes));
-    } catch {
-      // ignore
-    }
+    localStore.write(STORAGE_KEYS.easyRead, easyRead);
+    localStore.write(STORAGE_KEYS.navApp, navApp);
+    localStore.write(STORAGE_KEYS.mapLayer, mapLayerMode);
+    localStore.write(STORAGE_KEYS.recentRoutes, recentRoutes);
+    localStore.write(STORAGE_KEYS.hideTrolls, hideSuspectedTrolls);
+    localStore.write(STORAGE_KEYS.experienceMode, experienceMode);
+    localStore.write(STORAGE_KEYS.pureWalletMath, pureWalletMath);
+    localStore.write(STORAGE_KEYS.fillScale, fillScale);
+    localStore.write(STORAGE_KEYS.soundFx, soundEnabled);
   }, [
-    stationOverrides,
-    cars,
-    activeCarId,
-    wallet,
-    alertSettings,
     easyRead,
     navApp,
     mapLayerMode,
-    account,
     recentRoutes,
     hideSuspectedTrolls,
     experienceMode,
     pureWalletMath,
     fillScale,
-    favoriteStationIds,
-    fillUpLogs,
-    storedDriverStats,
     soundEnabled,
-    reporterStrikes,
   ]);
 
   // Apply Easy-Read Large Text mode, document lang, and localized tab title cleanly
@@ -510,6 +419,7 @@ export function App() {
       if (linkedStationId) {
         const match = INITIAL_FINLAND_STATIONS.find((s) => s.id === linkedStationId);
         if (match) {
+          viewTakenRef.current = true;
           setSelectedStationId(match.id);
           setActiveTab('map');
           setFocusTarget({
@@ -526,164 +436,42 @@ export function App() {
     }
   }, []);
 
-  // Hydrate live Supabase Postgres prices, Realtime updates, Leaderboard & Auth session
-  const hydrateCloudUser = useCallback(async () => {
-    if (!isSupabaseConfigured) return;
-    try {
-      const bundle = await fetchCurrentUserBundle();
-      if (!bundle) {
-        setSupabaseUserId(null);
-        setAccount(null);
-        setStoredDriverStats(DEFAULT_DRIVER_STATS);
-        return;
-      }
-      setSupabaseUserId(bundle.userId);
-      setAccount(bundle.account);
-      setStoredDriverStats(bundle.stats);
-      if (bundle.moderationRecord) {
-        setReporterStrikes((prev) => ({
-          ...prev,
-          [bundle.account.handle.toLowerCase()]: bundle.moderationRecord!,
-        }));
-      }
-      if (bundle.garage) {
-        if (bundle.garage.cars.length > 0) setCars(bundle.garage.cars);
-        if (bundle.garage.activeCarId) setActiveCarId(bundle.garage.activeCarId);
-        if (bundle.garage.wallet && Object.keys(bundle.garage.wallet).length > 0) {
-          setWallet((prev) => ({ ...prev, ...bundle.garage!.wallet }));
-        }
-        if (bundle.garage.alertSettings && Object.keys(bundle.garage.alertSettings).length > 0) {
-          setAlertSettings((prev) => ({ ...prev, ...bundle.garage!.alertSettings }));
-        }
-        if (Array.isArray(bundle.garage.favoriteStationIds)) {
-          setFavoriteStationIds(bundle.garage.favoriteStationIds);
-        }
-      }
-      if (bundle.fillUpLogs.length > 0) {
-        setFillUpLogs(bundle.fillUpLogs);
-      }
-    } catch {
-      // stay gracefully hydrated from local cache
-    }
+  const loadLeaderboard = useCallback(async () => setLeaderboard(await fetchLeaderboard()), []);
+  const loadMayors = useCallback(async () => {
+    const mayors = await fetchStationMayors();
+    setLiveMayors(mayors);
+    return mayors;
   }, []);
 
+  // Rankings and history come after the prices: at the start and when a lost connection is back.
+  // When reading them fails, what was read before stays, and they are tried again.
+  const showsRanks = activeTab === 'ranks';
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) return;
-    let active = true;
-
-    const bootstrap = async () => {
-      try {
-        const [pricesRes, boardDrivers, mayorsMap] = await Promise.all([
-          fetchAllLiveStationPrices(),
-          fetchLiveLeaderboardProfiles(25),
-          fetchLiveStationMayorsFromSupabase(),
-        ]);
-        if (!active) return;
-        setLiveDbPrices(pricesRes.pricesByStation);
-        setLivePriceCount(pricesRes.totalRows);
-        setLiveDbStatus('connected');
-        setLiveLeaderboardDrivers(boardDrivers);
-        setLiveMayors(mayorsMap);
-      } catch {
-        if (active) setLiveDbStatus('offline');
-      }
-    };
-
-    void bootstrap();
-    void hydrateCloudUser();
-
-    const unsubscribePrices = subscribeToLiveStationPrices((stationId, updatedFuel, entry) => {
-      setLiveDbPrices((prev) => {
-        const hadPrior = Boolean(prev[stationId]?.[updatedFuel]);
-        if (!hadPrior) {
-          setLivePriceCount((c) => c + 1);
-        }
-        return {
-          ...prev,
-          [stationId]: {
-            ...(prev[stationId] ?? {}),
-            [updatedFuel]: entry,
-          },
-        };
-      });
-      // Remove stale local override for that station so live Realtime price wins
-      setStationOverrides((prev) => {
-        if (!prev[stationId]) return prev;
-        const copy = { ...prev };
-        delete copy[stationId];
-        return copy;
-      });
+    if (live.status !== 'connected') return;
+    const ranks = createAutoRefresh({
+      load: async () => {
+        await Promise.all([loadLeaderboard(), loadMayors()]);
+      },
     });
+    void ranks.refresh();
+    return ranks.stop;
+  }, [live.status, showsRanks, loadLeaderboard, loadMayors]);
 
-    const arrivedFromEmailLink =
-      typeof window !== 'undefined' &&
-      (/type=(signup|email|magiclink|invite)/i.test(window.location.hash) ||
-        /[?&]code=/.test(window.location.search));
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        setAuthDialogReason('recovery');
-        setAuthDialogOpen(true);
-        return;
-      }
-      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
-        void hydrateCloudUser();
-        void fetchLiveLeaderboardProfiles(25).then((rows) => {
-          if (active) setLiveLeaderboardDrivers(rows);
-        });
-        if (event === 'SIGNED_IN' && arrivedFromEmailLink && session?.user?.email_confirmed_at) {
-          try {
-            window.history.replaceState({}, document.title, window.location.pathname);
-          } catch {
-            // ignore
-          }
-          setToast(
-            lang === 'fi'
-              ? 'Sähköposti vahvistettu — tervetuloa BensaTutkaan!'
-              : 'Email verified — welcome to BensaTutka!'
-          );
-        }
-      } else if (event === 'SIGNED_OUT' || !session) {
-        setSupabaseUserId(null);
-      }
+  useEffect(() => {
+    if (live.status !== 'connected') return;
+    let current = true;
+    const history = createAutoRefresh({
+      load: async () => {
+        const prices = await fetchReportedPrices(fuelType);
+        if (current) setReported({ fuelType, prices });
+      },
     });
-
+    void history.refresh();
     return () => {
-      active = false;
-      unsubscribePrices();
-      authListener.subscription.unsubscribe();
+      current = false;
+      history.stop();
     };
-  }, [hydrateCloudUser]);
-
-  // Fetch genuine 14-day price history from Supabase price_reports whenever fuel grade changes
-  useEffect(() => {
-    if (!isSupabaseConfigured) {
-      setLiveCycleHistory([]);
-      return;
-    }
-    let active = true;
-    void fetch14DayPriceHistoryFromSupabase(fuelType).then((rows) => {
-      if (active) setLiveCycleHistory(rows);
-    });
-    return () => {
-      active = false;
-    };
-  }, [fuelType, livePriceCount]);
-
-  // Debounced cloud sync of user's Garage, Loyalty Cards, Alerts & Favorites to Postgres
-  useEffect(() => {
-    if (!supabaseUserId) return;
-    const timer = window.setTimeout(() => {
-      void syncUserGarageToSupabase(supabaseUserId, {
-        cars,
-        activeCarId,
-        wallet,
-        alertSettings,
-        favoriteStationIds,
-      });
-    }, 800);
-    return () => window.clearTimeout(timer);
-  }, [supabaseUserId, cars, activeCarId, wallet, alertSettings, favoriteStationIds]);
+  }, [live.status, fuelType, livePriceCount, ownReportCount]);
 
   // Follow browser language changes automatically until user picks one explicitly
   useEffect(() => {
@@ -745,12 +533,15 @@ export function App() {
     };
   }, []);
 
+  // The page's colours follow this tag, also when the setting was changed in another tab
+  useEffect(() => {
+    document
+      .querySelector('meta[name="color-scheme"]')
+      ?.setAttribute('content', theme === 'system' ? 'light dark' : theme);
+  }, [theme]);
+
   const applyTheme = useCallback((next: ThemePreference) => {
     setTheme(next);
-    const meta = document.querySelector('meta[name="color-scheme"]');
-    if (meta) {
-      meta.setAttribute('content', next === 'system' ? 'light dark' : next);
-    }
     try {
       if (next === 'system') {
         localStorage.removeItem('color-scheme');
@@ -762,13 +553,10 @@ export function App() {
     }
   }, []);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-  }, []);
-
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 3200);
+    // Long enough to read: about 14 characters a second
+    const t = window.setTimeout(() => setToast(null), Math.max(3200, toast.length * 70));
     return () => window.clearTimeout(t);
   }, [toast]);
 
@@ -826,8 +614,8 @@ export function App() {
         wallet,
         userLocation: activeOrigin,
         activeRoute,
-        hideSuspectedTrolls,
         pureWalletMath,
+        lang,
       }),
     [
       filteredStations,
@@ -836,8 +624,8 @@ export function App() {
       wallet,
       activeOrigin,
       activeRoute,
-      hideSuspectedTrolls,
       pureWalletMath,
+      lang,
     ]
   );
 
@@ -850,14 +638,58 @@ export function App() {
         wallet,
         userLocation: activeOrigin,
         pureWalletMath,
+        lang,
       }),
-    [stations, fuelType, effectiveCar, wallet, activeOrigin, pureWalletMath]
+    [stations, fuelType, effectiveCar, wallet, activeOrigin, pureWalletMath, lang]
   );
 
+  const priceHistory = useMemo(() => {
+    const nearby = allEvaluated.filter((e) => e.distanceKm <= LOCAL_RADIUS_KM);
+    return historyFor(
+      reported?.fuelType === fuelType ? reported.prices : [],
+      new Set(nearby.map((e) => e.station.id))
+    );
+  }, [allEvaluated, reported, fuelType]);
+  const localHistory = priceHistory.isLocal ? priceHistory.days : NO_HISTORY;
+
   const radarAnalysis = useMemo(
-    () => analyzePriceHikeRadar(allEvaluated, liveCycleHistory, 35, lang),
-    [allEvaluated, liveCycleHistory, lang]
+    () => analyzePriceHikeRadar(allEvaluated, localHistory, LOCAL_RADIUS_KM, lang),
+    [allEvaluated, localHistory, lang]
   );
+
+  /** For the garage and the discounts, which follow the car and not the fuel chosen in the header */
+  const carFuelPrice = useMemo(
+    () => usualPrice(stations, activeCar.fuelType, activeOrigin),
+    [stations, activeCar.fuelType, activeOrigin]
+  );
+
+  const alertsFor = useCallback(
+    (settings: AlertSettings) =>
+      findPriceAlerts({
+        evaluated: allEvaluated,
+        radar: radarAnalysis,
+        localHistory,
+        settings,
+        fuelType,
+        lang,
+      }),
+    [allEvaluated, radarAnalysis, localHistory, fuelType, lang]
+  );
+  const currentAlerts = useMemo(() => alertsFor(alertSettings), [alertsFor, alertSettings]);
+  const priceAlerts = usePriceAlerts(currentAlerts, {
+    // Without a place "near you" would mean Helsinki
+    isReady:
+      live.status === 'connected' &&
+      (searchAreaOverride !== null || locationMode === 'gps' || locationMode === 'approx'),
+    notifies: alertSettings.browserNotificationsEnabled,
+  });
+  const alertBanner = priceAlerts.open;
+
+  const handleUpdateAlertSettings = (next: AlertSettings) => {
+    updateGarage({ alertSettings: next });
+    // The radar already shows what the new settings match
+    priceAlerts.markSeen(alertsFor(next));
+  };
 
   // Dedicated Route corridor evaluation (never broken by Explore's searchQuery!)
   const routeCorridorEvaluated = useMemo(() => {
@@ -869,8 +701,8 @@ export function App() {
       wallet,
       userLocation: activeOrigin,
       activeRoute,
-      hideSuspectedTrolls,
       pureWalletMath,
+      lang,
     });
   }, [
     stations,
@@ -879,8 +711,8 @@ export function App() {
     wallet,
     activeOrigin,
     activeRoute,
-    hideSuspectedTrolls,
     pureWalletMath,
+    lang,
   ]);
 
   const routeDisplayStations = useMemo(() => {
@@ -980,6 +812,14 @@ export function App() {
     [locationLabel, locationMode, userLocation]
   );
 
+  const addOsmStations = useCallback((found: Station[]) => {
+    setExtraOsmStations((prev) => {
+      const known = [...INITIAL_FINLAND_STATIONS, ...prev];
+      const added = found.filter((osm) => !known.some((s) => isSameStation(s, osm)));
+      return added.length > 0 ? [...prev, ...added] : prev;
+    });
+  }, []);
+
   const ensureLocalStationsNear = useCallback(
     async (lat: number, lng: number) => {
       const nearbyCount = INITIAL_FINLAND_STATIONS.filter(
@@ -987,87 +827,83 @@ export function App() {
       ).length;
       if (nearbyCount >= 3) return;
       try {
-        const osmStations = await fetchOsmStationsNear(lat, lng, 15_000);
-        if (osmStations.length > 0) {
-          setExtraOsmStations((prev) => {
-            const existingIds = new Set([
-              ...INITIAL_FINLAND_STATIONS.map((s) => s.id),
-              ...prev.map((s) => s.id),
-            ]);
-            const uniqueNew = osmStations.filter(
-              (osm) =>
-                !existingIds.has(osm.id) &&
-                !INITIAL_FINLAND_STATIONS.some(
-                  (p) => Math.abs(p.lat - osm.lat) < 0.0011 && Math.abs(p.lng - osm.lng) < 0.002
-                )
-            );
-            return uniqueNew.length > 0 ? [...prev, ...uniqueNew] : prev;
-          });
-        }
+        addOsmStations(await fetchOsmStationsNear(lat, lng, 15_000));
       } catch {
         // Silent background enrichment
       }
     },
-    []
+    [addOsmStations]
   );
+
+  const stopLocatingRef = useRef(() => {});
 
   const locateUser = useCallback(
     (interactive: boolean) => {
+      stopLocatingRef.current();
+      if (interactive) viewTakenRef.current = false;
+      let active = true;
+      let hasGps = false;
       setLocationMode('locating');
-      if (interactive) {
-        setLocationLabel('Locating...');
-      }
+      setLocationPlace(null);
 
-      const fallbackToApprox = async () => {
-        const approx = await fetchApproximateFinlandLocation();
-        if (approx) {
-          setUserLocation({ lat: approx.lat, lng: approx.lng });
-          setLocationLabel(approx.label);
-          setLocationMode('approx');
-          setFocusTarget({ lat: approx.lat, lng: approx.lng, zoom: 11.6, ts: Date.now() });
-          ensureLocalStationsNear(approx.lat, approx.lng);
-          if (interactive) {
-            showToast(`GPS unavailable — using approximate area (${approx.label})`);
-          }
-        } else {
-          setLocationLabel('Helsinki');
-          setLocationMode('fallback');
-          if (interactive) {
-            showToast('Allow location access in browser to lock onto your GPS');
-          }
-        }
+      const useAsOrigin = (coords: { lat: number; lng: number }, zoom: number) => {
+        setUserLocation(coords);
+        if (!viewTakenRef.current) setFocusTarget({ ...coords, zoom, ts: Date.now() });
+        void ensureLocalStationsNear(coords.lat, coords.lng);
       };
 
-      if (!('geolocation' in navigator)) {
-        void fallbackToApprox();
-        return;
-      }
-
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          setUserLocation(coords);
+      const stop = startLocating({
+        geolocation: navigator.geolocation,
+        giveUpMs: LOCATE_GIVE_UP_MS,
+        onPosition: async ({ lat, lng }) => {
+          hasGps = true;
+          setGpsFix({ lat, lng, at: Date.now() });
           setLocationMode('gps');
-          setFocusTarget({ ...coords, zoom: 12.2, ts: Date.now() });
-          const place = await reverseGeocodeFinland(coords.lat, coords.lng);
-          setLocationLabel(place.label);
-          ensureLocalStationsNear(coords.lat, coords.lng);
+          setLocationPlace(null);
+          useAsOrigin({ lat, lng }, 12.2);
+          const place = await reverseGeocodeFinland(lat, lng);
+          if (!active) return;
+          setLocationPlace(place);
           if (interactive) {
-            showToast(`Locked onto ${place.label}`);
+            say(`Sijainti: ${placeLabel(place, 'fi')}`, `Location: ${placeLabel(place, 'en')}`);
           }
         },
-        () => {
-          void fallbackToApprox();
+        onGiveUp: async () => {
+          const approx = await fetchApproximateFinlandLocation();
+          if (!active || hasGps) return;
+          if (approx) {
+            setLocationMode('approx');
+            setLocationPlace(approx.place);
+            useAsOrigin({ lat: approx.lat, lng: approx.lng }, 11.6);
+            if (interactive) {
+              say(
+                `Tarkkaa sijaintia ei saatu — käytetään arviota (${approx.place.label})`,
+                `No exact location — using an estimate (${approx.place.label})`
+              );
+            }
+          } else {
+            setLocationMode('fallback');
+            if (interactive) {
+              say(
+                'Salli sijainti selaimessa, niin löydämme lähimmät asemat',
+                'Allow location access in the browser to find the nearest stations'
+              );
+            }
+          }
         },
-        { enableHighAccuracy: true, timeout: 7000, maximumAge: 60_000 }
-      );
+      });
+      stopLocatingRef.current = () => {
+        active = false;
+        stop();
+      };
     },
-    [ensureLocalStationsNear, showToast]
+    [ensureLocalStationsNear, say]
   );
 
   // Automatically detect user location on startup
   useEffect(() => {
     locateUser(false);
+    return () => stopLocatingRef.current();
   }, [locateUser]);
 
   const handleRequestGps = () => {
@@ -1084,31 +920,38 @@ export function App() {
   const handleSearchThisArea = async () => {
     if (!mapViewCenter) return;
     const center = mapViewCenter;
+    viewTakenRef.current = true;
     setSearchAreaOverride(center);
     setSearchQuery('');
     const place = await reverseGeocodeFinland(center.lat, center.lng);
-    showToast(lang === 'fi' ? `Asemat alueella: ${place.label}` : `Showing stations near ${place.label}`);
+    say(`Asemat alueella: ${place.label}`, `Showing stations near ${place.label}`);
   };
+
+  /** Opens a tab so that it can be seen: the panel can be collapsed or covered. */
+  const openTab = useCallback((id: ActiveTab) => {
+    setActiveTab(id);
+    setPanelCollapsed(false);
+    if (isPhone()) setSelectedStationId(null);
+  }, []);
 
   const handleRailTabClick = (id: ActiveTab) => {
     if (activeTab === id) {
       setPanelCollapsed((c) => !c);
     } else {
-      setActiveTab(id);
-      setPanelCollapsed(false);
+      openTab(id);
     }
   };
 
   const handleSelectCar = (id: string) => {
-    setActiveCarId(id);
     const car = cars.find((c) => c.id === id);
-    if (car) {
-      setFuelType(car.fuelType);
-      showToast(`${car.make} ${car.model} · ${FUEL_LABELS[car.fuelType].short}`);
-    }
+    if (!car) return;
+    updateGarage({ activeCarId: id });
+    setFuelType(car.fuelType);
+    showToast(`${carTitle(car, lang)} · ${FUEL_LABELS[car.fuelType].short}`);
   };
 
   const handleSelectStation = (id: string) => {
+    viewTakenRef.current = true;
     setSelectedStationId(id);
     const found = stations.find((s) => s.id === id);
     if (found) {
@@ -1120,6 +963,11 @@ export function App() {
         ts: Date.now(),
       });
     }
+  };
+
+  const showStationOnMap = (id: string) => {
+    openTab('map');
+    handleSelectStation(id);
   };
 
   const handleToggleBrand = (brand: StationBrand) => {
@@ -1134,29 +982,37 @@ export function App() {
     );
   };
 
-  const updateStationById = useCallback(
-    (stationId: string, updater: (station: Station) => Station) => {
-      const base = stations.find((s) => s.id === stationId);
-      if (!base) return;
-      const updated = updater(base);
-      setStationOverrides((prev) => ({ ...prev, [stationId]: updated }));
+  const routeRequest = useRef(0);
+  const handleBuildRoute = useCallback(
+    async (from: CityHub, to: CityHub, maxDetourKm: number) => {
+      viewTakenRef.current = true;
+      const request = ++routeRequest.current;
+      setIsLoadingRoute(true);
+      const route = await fetchRoadRoute(from, to, maxDetourKm);
+      // Only the route that was asked for last counts
+      if (request !== routeRequest.current) return;
+      setIsLoadingRoute(false);
+      setActiveRoute(route);
+      setRouteSegment('any');
+      setRouteRangeKm(null);
+      setRecentRoutes((prev) => {
+        const entryId = `${from.name.toLowerCase()}__${to.name.toLowerCase()}`;
+        const next: SavedRouteEntry = { id: entryId, from, to, maxDetourKm };
+        return [next, ...prev.filter((r) => r.id !== entryId)].slice(0, 4);
+      });
+      showToast(`${from.name} → ${to.name} (${route.isLiveOsrm ? '' : '~'}${formatKm(route.distanceKm, lang)})`);
     },
-    [stations]
+    [lang, showToast]
   );
 
-  const handleBuildRoute = async (from: CityHub, to: CityHub, maxDetourKm: number) => {
-    setIsLoadingRoute(true);
-    const route = await fetchRoadRoute(from, to, maxDetourKm);
-    setActiveRoute(route);
+  const handleClearRoute = () => {
+    routeRequest.current++;
+    setIsLoadingRoute(false);
+    setActiveRoute(null);
     setRouteSegment('any');
     setRouteRangeKm(null);
-    setRecentRoutes((prev) => {
-      const entryId = `${from.name.toLowerCase()}__${to.name.toLowerCase()}`;
-      const next: SavedRouteEntry = { id: entryId, from, to, maxDetourKm };
-      return [next, ...prev.filter((r) => r.id !== entryId)].slice(0, 4);
-    });
-    setIsLoadingRoute(false);
-    showToast(`${from.name} → ${to.name} (${route.distanceKm} km)`);
+    setRoutePerks([]);
+    say('Reitti tyhjennetty', 'Cleared route');
   };
 
   const handleUpdateMaxDetour = (maxDetourKm: number) => {
@@ -1172,704 +1028,446 @@ export function App() {
   const handleSyncOsmArea = async (lat: number, lng: number) => {
     setIsSyncingOsm(true);
     try {
-      const osmStations = await fetchOsmStationsNear(lat, lng, 14_000);
-      if (osmStations.length === 0) {
-        showToast('All active Neste, ABC, St1 & SEO stations here are already loaded.');
+      const found = await fetchOsmStationsNear(lat, lng, 14_000);
+      const added = found.filter((osm) => !stations.some((s) => isSameStation(s, osm)));
+      addOsmStations(added);
+      if (added.length > 0) {
+        say(
+          `Lisätty ${added.length} ${added.length === 1 ? 'uusi asema' : 'uutta asemaa'} OpenStreetMapista`,
+          `Added ${added.length} new ${added.length === 1 ? 'station' : 'stations'} from OpenStreetMap`
+        );
       } else {
-        setExtraOsmStations((prev) => {
-          const existingIds = new Set([...stations.map((s) => s.id), ...prev.map((s) => s.id)]);
-          const uniqueNew = osmStations.filter((osm) => {
-            if (existingIds.has(osm.id)) return false;
-            return !stations.some(
-              (p) => Math.abs(p.lat - osm.lat) < 0.0011 && Math.abs(p.lng - osm.lng) < 0.002
-            );
-          });
-          showToast(
-            uniqueNew.length > 0
-              ? `Added ${uniqueNew.length} new stations from OpenStreetMap`
-              : 'All stations in this view are already up to date.'
-          );
-          return [...prev, ...uniqueNew];
-        });
+        say('Kaikki alueen asemat ovat jo kartalla', 'All stations in this area are already on the map');
       }
     } catch {
-      showToast('OpenStreetMap Overpass is busy — try again in a moment.');
+      say(
+        'OpenStreetMap ei vastaa juuri nyt. Yritä hetken kuluttua uudelleen.',
+        'OpenStreetMap is not answering right now. Try again in a moment.'
+      );
     } finally {
       setIsSyncingOsm(false);
     }
   };
 
-  const isVerifiedDriver = Boolean(supabaseUserId && account?.emailVerified);
+  const askToSignIn = useCallback((reason: AuthGateReason, stationId?: string | null) => {
+    setPendingReport(reason === 'report' ? { stationId: stationId ?? null, signedIn: false } : null);
+    setAuthDialogReason(reason);
+    setAuthDialogOpen(true);
+  }, []);
 
   const requireVerifiedAuth = useCallback(
-    (reason: AuthGateReason, pendingStationForReport?: string | null): boolean => {
-      if (!supabaseUserId || !account) {
-        if (reason === 'report') {
-          setPendingReportStationId(pendingStationForReport ?? null);
-        } else {
-          setPendingReportStationId(undefined);
-        }
-        setAuthDialogReason(reason);
-        setAuthDialogOpen(true);
+    (reason: AuthGateReason, stationId?: string | null): boolean => {
+      if (!account) {
+        askToSignIn(reason, stationId);
         return false;
       }
       if (!account.emailVerified) {
-        setActiveTab('settings');
-        setPanelCollapsed(false);
-        showToast(
-          lang === 'fi'
-            ? 'Vahvista sähköpostisi ensin sähköpostiisi lähetetystä linkistä.'
-            : 'Please verify your email first using the link sent to your inbox.'
-        );
+        openTab('settings');
+        sayServerError('email_not_verified');
         return false;
       }
       return true;
     },
-    [supabaseUserId, account, lang, showToast]
+    [account, askToSignIn, openTab, sayServerError]
   );
+
+  /** Says why the server refused something. A sign-in that has ended can be renewed right away. */
+  const explainRefusal = (code: string, reason: AuthGateReason, stationId?: string) => {
+    sayServerError(code);
+    if (code !== 'auth_required') return;
+    void driverStore.load().catch(() => {});
+    askToSignIn(reason, stationId);
+  };
 
   const openReportFlow = useCallback(
     (stationId: string | null) => {
       if (!requireVerifiedAuth('report', stationId)) return;
+      if (stationId && extraOsmStations.some((s) => s.id === stationId)) {
+        sayServerError('station_not_found');
+        return;
+      }
       setReportStationId(stationId);
       setReportOpen(true);
-    },
-    [requireVerifiedAuth]
-  );
-
-  const handleToggleStationPerk = (stationId: string, perk: StationPerk) => {
-    if (!requireVerifiedAuth('perk')) return;
-    let added = false;
-    updateStationById(stationId, (s) => {
-      const has = s.perks.includes(perk);
-      added = !has;
-      return {
-        ...s,
-        perks: has ? s.perks.filter((p) => p !== perk) : [...s.perks, perk],
-      };
-    });
-    if (supabaseUserId) {
-      void toggleStationPerkInSupabase(stationId, perk);
-    }
-    const label = t.perkLabels[perk];
-    showToast(
-      lang === 'fi'
-        ? added
-          ? `Lisätty: ${label}`
-          : `Poistettu: ${label}`
-        : added
-        ? `Confirmed: ${label}`
-        : `Removed: ${label}`
-    );
-  };
-
-  const commitDriverStats = useCallback(
-    (nextStats: DriverStats) => {
-      setStoredDriverStats(nextStats);
-      const nextProgress = getDriverProgress(nextStats.xp, account?.trustScore ?? 78);
-      if (account) {
-        setAccount((prev) =>
-          prev
-            ? {
-                ...prev,
-                xp: nextStats.xp,
-                reportsCount: nextStats.reportsCount,
-                weeklyUpdates: nextStats.weeklyUpdates,
-                streakDays: nextStats.streakDays,
-                lastReportDateIso: nextStats.lastReportDateIso,
-                photoReportsCount: nextStats.photoReportsCount,
-                staleBountiesCount: nextStats.staleBountiesCount,
-                trollsFlaggedCount: nextStats.trollsFlaggedCount,
-                visitedStationIds: nextStats.visitedStationIds,
-                visitedCities: nextStats.visitedCities,
-                stationUpdateCounts: nextStats.stationUpdateCounts,
-                communitySavedEur: nextStats.communitySavedEur,
-                unlockedBadges: nextStats.unlockedBadges,
-                trustScore: nextProgress.trustScore,
-              }
-            : prev
+      if (gpsFix) {
+        // The app may have been opened at home, before the drive to the station
+        navigator.geolocation.getCurrentPosition(
+          ({ coords }) => setGpsFix({ lat: coords.latitude, lng: coords.longitude, at: Date.now() }),
+          () => {},
+          { enableHighAccuracy: true, timeout: 15_000 }
         );
       }
     },
-    [account]
+    [requireVerifiedAuth, extraOsmStations, gpsFix, sayServerError]
   );
 
+  // Go on with the report that needed the sign-in
+  useEffect(() => {
+    if (!pendingReport?.signedIn || !account) return;
+    setPendingReport(null);
+    openReportFlow(pendingReport.stationId);
+  }, [pendingReport, account, openReportFlow]);
+
+  /**
+   * Shows what the driver earned, with everything reached by it. `onlyNews` is for small gains that
+   * a message has already told: then only a new level, badge or the like is shown.
+   */
+  const celebrate = async (
+    event: Omit<XpCelebrationEvent, 'id' | 'unlockedBadges'>,
+    { stationId, onlyNews = false }: { stationId?: string; onlyNews?: boolean } = {}
+  ) => {
+    const userId = account?.id ?? null;
+    const loaded = await withTimeout(Promise.all([loadMayors(), driverStore.refreshDriver()]), 3000).then(
+      ([mayors]) => mayors,
+      () => null
+    );
+    const mayors = loaded ?? liveMayors ?? {};
+    const mayorsBefore = liveMayors ?? mayors;
+    const progress = describeProgress(
+      { stats: driverStats, crowns: countUserHeldCrowns(mayorsBefore, userId) },
+      {
+        stats: rollStatsToNow(driverStore.getState().stats),
+        crowns: countUserHeldCrowns(mayors, userId),
+      },
+      lang
+    );
+    const tookCrown =
+      stationId !== undefined &&
+      mayors[stationId]?.reporterId === userId &&
+      mayorsBefore[stationId]?.reporterId !== userId;
+    const isNews =
+      progress.leveledUp ||
+      progress.promotedTier !== undefined ||
+      progress.completedQuests.length > 0 ||
+      progress.unlockedBadges.length > 0 ||
+      tookCrown;
+    if (onlyNews && !isNews) return;
+
+    playCelebrationFeedback(isNews || event.newTownUnlocked ? 'major' : 'xp', soundEnabled);
+    const title = tookCrown
+      ? lang === 'fi'
+        ? 'Olet nyt aseman kuningas!'
+        : 'King of the Pump claimed!'
+      : progress.promotedLabel
+      ? lang === 'fi'
+        ? `Ylennys: ${progress.promotedLabel}!`
+        : `Promoted to ${progress.promotedLabel}!`
+      : event.title;
+    setCelebration({
+      id: Date.now(),
+      ...event,
+      ...progress,
+      title,
+      claimedMayorStation: tookCrown ? stationId : undefined,
+    });
+  };
+
+  const handleToggleStationPerk = async (stationId: string, perk: StationPerk) => {
+    if (!requireVerifiedAuth('perk')) return;
+    const answer = await toggleStationPerk(stationId, perk);
+    if (!answer.ok) {
+      explainRefusal(answer.error, 'perk');
+      // The change may have been saved although its answer was lost
+      if (answer.error === 'no_answer') live.refresh();
+      return;
+    }
+    live.setStationPerks(stationId, answer.perks);
+    const fi = TRANSLATIONS.fi.perkLabels[perk];
+    const en = TRANSLATIONS.en.perkLabels[perk];
+    if (answer.perks.includes(perk)) say(`Lisätty: ${fi}`, `Confirmed: ${en}`);
+    else say(`Poistettu: ${fi}`, `Removed: ${en}`);
+  };
+
   const handleToggleFavorite = (stationId: string) => {
-    const exists = favoriteStationIds.includes(stationId);
-    setFavoriteStationIds((prev) =>
-      exists ? prev.filter((id) => id !== stationId) : [stationId, ...prev].slice(0, 12)
-    );
-    showToast(
-      lang === 'fi'
-        ? exists
-          ? 'Poistettu suosikeista'
-          : 'Lisätty suosikkiasemiin ★'
-        : exists
-        ? 'Removed from favorites'
-        : 'Saved to favorite stations ★'
-    );
+    const next = toggleFavorite(favoriteStationIds, stationId);
+    if (next === 'full') {
+      say(
+        `Suosikkeja voi olla ${MAX_FAVORITES}. Poista ensin jokin niistä.`,
+        `You can have ${MAX_FAVORITES} favorites. Remove one of them first.`
+      );
+      return;
+    }
+    updateGarage({ favoriteStationIds: next });
+    if (next.includes(stationId)) say('Lisätty suosikkiasemiin ★', 'Saved to favorite stations ★');
+    else say('Poistettu suosikeista', 'Removed from favorites');
   };
 
   const handleShareDeal = async (item: EvaluatedStation) => {
     const baseUrl = `${window.location.origin}${window.location.pathname}`;
-    const deepLink = `${baseUrl}?station=${encodeURIComponent(item.station.id)}&fuel=${encodeURIComponent(item.fuelType)}`;
+    const url = `${baseUrl}?station=${encodeURIComponent(item.station.id)}&fuel=${encodeURIComponent(item.fuelType)}`;
+    const name = getCleanStationTitle(item.station);
     const fuelLabel = FUEL_LABELS[item.fuelType].short;
-    const shareText = item.hasPrice
+    // The price on the sign: the driver's own discounts do not apply to the receiver
+    const price = formatPriceNum(item.pumpPrice, lang);
+    const text = item.hasPrice
       ? lang === 'fi'
-        ? `${getCleanStationTitle(item.station)} (${item.station.city}) — ${fuelLabel} nyt ${formatPriceNum(item.effectivePrice, lang)} €/L BensaTutkassa!`
-        : `${getCleanStationTitle(item.station)} (${item.station.city}) — ${fuelLabel} is ${formatPriceNum(item.effectivePrice, lang)} €/L on BensaTutka!`
+        ? `${name} (${item.station.city}) — ${fuelLabel} nyt ${price} €/L BensaTutkassa!`
+        : `${name} (${item.station.city}) — ${fuelLabel} is ${price} €/L on BensaTutka!`
       : lang === 'fi'
-      ? `${getCleanStationTitle(item.station)} (${item.station.city}) BensaTutkassa`
-      : `${getCleanStationTitle(item.station)} (${item.station.city}) on BensaTutka`;
+      ? `${name} (${item.station.city}) BensaTutkassa`
+      : `${name} (${item.station.city}) on BensaTutka`;
 
-    try {
-      if (navigator.share) {
-        await navigator.share({
-          title: `BensaTutka · ${getCleanStationTitle(item.station)}`,
-          text: shareText,
-          url: deepLink,
-        });
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `BensaTutka · ${name}`, text, url });
         return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return; // closed by the driver
       }
-      await navigator.clipboard.writeText(`${shareText} ${deepLink}`);
-      showToast(
-        lang === 'fi'
-          ? 'Tarjouslinkki kopioitu (WhatsApp / Telegram)!'
-          : 'Deal link copied — ready for WhatsApp / Telegram!'
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      say(
+        'Tarjouslinkki kopioitu (WhatsApp / Telegram)!',
+        'Deal link copied — ready for WhatsApp / Telegram!'
       );
     } catch {
-      showToast(lang === 'fi' ? 'Linkin jakaminen peruutettiin' : 'Share cancelled');
+      say('Linkkiä ei voitu kopioida', 'The link could not be copied');
     }
   };
 
-  const handleUploadAvatar = async (dataUrl: string | undefined) => {
-    if (!account) {
-      setActiveTab('settings');
-      setPanelCollapsed(false);
-      showToast(
-        lang === 'fi'
-          ? 'Kirjaudu sisään vaihtaaksesi profiilikuvan.'
-          : 'Sign in to update your profile photo.'
+  const handleChangeAvatar = async (image: Blob | null) => {
+    if (!account) return askToSignIn('general');
+    try {
+      driverStore.updateAccount({ avatarDataUrl: await saveAvatar(account.id, image) });
+    } catch {
+      say(
+        'Kuvaa ei voitu tallentaa. Tarkista yhteytesi ja yritä uudelleen.',
+        'The photo could not be saved. Check your connection and try again.'
       );
       return;
     }
-
-    const finalUrl = supabaseUserId
-      ? await uploadAvatarDataUrlToSupabase(supabaseUserId, dataUrl)
-      : dataUrl;
-
-    setAccount((prev) => (prev ? { ...prev, avatarDataUrl: finalUrl } : prev));
-    if (supabaseUserId) {
-      void fetchLiveLeaderboardProfiles(25).then(setLiveLeaderboardDrivers);
-    }
-    showToast(
-      finalUrl
-        ? lang === 'fi'
-          ? 'Profiilikuva päivitetty!'
-          : 'Profile photo updated!'
-        : lang === 'fi'
-        ? 'Profiilikuva poistettu'
-        : 'Profile photo removed'
-    );
+    void loadLeaderboard().catch(() => {});
+    if (image) say('Profiilikuva päivitetty!', 'Profile photo updated!');
+    else say('Profiilikuva poistettu', 'Profile photo removed');
   };
 
-  const handleAddFillUpLog = (entry: Omit<FillUpLog, 'id' | 'loggedAt'>) => {
-    const tempId = `fill-${Date.now()}`;
-    const newLog: FillUpLog = {
-      ...entry,
-      id: tempId,
-      loggedAt: new Date().toISOString(),
-    };
-    setFillUpLogs((prev) => [newLog, ...prev].slice(0, 60));
+  const handleChangeHandle = async (handle: string) => {
+    if (!account) return 'failed';
+    const result = await saveHandle(account.id, handle);
+    if (result === 'ok') {
+      driverStore.updateAccount({ handle });
+      void loadLeaderboard().catch(() => {});
+      say(`Nimimerkki päivitetty: ${handle}`, `Driver handle updated to ${handle}`);
+    }
+    return result;
+  };
 
-    if (supabaseUserId) {
-      void saveFillUpToSupabase(supabaseUserId, entry).then((saved) => {
-        if (saved) {
-          setFillUpLogs((prev) => prev.map((l) => (l.id === tempId ? saved : l)));
-          void hydrateCloudUser();
-        }
+  const handleSignOut = async () => {
+    say('Kirjaudutaan ulos…', 'Signing out…');
+    if (!(await driverStore.signOut())) {
+      const signOutAnyway = window.confirm(
+        lang === 'fi'
+          ? 'Viimeisimpiä muutoksiasi ei saatu tallennettua tilillesi. Ne katoavat, jos kirjaudut ulos nyt. Kirjaudutaanko silti ulos?'
+          : 'Your latest changes could not be saved to your account. They will be lost if you sign out now. Sign out anyway?'
+      );
+      if (!signOutAnyway) return;
+      await driverStore.signOut({ loseUnsaved: true });
+    }
+    say('Kirjauduttu ulos', 'Signed out');
+  };
+
+  const handleAddFillUpLog = async (entry: Omit<FillUpLog, 'id' | 'loggedAt'>) => {
+    const { sent, xp } = await driverStore.addFillUp(entry);
+    if (!account) {
+      say('Tankkaus kirjattu tälle laitteelle', 'Fill-up saved on this device');
+    } else if (!sent) {
+      say(
+        'Tankkaus on tallessa tällä laitteella. Se lähetetään tilillesi, kun yhteys toimii.',
+        'Fill-up saved on this device. It will be sent to your account when the connection works.'
+      );
+    } else if (xp === 0) {
+      say('Tankkaus kirjattu', 'Fill-up logged');
+    } else {
+      void celebrate({
+        xpGained: xp,
+        title: lang === 'fi' ? 'Tankkaus kirjattu!' : 'Fill-up logged!',
+        subtitle: `${entry.stationName} · ${formatDecimal(entry.liters, 1, lang)} L (${formatEur(entry.totalEur, lang)})`,
+        reasons: [],
       });
     }
+  };
 
-    const owned = new Set<BadgeId>(driverStats.unlockedBadges);
-    const newlyUnlocked: BadgeId[] = [];
-    let xpGain = 15;
-    if (!owned.has('tank_master')) {
-      owned.add('tank_master');
-      newlyUnlocked.push('tank_master');
-      xpGain += 25;
+  const handleDeleteFillUpLog = async (id: string) => {
+    try {
+      await driverStore.removeFillUp(id);
+    } catch {
+      say(
+        'Merkintää ei voitu poistaa. Tarkista yhteytesi ja yritä uudelleen.',
+        'The entry could not be deleted. Check your connection and try again.'
+      );
     }
-
-    const before = getDriverProgress(driverStats.xp);
-    const after = getDriverProgress(driverStats.xp + xpGain);
-    commitDriverStats({
-      ...driverStats,
-      xp: driverStats.xp + xpGain,
-      fillUpsLoggedCount: driverStats.fillUpsLoggedCount + 1,
-      unlockedBadges: Array.from(owned),
-    });
-
-    const divisionChanged =
-      after.tier.id !== before.tier.id || after.division !== before.division;
-    playCelebrationFeedback(after.level > before.level || divisionChanged ? 'major' : 'xp', soundEnabled);
-    setCelebration({
-      id: Date.now(),
-      xpGained: xpGain,
-      title: lang === 'fi' ? 'Tankkaus kirjattu!' : 'Fill-up logged!',
-      subtitle: `${entry.stationName} · ${entry.liters} L (${formatEur(entry.totalEur, lang)})`,
-      reasons: [
-        lang === 'fi' ? 'Tankkausloki (+15 XP)' : 'Fill-up tracked (+15 XP)',
-      ],
-      leveledUp: after.level > before.level,
-      newLevel: after.level,
-      promotedTier: divisionChanged ? after.tier.id : undefined,
-      promotedLabel: divisionChanged
-        ? lang === 'fi'
-          ? after.fullTierLabelFi
-          : after.fullTierLabelEn
-        : undefined,
-      unlockedBadges: newlyUnlocked,
-    });
   };
 
   const handleQuickLogFillUp = (item: EvaluatedStation) => {
     const liters = effectiveCar.typicalFillLiters;
-    const totalEur = Number((liters * item.effectivePrice).toFixed(2));
-    const savedVsMedianEur = Number(Math.max(0, item.netSavingsVsLocalMedianEur).toFixed(2));
-    handleAddFillUpLog({
+    return handleAddFillUpLog({
       carId: activeCar.id,
-      stationId: item.station.id,
+      // The database does not know stations that only OpenStreetMap has
+      stationId: item.station.isOsmLive ? undefined : item.station.id,
       stationName: getCleanStationTitle(item.station),
       fuelType: item.fuelType,
       liters,
       pricePerLiter: Number(item.effectivePrice.toFixed(3)),
-      totalEur,
-      savedVsMedianEur,
+      totalEur: Number((liters * item.effectivePrice).toFixed(2)),
+      savedVsMedianEur: Number(Math.max(0, item.netSavingsVsLocalMedianEur).toFixed(2)),
     });
   };
 
-  const handleConfirmPrice = (stationId: string) => {
+  /** Confirming a price changes its time but not this key; a new report makes a new key. */
+  const ratingKey = (stationId: string, entry: PriceEntry | null | undefined) =>
+    [account?.id, stationId, fuelType, entry?.price, entry?.reporterId].join('|');
+
+  const handleVote = async (stationId: string, vote: 'accurate' | 'wrong') => {
     if (!requireVerifiedAuth('vote')) return;
-    if (supabaseUserId) {
-      void voteStationPriceInSupabase({ stationId, fuelType, vote: 'accurate' }).then((res) => {
-        if (res.error === 'email_not_verified') {
-          showToast(
-            lang === 'fi'
-              ? 'Vahvista sähköpostisi ensin sähköpostiisi lähetetystä linkistä.'
-              : 'Verify your email first using the link sent to your inbox.'
-          );
-          return;
-        }
-        if (res.error === 'already_voted') {
-          showToast(
-            lang === 'fi'
-              ? 'Olet jo arvioinut tämän hinnan'
-              : 'You already voted on this price update'
-          );
-          return;
-        }
-        void hydrateCloudUser();
-      });
+    const station = stations.find((s) => s.id === stationId);
+    const voted = station?.prices[fuelType];
+    if (!station || !voted) return;
+
+    const answer = await voteStationPrice({ stationId, fuelType, vote });
+    if (answer.ok || answer.error === 'already_voted') {
+      setRatedPrices((prev) => new Set(prev).add(ratingKey(stationId, voted)));
     }
-    updateStationById(stationId, (s) => {
-      const cur = s.prices[fuelType];
-      if (!cur) return s;
-      return {
-        ...s,
-        prices: {
-          ...s.prices,
-          [fuelType]: {
-            ...cur,
-            confirmations: cur.confirmations + 1,
-            updatedAt: new Date().toISOString(),
-          },
-        },
-      };
-    });
-    commitDriverStats({
-      ...driverStats,
-      xp: driverStats.xp + 5,
-    });
-    showToast(lang === 'fi' ? '+5 XP · Hinta vahvistettu oikeaksi' : '+5 XP · Confirmed accurate');
-  };
-
-  const handleFlagPrice = (stationId: string) => {
-    if (!requireVerifiedAuth('vote')) return;
-    if (supabaseUserId) {
-      void voteStationPriceInSupabase({ stationId, fuelType, vote: 'wrong' }).then((res) => {
-        if (res.error === 'email_not_verified') {
-          showToast(
-            lang === 'fi'
-              ? 'Vahvista sähköpostisi ensin sähköpostiisi lähetetystä linkistä.'
-              : 'Verify your email first using the link sent to your inbox.'
-          );
-          return;
-        }
-        if (res.error === 'already_voted') {
-          showToast(
-            lang === 'fi'
-              ? 'Olet jo ilmiantanut tämän hinnan'
-              : 'You already flagged this price update'
-          );
-          return;
-        }
-        void hydrateCloudUser();
-      });
+    const reloaded = live.refreshStation(stationId);
+    if (!answer.ok) {
+      explainRefusal(answer.error, 'vote');
+      return;
     }
-    const targetEval = allEvaluated.find((e) => e.station.id === stationId);
-    const wasSuspectedTroll = targetEval?.antiTroll.status === 'suspected_troll';
-    const currentEntry = targetEval?.priceEntry;
-    const nextFlags = (currentEntry?.flags ?? 0) + 1;
-    const hitRejectionThreshold =
-      Boolean(currentEntry) &&
-      nextFlags >= 3 &&
-      nextFlags > (currentEntry?.confirmations ?? 0);
 
-    const offendingReporter = currentEntry?.reporter ?? '';
-    const floor = fuelType === 'RE85' ? 1.05 : 1.45;
-    const canRollbackToPrevious =
-      hitRejectionThreshold &&
-      typeof currentEntry?.previousPrice === 'number' &&
-      currentEntry.previousPrice >= floor &&
-      Math.abs(currentEntry.previousPrice - currentEntry.price) >= 0.005;
-
-    updateStationById(stationId, (s) => {
-      const cur = s.prices[fuelType];
-      if (!cur) return s;
-
-      // Once a reported price hits 3+ downvotes, roll back the bad price while keeping the station visible on the map!
-      if (canRollbackToPrevious) {
-        return {
-          ...s,
-          prices: {
-            ...s.prices,
-            [fuelType]: {
-              ...cur,
-              price: cur.previousPrice,
-              flags: 0,
-              confirmations: Math.max(1, cur.confirmations),
-              reporter: lang === 'fi' ? 'Palautettu hinta' : 'Restored previous',
-              reporterTrust: 82,
-              source: 'station_feed',
-              photoVerified: false,
-            },
-          },
-        };
-      }
-
-      return {
-        ...s,
-        prices: {
-          ...s.prices,
-          [fuelType]: {
-            ...cur,
-            flags: cur.flags + 1,
-          },
-        },
-      };
-    });
-
-    // Issue a formal Warning -> Photo-Only -> 24h Reporting Ban strike to the reporter who posted the bad price
-    let strikeToastText: string | null = null;
-    if (hitRejectionThreshold && offendingReporter && offendingReporter !== 'Restored previous' && offendingReporter !== 'Palautettu hinta') {
-      const { nextLedger, record } = issueReporterStrike(
-        reporterStrikes,
-        offendingReporter,
-        `Downvoted ${nextFlags} times at ${targetEval?.station.name ?? stationId}`
+    const xp = answer.xp_awarded;
+    const event = { xpGained: xp, subtitle: getCleanStationTitle(station), reasons: [] };
+    if (vote === 'accurate') {
+      say(`+${xp} XP · Hinta vahvistettu oikeaksi`, `+${xp} XP · Confirmed accurate`);
+      void celebrate(
+        { ...event, title: lang === 'fi' ? 'Hinta vahvistettu!' : 'Price confirmed!' },
+        { onlyNews: true }
       );
-      setReporterStrikes(nextLedger);
-      const standing = getReporterStanding(record, lang);
-      strikeToastText =
-        standing.level === 'restricted'
+    } else if (!answer.rolled_back) {
+      const flags = `${answer.flags ?? voted.flags + 1}/${flagsUntilRejected(voted.confirmations)}`;
+      say(
+        `+${xp} XP · Merkitty vääräksi (${flags} ennen poistoa)`,
+        `+${xp} XP · Marked wrong (${flags} before it is removed)`
+      );
+      void celebrate(
+        { ...event, title: lang === 'fi' ? 'Väärä hinta ilmiannettu!' : 'Wrong price flagged!' },
+        { onlyNews: true }
+      );
+    } else {
+      // Without a valid earlier price the server leaves the wrong one in place, marked as wrong
+      const current = (await reloaded)?.find((change) => change.fuelType === fuelType);
+      const isGone = current !== undefined && current.entry?.price !== voted.price;
+      void celebrate({
+        ...event,
+        title: isGone
           ? lang === 'fi'
-            ? `Väärä hinta kumottu · ${offendingReporter} asetettu 24 t ilmoituskieltoon (${record.strikes}/3)`
-            : `Bad price removed · ${offendingReporter} restricted from reporting for 24h (${record.strikes}/3)`
-          : standing.level === 'photo_only'
-          ? lang === 'fi'
-            ? `Väärä hinta kumottu · ${offendingReporter} rajoitettu vain kuva-OCR:ään (${record.strikes}/3)`
-            : `Bad price removed · ${offendingReporter} restricted to Photo OCR only (${record.strikes}/3)`
+            ? 'Väärä hinta poistettu!'
+            : 'Wrong price removed!'
           : lang === 'fi'
-          ? `Väärä hinta kumottu · ${offendingReporter} sai varoituksen (1/3)`
-          : `Bad price removed · ${offendingReporter} issued a warning (1/3 strikes)`;
-    }
-
-    const owned = new Set<BadgeId>(driverStats.unlockedBadges);
-    const newlyUnlocked: BadgeId[] = [];
-    let xpGain = wasSuspectedTroll || hitRejectionThreshold ? 40 : 15;
-    if (!owned.has('troll_slayer')) {
-      owned.add('troll_slayer');
-      newlyUnlocked.push('troll_slayer');
-      xpGain += 35;
-    }
-
-    const before = getDriverProgress(driverStats.xp);
-    const after = getDriverProgress(driverStats.xp + xpGain);
-    commitDriverStats({
-      ...driverStats,
-      xp: driverStats.xp + xpGain,
-      trollsFlaggedCount: driverStats.trollsFlaggedCount + 1,
-      unlockedBadges: Array.from(owned),
-    });
-
-    if (strikeToastText) {
-      showToast(strikeToastText);
-    }
-
-    if (wasSuspectedTroll || hitRejectionThreshold || newlyUnlocked.length > 0) {
-      const divisionChanged =
-        after.tier.id !== before.tier.id || after.division !== before.division;
-      playCelebrationFeedback('major', soundEnabled);
-      setCelebration({
-        id: Date.now(),
-        xpGained: xpGain,
-        title: hitRejectionThreshold
-          ? lang === 'fi'
-            ? 'Väärä hinta kumottu & ilmoittajaa varoitettu!'
-            : 'Bad price rolled back & reporter warned!'
-          : lang === 'fi'
-          ? 'Trollihinta ilmiannettu!'
-          : 'Suspicious price flagged!',
-        subtitle: targetEval ? getCleanStationTitle(targetEval.station) : '',
+          ? 'Hinta todettu vääräksi!'
+          : 'Price rejected as wrong!',
         reasons: [
-          hitRejectionThreshold && offendingReporter
-            ? lang === 'fi'
-              ? `${offendingReporter}: varoitus / rajoitus päivitetty`
-              : `${offendingReporter}: strike issued`
-            : wasSuspectedTroll
-            ? lang === 'fi'
-              ? 'Trollintappaja (+40 XP)'
-              : 'Troll hunter (+40 XP)'
-            : lang === 'fi'
-            ? 'Hintailmianto (+15 XP)'
-            : 'Price report flag (+15 XP)',
+          lang === 'fi'
+            ? `${voted.reporter} sai varoituksen väärästä hinnasta`
+            : `${voted.reporter} was warned for the wrong price`,
         ],
-        leveledUp: after.level > before.level,
-        newLevel: after.level,
-        promotedTier: divisionChanged ? after.tier.id : undefined,
-        promotedLabel: divisionChanged
-          ? lang === 'fi'
-            ? after.fullTierLabelFi
-            : after.fullTierLabelEn
-          : undefined,
-        unlockedBadges: newlyUnlocked,
       });
-    } else {
-      showToast(
-        lang === 'fi'
-          ? `+${xpGain} XP · Ilmiannettu vääräksi (${nextFlags}/3 ennen kumoamista)`
-          : `+${xpGain} XP · Flagged wrong (${nextFlags}/3 before rollback & reporter strike)`
-      );
     }
   };
 
-  const handleSubmitReport = (payload: {
-    stationId: string;
-    primaryFuelType: FuelType;
-    updates: PriceGradeUpdate[];
-    photoVerified: boolean;
-    gpsVerified: boolean;
-  }) => {
-    if (payload.updates.length === 0) return;
-    if (!requireVerifiedAuth('report', payload.stationId)) return;
-    if (currentUserStanding.level === 'restricted') {
-      showToast(currentUserStanding.message);
-      return;
-    }
-    if (currentUserStanding.level === 'photo_only' && !payload.photoVerified) {
-      showToast(currentUserStanding.message);
-      return;
-    }
-
-    const targetStation = stations.find((s) => s.id === payload.stationId);
-    const prevUpdatedAt = targetStation?.prices[payload.primaryFuelType]?.updatedAt;
-
-    if (supabaseUserId) {
-      void submitPriceReportToSupabase({
-        stationId: payload.stationId,
-        updates: payload.updates,
-        photoVerified: payload.photoVerified,
-        gpsVerified: payload.gpsVerified,
-      }).then((res) => {
-        if (res.ok) {
-          void hydrateCloudUser();
-          void fetchLiveLeaderboardProfiles(25).then(setLiveLeaderboardDrivers);
-          void fetchLiveStationMayorsFromSupabase().then(setLiveMayors);
-          void fetch14DayPriceHistoryFromSupabase(fuelType).then(setLiveCycleHistory);
-        } else if (res.error === 'email_not_verified') {
-          showToast(
-            lang === 'fi'
-              ? 'Vahvista sähköpostisi ensin sähköpostiisi lähetetystä linkistä.'
-              : 'Verify your email first using the link sent to your inbox.'
-          );
-        } else if (res.error === 'rate_limited') {
-          showToast(
-            lang === 'fi'
-              ? 'Liian monta päivitystä lyhyessä ajassa — odota hetki.'
-              : 'Too many reports in a short time — please wait a few minutes.'
-          );
-        }
-      });
-    }
-
-    const anySuspectedTroll = payload.updates.some(
-      (u) => u.price < (u.fuelType === 'RE85' ? 1.05 : 1.5)
-    );
-    if (anySuspectedTroll) {
-      const { nextLedger, record } = issueReporterStrike(
-        reporterStrikes,
-        currentUserHandle,
-        'Submitted obvious fake outlier price'
-      );
-      setReporterStrikes(nextLedger);
-      const standing = getReporterStanding(record, lang);
-      showToast(
-        standing.level === 'restricted'
-          ? lang === 'fi'
-            ? `Väärä hinta hylätty · Ilmoituskielto 24 t (${record.strikes}/3 varoitusta)`
-            : `Fake price blocked · Reporting restricted for 24h (${record.strikes}/3 strikes)`
-          : standing.level === 'photo_only'
-          ? lang === 'fi'
-            ? `Väärä hinta hylätty · Rajoitettu vain kuva-OCR:ään (${record.strikes}/3)`
-            : `Fake price blocked · Restricted to Photo OCR only (${record.strikes}/3 strikes)`
-          : lang === 'fi'
-          ? `Väärä hinta hylätty · Varoitus (1/3) — toistuvat väärät hinnat johtavat estoon`
-          : `Fake price blocked · Warning (1/3 strikes) — repeated false reports restrict your account`
-      );
-      return;
-    }
-
-    updateStationById(payload.stationId, (s) => {
-      const nextPrices = { ...s.prices };
-      const nowIso = new Date().toISOString();
-      for (const upd of payload.updates) {
-        const existing = s.prices[upd.fuelType];
-        nextPrices[upd.fuelType] = {
-          price: upd.price,
-          previousPrice: existing?.price ?? upd.price,
-          updatedAt: nowIso,
-          reporter: currentUserHandle,
-          reporterTrust: payload.photoVerified
-            ? Math.max(92, driverProgress.trustScore)
-            : driverProgress.trustScore,
-          confirmations: payload.photoVerified ? 1 : 0,
-          flags: 0,
-          photoVerified: payload.photoVerified,
-          gpsVerified: payload.gpsVerified,
-          source: payload.photoVerified ? 'photo_ocr' : 'community',
-        };
+  /** Returns why the report was not published, or null when it was. */
+  const handleSubmitReport = async (report: PriceReport): Promise<string | null> => {
+    const { stationId, primaryFuelType, updates } = report;
+    const answer = await submitPriceReport(report);
+    void live.refreshStation(stationId);
+    if (!answer.ok) {
+      if (answer.error === 'auth_required') {
+        setReportOpen(false);
+        explainRefusal('auth_required', 'report', stationId);
+        return null;
       }
-      return {
-        ...s,
-        prices: nextPrices,
-      };
-    });
-
-    setFuelType(payload.primaryFuelType);
-    setSelectedStationId(payload.stationId);
-    if (targetStation) {
-      setFocusTarget({
-        lat: targetStation.lat,
-        lng: targetStation.lng,
-        zoom: 16.4,
-        preserveCloserZoom: true,
-        ts: Date.now(),
-      });
+      // A refusal can come with a warning, which changes what the driver may do next
+      void driverStore.refreshDriver().catch(() => {});
+      const problem =
+        answer.error !== 'no_answer'
+          ? describeServerError(answer.error, lang)
+          : lang === 'fi'
+          ? 'Palvelin ei vastannut. Hinta on silti voinut tallentua: katso aseman hinnat ennen kuin yrität uudelleen.'
+          : 'The server did not answer. The price may have been saved anyway: check the station before you try again.';
+      // The form shows it, unless the driver has closed it meanwhile
+      if (!reportOpenRef.current) showToast(problem);
+      return problem;
     }
 
-    // Award XP, check 2x Stale Bounty, New Town, Station Crown, Quests, League & 4-Star Badges!
-    const primaryUpd = payload.updates[0];
-    const xpOutcome = awardPriceReportXp({
-      station: targetStation,
-      gradesCount: payload.updates.length,
-      reportedPriceEur: primaryUpd?.price,
-      localMedianEur: radarAnalysis.localMedianNow,
-      photoVerified: payload.photoVerified,
-      gpsVerified: payload.gpsVerified,
-      previousUpdatedAtIso: prevUpdatedAt,
-      currentStats: driverStats,
-      lang,
-    });
-    commitDriverStats(xpOutcome.nextStats);
+    setReportOpen(false);
+    setFuelType(primaryFuelType);
+    handleSelectStation(stationId);
+    setOwnReportCount((n) => n + 1);
+    void loadLeaderboard().catch(() => {});
 
-    const isMajorEvent = Boolean(
-      xpOutcome.promotedTier ||
-        xpOutcome.leveledUp ||
-        xpOutcome.claimedMayorStation ||
-        xpOutcome.newTownUnlocked ||
-        xpOutcome.completedQuests.length > 0
-    );
-    playCelebrationFeedback(isMajorEvent ? 'major' : 'xp', soundEnabled);
-
-    const single = payload.updates[0];
-    const fmt = formatPriceNum(single.price, lang);
-    const stationLabel = targetStation ? getCleanStationTitle(targetStation) : '';
-    setCelebration({
-      id: Date.now(),
-      xpGained: xpOutcome.totalXp,
-      title: xpOutcome.claimedMayorStation
-        ? lang === 'fi'
-          ? 'Olet nyt aseman kuningas!'
-          : 'King of the Pump claimed!'
-        : xpOutcome.promotedLabel
-        ? lang === 'fi'
-          ? `Ylennys: ${xpOutcome.promotedLabel}!`
-          : `Promoted to ${xpOutcome.promotedLabel}!`
-        : xpOutcome.isStaleBounty
-        ? lang === 'fi'
-          ? '2× Palkkioasema päivitetty!'
-          : '2× Stale Bounty claimed!'
-        : lang === 'fi'
-        ? 'Kiitos päivityksestä!'
-        : 'Price published — nice work!',
-      subtitle:
-        payload.updates.length > 1
+    const station = stations.find((s) => s.id === stationId);
+    const stationLabel = station ? getCleanStationTitle(station) : '';
+    const [first] = updates;
+    void celebrate(
+      {
+        xpGained: answer.xp_awarded,
+        title: answer.is_stale_bounty
           ? lang === 'fi'
-            ? `${stationLabel} · ${payload.updates.length} polttoainehintaa`
-            : `${stationLabel} · ${payload.updates.length} fuel grades updated`
-          : `${stationLabel} · ${FUEL_LABELS[single.fuelType].short} ${fmt} €/L`,
-      reasons: xpOutcome.reasons,
-      leveledUp: xpOutcome.leveledUp,
-      newLevel: xpOutcome.newLevel,
-      promotedTier: xpOutcome.promotedTier,
-      promotedLabel: xpOutcome.promotedLabel,
-      newTownUnlocked: xpOutcome.newTownUnlocked,
-      claimedMayorStation: xpOutcome.claimedMayorStation,
-      completedQuests: xpOutcome.completedQuests,
-      unlockedBadges: xpOutcome.newlyUnlockedBadges,
-      isBounty: xpOutcome.isStaleBounty,
-    });
+            ? 'Palkkioasema päivitetty!'
+            : 'Stale Bounty claimed!'
+          : lang === 'fi'
+          ? 'Kiitos päivityksestä!'
+          : 'Price published — nice work!',
+        subtitle:
+          updates.length > 1
+            ? lang === 'fi'
+              ? `${stationLabel} · ${updates.length} polttoainehintaa`
+              : `${stationLabel} · ${updates.length} fuel grades updated`
+            : `${stationLabel} · ${FUEL_LABELS[first.fuelType].short} ${formatPriceNum(first.price, lang)} €/L`,
+        reasons: explainReportXp(
+          { ...report, grades: updates.length, wasStale: answer.is_stale_bounty },
+          lang
+        ),
+        newTownUnlocked: answer.new_town_unlocked ?? undefined,
+        isBounty: answer.is_stale_bounty,
+      },
+      { stationId }
+    );
+    return null;
   };
 
-  const handleRequestBrowserNotifications = async () => {
-    if (!('Notification' in window)) {
-      showToast(
-        lang === 'fi'
-          ? 'Selainilmoitukset eivät ole tuettuja tässä selaimessa.'
-          : 'Browser notifications are not supported here.'
-      );
+  const handleToggleNotifications = async (on: boolean) => {
+    const save = (browserNotificationsEnabled: boolean) =>
+      updateGarage((g) => ({ alertSettings: { ...g.alertSettings, browserNotificationsEnabled } }));
+    if (!on) {
+      save(false);
+      say('Ilmoitukset pois päältä', 'Notifications off');
       return;
     }
-    const perm = await Notification.requestPermission();
-    if (perm === 'granted') {
-      setAlertSettings((prev) => ({ ...prev, browserNotificationsEnabled: true }));
-      showToast(lang === 'fi' ? 'Push-hälytykset käytössä' : 'Push alerts enabled');
+    if (!('Notification' in window)) {
+      say('Tämä selain ei tue ilmoituksia.', 'This browser does not support notifications.');
+      return;
+    }
+    if ((await Notification.requestPermission()) === 'granted') {
+      save(true);
+      say('Ilmoitukset päällä', 'Notifications on');
     } else {
-      showToast(
-        lang === 'fi' ? 'Ilmoituslupa evättiin selaimessa.' : 'Notification permission declined.'
+      say('Selain ei antanut lupaa ilmoituksiin.', 'The browser did not allow notifications.');
+    }
+  };
+
+  const handleTogglePureWallet = () => {
+    setPureWalletMath(!pureWalletMath);
+    if (pureWalletMath && activeCar.hourlyTimeValueEur === 0) {
+      say(
+        'Ajoajan arvo on 0 €/h. Muuta sitä autotallissa.',
+        'Your driving time value is €0/h. Change it in the garage.'
       );
     }
   };
 
   const handleResetPreferences = () => {
-    setStationOverrides({});
+    driverStore.resetGarage();
     setExtraOsmStations([]);
-    setCars(DEFAULT_CARS);
-    setActiveCarId(DEFAULT_CARS[0].id);
-    setFuelType(DEFAULT_CARS[0].fuelType);
-    setWallet(DEFAULT_LOYALTY_WALLET);
-    setAlertSettings(DEFAULT_ALERT_SETTINGS);
     setActiveRoute(null);
-    setAlertBanner(null);
     setSelectedStationId(null);
     setMapLayerMode('standard');
     setEasyRead(false);
@@ -1877,20 +1475,10 @@ export function App() {
     setExperienceMode('simple');
     setPureWalletMath(true);
     setFillScale('full');
-    setFavoriteStationIds([]);
-    setFillUpLogs([]);
-    if (!account) {
-      setStoredDriverStats(DEFAULT_DRIVER_STATS);
-    }
-    setReporterStrikes({});
     setHasExplicitLang(false);
     const detectedLang = detectBrowserLanguage();
     setLangState(detectedLang);
-    try {
-      localStorage.removeItem(STORAGE_KEYS.lang);
-    } catch {
-      // ignore
-    }
+    localStore.remove(STORAGE_KEYS.lang);
     applyTheme('system');
     showToast(detectedLang === 'fi' ? 'Asetukset palautettu' : 'Preferences reset');
   };
@@ -1904,7 +1492,8 @@ export function App() {
     { id: 'garage', label: t.navGarage, Icon: CarProfileIcon },
   ];
 
-  const mobileNavItems = navItems.filter((n) => n.id !== 'ranks');
+  // Signed-in drivers open the ranks from their level in the header
+  const mobileNavItems = account ? navItems.filter((n) => n.id !== 'ranks') : navItems;
 
   const favoriteEvaluated = useMemo(
     () =>
@@ -1913,6 +1502,8 @@ export function App() {
         .filter((e): e is EvaluatedStation => Boolean(e)),
     [favoriteStationIds, allEvaluated]
   );
+
+  const dismissCelebration = useCallback(() => setCelebration(null), []);
 
   const bestStation = evaluatedStations.find((e) => e.isBestDeal) ?? null;
   const beatenCheaper = useMemo(
@@ -1943,6 +1534,14 @@ export function App() {
     showTopPickHero && exploreSort === 'best' && bestStation
       ? exploreStations.filter((s) => s.station.id !== bestStation.station.id)
       : exploreStations;
+  const listLabel =
+    activeTab === 'route'
+      ? activeRoute
+        ? t.mapToggleList(routeDisplayStations.length)
+        : t.navRoute
+      : t.mapToggleList(
+          experienceMode === 'simple' && !activeRoute ? null : exploreListItems.length
+        );
 
   return (
     <div className="h-dvh flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
@@ -1967,9 +1566,9 @@ export function App() {
             onClick={handleRequestGps}
             className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2 -ml-1.5 rounded-md text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer max-w-[200px]"
             title={
-              locationMode === 'gps'
-                ? 'Live GPS active — click to refresh'
-                : 'Click to detect your live GPS location'
+              lang === 'fi'
+                ? 'Paikanna uudelleen'
+                : 'Find my location again'
             }
           >
             {locationMode === 'locating' ? (
@@ -1988,7 +1587,7 @@ export function App() {
         {/* Center: Classic Borderless Fuel Grade Tabs with Crisp Underline */}
         <div
           role="group"
-          aria-label="Fuel grade"
+          aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
           className="hidden md:flex items-center gap-1 h-full"
         >
           {(Object.keys(FUEL_LABELS) as FuelType[]).map((f) => {
@@ -2021,13 +1620,13 @@ export function App() {
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => setActiveTab('garage')}
+            onClick={() => openTab('garage')}
             className="hidden xl:inline-flex items-center gap-2 px-2.5 h-9 rounded-lg text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             title={lang === 'fi' ? 'Vaihda auto Autotallissa' : 'Switch vehicle in Garage'}
           >
             <Car className="w-3.5 h-3.5 text-[var(--text-muted)]" />
             <span>
-              {activeCar.make} {activeCar.model}
+              {carTitle(activeCar, lang)}
             </span>
           </button>
 
@@ -2035,10 +1634,7 @@ export function App() {
           {account ? (
             <button
               type="button"
-              onClick={() => {
-                setActiveTab('ranks');
-                setPanelCollapsed(false);
-              }}
+              onClick={() => openTab('ranks')}
               title={
                 lang === 'fi'
                   ? `${driverProgress.fullTierLabelFi} · ${driverProgress.xp} XP — avaa viikkolista & merkit`
@@ -2068,11 +1664,7 @@ export function App() {
           ) : (
             <button
               type="button"
-              onClick={() => {
-                setPendingReportStationId(undefined);
-                setAuthDialogReason('general');
-                setAuthDialogOpen(true);
-              }}
+              onClick={() => askToSignIn('general')}
               className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold border transition-colors cursor-pointer bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-primary)]"
             >
               <SignInIcon size={15} weight="bold" className="text-[var(--accent-primary)]" />
@@ -2083,7 +1675,7 @@ export function App() {
           {/* Mobile-only Settings shortcut (desktop uses bottom-left rail Settings) */}
           <button
             type="button"
-            onClick={() => setActiveTab('settings')}
+            onClick={() => openTab('settings')}
             aria-label={t.navSettings}
             className={`md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg transition-colors cursor-pointer ${
               activeTab === 'settings'
@@ -2105,17 +1697,22 @@ export function App() {
         </div>
       </header>
 
-      {/* Live Price-Hike Early-Warning Banner */}
       {alertBanner && (
         <div
           role="alert"
-          className="shrink-0 z-20 flex items-center justify-between gap-3 px-4 py-2.5 bg-[#B91C1C] text-white text-xs"
+          className={`shrink-0 z-20 flex items-center justify-between gap-3 px-4 py-2.5 text-white text-xs ${
+            alertBanner.isGoodNews ? 'bg-[#166534]' : 'bg-[#B91C1C]'
+          }`}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <Flame className="w-4 h-4 shrink-0" />
-            <div className="min-w-0 truncate">
-              <strong className="font-bold mr-1.5">{alertBanner.title}:</strong>
-              <span className="opacity-95">{alertBanner.message}</span>
+            {alertBanner.isGoodNews ? (
+              <TrendingDown className="w-4 h-4 shrink-0" />
+            ) : (
+              <Flame className="w-4 h-4 shrink-0" />
+            )}
+            <div className="min-w-0 leading-snug">
+              <strong className="font-bold mr-1.5">{alertBanner.title}</strong>
+              <span>{alertBanner.message}</span>
             </div>
           </div>
 
@@ -2124,18 +1721,18 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab('map');
-                  handleSelectStation(alertBanner.stationId!);
+                  showStationOnMap(alertBanner.stationId!);
+                  priceAlerts.close();
                 }}
-                className="px-2.5 py-1 rounded-md bg-white text-[#991B1B] font-semibold hover:brightness-95 cursor-pointer"
+                className="px-2.5 py-1 rounded-md bg-white text-[#111827] font-semibold hover:brightness-95 cursor-pointer"
               >
-                {lang === 'fi' ? 'Avaa asema' : 'Open holdout'}
+                {lang === 'fi' ? 'Avaa asema' : 'Open station'}
               </button>
             )}
             <button
               type="button"
-              onClick={() => setAlertBanner(null)}
-              aria-label="Dismiss alert"
+              onClick={priceAlerts.close}
+              aria-label={lang === 'fi' ? 'Sulje hälytys' : 'Dismiss alert'}
               className="p-1 rounded-md hover:bg-white/15 cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -2148,7 +1745,7 @@ export function App() {
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         {/* Desktop Left Navigation Rail — Premium Phosphor Duotone Cockpit Rail */}
         <nav
-          aria-label="Primary navigation"
+          aria-label={lang === 'fi' ? 'Päävalikko' : 'Primary navigation'}
           className="hidden md:flex flex-col items-center justify-between w-[88px] shrink-0 py-4 px-2 bg-[var(--bg-surface)] border-r border-[var(--border-subtle)]"
         >
           <div className="flex flex-col items-center gap-1.5 w-full">
@@ -2218,7 +1815,7 @@ export function App() {
               <span className="leading-[1.35] truncate max-w-full">{t.navSettings}</span>
               {account && (
                 <span
-                  aria-label="Signed in"
+                  aria-label={lang === 'fi' ? 'Kirjautunut' : 'Signed in'}
                   className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-[var(--signal-best)]"
                 />
               )}
@@ -2241,7 +1838,7 @@ export function App() {
             <button
               type="button"
               onClick={handleRequestGps}
-              className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-semibold max-w-[160px] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-semibold min-w-0 max-w-[160px] cursor-pointer"
             >
               {locationMode === 'locating' ? (
                 <Loader2 className="w-3.5 h-3.5 text-[var(--accent-primary)] animate-spin shrink-0" />
@@ -2257,12 +1854,17 @@ export function App() {
               <span className="truncate">{locationLabel}</span>
             </button>
 
-            <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--bg-elevated)]">
+            <div
+              role="group"
+              aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
+              className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--bg-elevated)] shrink-0"
+            >
               {(Object.keys(FUEL_LABELS) as FuelType[]).map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setFuelType(f)}
+                  aria-pressed={fuelType === f}
                   className={`px-2 h-7 rounded-md text-[11px] font-semibold cursor-pointer ${
                     fuelType === f
                       ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
@@ -2275,12 +1877,20 @@ export function App() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto">
+          <div
+            className={`flex-1 overflow-y-auto ${
+              activeTab === 'map' || activeTab === 'route' ? 'pb-24 md:pb-0' : ''
+            }`}
+          >
+            {live.status === 'offline' && activeTab !== 'garage' && activeTab !== 'settings' && (
+              <ConnectionNotice hasPrices={livePriceCount > 0} onRetry={live.retry} lang={lang} />
+            )}
+
             {activeTab === 'map' && (
               <>
                 {/* Top Explore Mode Bar: Simple ("Just take me there") vs Pro ("Nerd telemetry") + Pure € / + Time */}
                 {!activeRoute && (
-                  <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-2">
+                  <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-2">
                     <div
                       role="group"
                       aria-label={lang === 'fi' ? 'Näkymätila' : 'View mode'}
@@ -2355,7 +1965,7 @@ export function App() {
 
                       <button
                         type="button"
-                        onClick={() => setPureWalletMath((v) => !v)}
+                        onClick={handleTogglePureWallet}
                         title={
                           lang === 'fi'
                             ? 'Pelkkä € laskee tankkauksen + edestakaisen ajon bensan. + Aika lisää myös ajoajan arvon Autotallista.'
@@ -2390,7 +2000,7 @@ export function App() {
                 {!activeRoute && favoriteEvaluated.length > 0 && (
                   <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-1.5">
                     <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)]">
-                      <Star size={12} weight="fill" className="text-amber-400" />
+                      <Star size={12} weight="fill" className="text-[var(--signal-gold)]" />
                       <span>{lang === 'fi' ? 'Suosikkiasemat' : 'Favorite stations'}</span>
                     </div>
                     <div className="flex gap-1.5 overflow-x-auto pb-0.5">
@@ -2531,12 +2141,21 @@ export function App() {
                   </div>
                 ) : experienceMode === 'simple' && !activeRoute && !bestStation ? (
                   <div>
+                    {live.status === 'connecting' && (
+                      <div
+                        role="status"
+                        className="flex items-center gap-2 px-4 py-5 border-b border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)]"
+                      >
+                        <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-primary)]" />
+                        <span>{lang === 'fi' ? 'Ladataan live-hintoja…' : 'Loading live prices…'}</span>
+                      </div>
+                    )}
+
+                    {live.status === 'connected' && (
                     <section className="px-4 py-5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/45 space-y-3">
                       <div>
                         <div className="text-xs font-bold text-[var(--accent-primary)]">
-                          {lang === 'fi'
-                            ? `${FUEL_LABELS[fuelType].short} · ${locationLabel}`
-                            : `${FUEL_LABELS[fuelType].short} · ${locationLabel}`}
+                          {FUEL_LABELS[fuelType].short} · {locationLabel}
                         </div>
                         <h2 className="text-[18px] font-bold tracking-tight text-[var(--text-primary)] mt-1 leading-snug">
                           {lang === 'fi'
@@ -2563,6 +2182,7 @@ export function App() {
                         </span>
                       </button>
                     </section>
+                    )}
 
                     {nearestStationsPreview.length > 0 && (
                       <section className="px-4 py-4 space-y-2.5">
@@ -2579,15 +2199,17 @@ export function App() {
                           {nearestStationsPreview.map((item) => {
                             const mins = estimateOneWayMinutes(item.distanceKm);
                             return (
-                              <button
+                              <div
                                 key={item.station.id}
-                                type="button"
-                                onClick={() => handleSelectStation(item.station.id)}
                                 onMouseEnter={() => setHoveredStationId(item.station.id)}
                                 onMouseLeave={() => setHoveredStationId(null)}
-                                className="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer text-left"
+                                className="flex items-center gap-2 pr-3 hover:bg-[var(--bg-elevated)] transition-colors"
                               >
-                                <div className="flex items-center gap-2.5 min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectStation(item.station.id)}
+                                  className="flex-1 min-w-0 flex items-center gap-2.5 pl-3 py-2.5 cursor-pointer text-left"
+                                >
                                   <ChainBadge brand={item.station.brand} size="sm" />
                                   <div className="min-w-0">
                                     <div className="text-xs font-bold text-[var(--text-primary)] truncate">
@@ -2597,11 +2219,16 @@ export function App() {
                                       {t.minDrive(mins)} · {formatKm(item.distanceKm, lang)}
                                     </div>
                                   </div>
-                                </div>
-                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] shrink-0">
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openReportFlow(item.station.id)}
+                                  aria-label={`${lang === 'fi' ? 'Ilmoita hinta' : 'Report price'}: ${item.station.name}`}
+                                  className="px-2.5 h-7 rounded-md text-[11px] font-semibold bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 cursor-pointer transition-colors"
+                                >
                                   {lang === 'fi' ? 'Ilmoita' : 'Report'}
-                                </span>
-                              </button>
+                                </button>
+                              </div>
                             );
                           })}
                         </div>
@@ -2686,7 +2313,7 @@ export function App() {
                   {!activeRoute && (
                     <div
                       role="group"
-                      aria-label="Sort stations"
+                      aria-label={lang === 'fi' ? 'Järjestä asemat' : 'Sort stations'}
                       className="grid grid-cols-3 p-0.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
                     >
                       {(
@@ -2887,13 +2514,7 @@ export function App() {
                   t={t}
                   onBuildRoute={handleBuildRoute}
                   onUpdateMaxDetour={handleUpdateMaxDetour}
-                  onClearRoute={() => {
-                    setActiveRoute(null);
-                    setRouteSegment('any');
-                    setRouteRangeKm(null);
-                    setRoutePerks([]);
-                    showToast(lang === 'fi' ? 'Reitti tyhjennetty' : 'Cleared route');
-                  }}
+                  onClearRoute={handleClearRoute}
                   onRemoveRecentRoute={(id) =>
                     setRecentRoutes((prev) => prev.filter((r) => r.id !== id))
                   }
@@ -2960,16 +2581,13 @@ export function App() {
                 fuelType={fuelType}
                 car={activeCar}
                 radar={radarAnalysis}
-                history={liveCycleHistory}
+                history={priceHistory}
                 nearbyEvaluated={allEvaluated}
                 alertSettings={alertSettings}
                 lang={lang}
-                onUpdateAlertSettings={setAlertSettings}
-                onSelectStation={(id) => {
-                  setActiveTab('map');
-                  handleSelectStation(id);
-                }}
-                onRequestBrowserNotifications={handleRequestBrowserNotifications}
+                onUpdateAlertSettings={handleUpdateAlertSettings}
+                onSelectStation={showStationOnMap}
+                onToggleNotifications={(on) => void handleToggleNotifications(on)}
               />
             )}
 
@@ -2979,24 +2597,17 @@ export function App() {
                 driverStats={driverStats}
                 userStanding={currentUserStanding}
                 allStations={stations}
-                locationLabel={locationLabel}
+                city={userCity}
                 nearbyEvaluated={allEvaluated}
-                liveLeaderboardDrivers={liveLeaderboardDrivers}
-                liveMayors={liveMayors}
+                liveLeaderboardDrivers={leaderboard}
+                crownsHeld={crownsHeld}
+                pricesLoaded={live.status === 'connected' || livePriceCount > 0}
                 soundEnabled={soundEnabled}
                 onToggleSound={() => setSoundEnabled((v) => !v)}
                 lang={lang}
-                onUploadAvatar={(url) => void handleUploadAvatar(url)}
-                onOpenReportForStation={(id) => openReportFlow(id)}
-                onOpenSettings={() => {
-                  if (!account) {
-                    setPendingReportStationId(undefined);
-                    setAuthDialogReason('general');
-                    setAuthDialogOpen(true);
-                  } else {
-                    setActiveTab('settings');
-                  }
-                }}
+                onChangeAvatar={handleChangeAvatar}
+                onOpenReportForStation={openReportFlow}
+                onSignIn={() => askToSignIn('general')}
               />
             )}
 
@@ -3004,14 +2615,11 @@ export function App() {
               <DiscountsView
                 wallet={wallet}
                 car={activeCar}
-                localMedianPump={radarAnalysis.localMedianNow}
+                usualPrice={carFuelPrice}
                 nearbyEvaluated={allEvaluated}
                 lang={lang}
-                onChangeWallet={setWallet}
-                onSelectStation={(id) => {
-                  setActiveTab('map');
-                  handleSelectStation(id);
-                }}
+                onChangeWallet={(next) => updateGarage({ wallet: next })}
+                onSelectStation={showStationOnMap}
               />
             )}
 
@@ -3019,43 +2627,36 @@ export function App() {
               <GarageView
                 cars={cars}
                 activeCarId={activeCar.id}
-                localMedianPump={radarAnalysis.localMedianNow}
-                fillUpLogs={fillUpLogs}
+                usualPrice={carFuelPrice}
+                countsTime={!pureWalletMath}
+                isSignedIn={account !== null}
+                fillUpLogs={fillUps}
                 lang={lang}
                 onSelectCar={handleSelectCar}
-                onUpdateCar={(updated) => {
-                  setCars((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-                  if (updated.id === activeCar.id && updated.fuelType !== fuelType) {
-                    setFuelType(updated.fuelType);
-                  }
-                }}
+                onUpdateCar={(updated) =>
+                  updateGarage((g) => ({
+                    cars: g.cars.map((c) => (c.id === updated.id ? updated : c)),
+                  }))
+                }
                 onAddCar={(newCar) => {
-                  setCars((prev) => [...prev, newCar]);
-                  setActiveCarId(newCar.id);
-                  setFuelType(newCar.fuelType);
-                  showToast(
-                    lang === 'fi'
-                      ? `Lisätty: ${newCar.make} ${newCar.model}`
-                      : `Added ${newCar.make} ${newCar.model}`
+                  updateGarage((g) => ({ cars: [...g.cars, newCar], activeCarId: newCar.id }));
+                  say(
+                    `Lisätty: ${newCar.make} ${newCar.model}`,
+                    `Added ${newCar.make} ${newCar.model}`
                   );
                 }}
-                onDeleteCar={(id) => {
-                  setCars((prev) => {
-                    const remaining = prev.filter((c) => c.id !== id);
-                    if (activeCarId === id && remaining[0]) {
-                      setActiveCarId(remaining[0].id);
-                      setFuelType(remaining[0].fuelType);
-                    }
-                    return remaining;
-                  });
-                }}
+                onDeleteCar={(id) =>
+                  updateGarage((g) => {
+                    const left = g.cars.filter((c) => c.id !== id);
+                    if (left.length === 0) return {};
+                    return {
+                      cars: left,
+                      activeCarId: g.activeCarId === id ? left[0].id : g.activeCarId,
+                    };
+                  })
+                }
                 onAddFillUpLog={handleAddFillUpLog}
-                onDeleteFillUpLog={(id) => {
-                  setFillUpLogs((prev) => prev.filter((entry) => entry.id !== id));
-                  if (supabaseUserId) {
-                    void deleteFillUpFromSupabase(id);
-                  }
-                }}
+                onDeleteFillUpLog={handleDeleteFillUpLog}
               />
             )}
 
@@ -3063,35 +2664,9 @@ export function App() {
               <SettingsView
                 account={account}
                 driverStats={driverStats}
-                onUpdateHandle={(nextHandle) => {
-                  setAccount((prev) => (prev ? { ...prev, handle: nextHandle } : prev));
-                  if (supabaseUserId) {
-                    void updateSupabaseHandle(supabaseUserId, nextHandle).then((res) => {
-                      if (!res.ok) {
-                        showToast(
-                          lang === 'fi'
-                            ? `Nimimerkki on jo käytössä (${res.error})`
-                            : `Handle unavailable (${res.error})`
-                        );
-                      } else {
-                        void fetchLiveLeaderboardProfiles(25).then(setLiveLeaderboardDrivers);
-                      }
-                    });
-                  }
-                  showToast(
-                    lang === 'fi'
-                      ? `Nimimerkki päivitetty: ${nextHandle}`
-                      : `Driver handle updated to ${nextHandle}`
-                  );
-                }}
-                onUpdateAvatar={(url) => void handleUploadAvatar(url)}
-                onSignOut={() => {
-                  void signOutFromSupabase();
-                  setSupabaseUserId(null);
-                  setAccount(null);
-                  setStoredDriverStats(DEFAULT_DRIVER_STATS);
-                  showToast(lang === 'fi' ? 'Kirjauduttu ulos' : 'Signed out');
-                }}
+                onUpdateHandle={handleChangeHandle}
+                onUpdateAvatar={handleChangeAvatar}
+                onSignOut={handleSignOut}
                 lang={lang}
                 onChangeLang={setLang}
                 easyRead={easyRead}
@@ -3110,13 +2685,13 @@ export function App() {
                 trollCount={trollCount}
                 onChangeHideSuspectedTrolls={setHideSuspectedTrolls}
                 stationCount={stations.length}
-                liveDbStatus={liveDbStatus}
+                liveDbStatus={live.status}
                 livePriceCount={livePriceCount}
-                isCloudSignedIn={Boolean(supabaseUserId)}
                 isSyncingOsm={isSyncingOsm}
-                onRefreshStations={() =>
-                  void handleSyncOsmArea(userLocation.lat, userLocation.lng)
-                }
+                onRefreshStations={() => {
+                  live.refresh();
+                  void handleSyncOsmArea(userLocation.lat, userLocation.lng);
+                }}
                 onResetPreferences={handleResetPreferences}
               />
             )}
@@ -3125,12 +2700,18 @@ export function App() {
 
         {/* Full-Bleed MapLibre Vector Map */}
         <section
-          aria-label="Interactive Finnish fuel price map"
+          aria-label={lang === 'fi' ? 'Polttoaineiden hintakartta' : 'Fuel price map of Finland'}
           className={`${
             mobileShowMap && (activeTab === 'map' || activeTab === 'route')
               ? 'flex'
               : 'hidden md:flex'
           } flex-1 relative min-w-0`}
+          onPointerDownCapture={() => {
+            viewTakenRef.current = true;
+          }}
+          onWheelCapture={() => {
+            viewTakenRef.current = true;
+          }}
         >
           <FuelMap
             stations={mapDisplayStations}
@@ -3138,6 +2719,7 @@ export function App() {
             hoveredStationId={hoveredStationId}
             onSelectStation={handleSelectStation}
             userLocation={userLocation}
+            showUserLocation={locationMode === 'gps'}
             focusTarget={focusTarget}
             activeRoute={activeRoute}
             resolvedTheme={resolvedTheme}
@@ -3146,6 +2728,7 @@ export function App() {
             onRequestGps={handleRequestGps}
             onMapViewportMoved={setMapViewCenter}
             hideSuspiciousPrices={hideSuspectedTrolls}
+            lang={lang}
           />
 
           {/* Google-Maps-Style Desktop Collapse / Expand Handle on the Panel Edge */}
@@ -3186,7 +2769,7 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSelectStation(bestStation.station.id)}
-              className="md:hidden absolute left-3 bottom-4 z-10 flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[var(--bg-surface)]/95 backdrop-blur-sm border border-[var(--border-strong)] shadow-[var(--shadow-lg)] transition cursor-pointer text-left max-w-[calc(100%-24px)]"
+              className="md:hidden absolute left-3 bottom-[92px] z-10 flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[var(--bg-surface)]/95 backdrop-blur-sm border border-[var(--border-strong)] shadow-[var(--shadow-lg)] transition cursor-pointer text-left max-w-[calc(100%-72px)]"
             >
               <span className="w-2 h-2 rounded-full bg-[var(--accent-primary)] shrink-0" />
               <div className="min-w-0">
@@ -3194,7 +2777,7 @@ export function App() {
                   {activeRoute ? t.bestRoutePill : t.bestNetPill}
                 </div>
                 <div className="text-xs font-bold text-[var(--text-primary)] truncate">
-                  {bestStation.station.name} ·{' '}
+                  {getCleanStationTitle(bestStation.station)} ·{' '}
                   <span className="font-telemetry text-[var(--accent-primary)]">
                     {formatPriceNum(bestStation.effectivePrice, lang)} €/L
                   </span>
@@ -3208,24 +2791,26 @@ export function App() {
         {selectedStation && (
           <div className="absolute inset-0 md:inset-y-0 md:left-auto md:right-0 md:w-[380px] z-30 shadow-[var(--shadow-lg)] border-l border-[var(--border-subtle)] bg-[var(--bg-surface)]">
             <StationDetailPanel
+              key={selectedStation.station.id}
               item={selectedStation}
               car={effectiveCar}
               routeMode={Boolean(activeRoute)}
               navApp={navApp}
               isFavorite={favoriteStationIds.includes(selectedStation.station.id)}
-              mayor={getStationMayor(
-                selectedStation.station,
-                driverStats,
-                currentUserHandle,
-                liveMayors[selectedStation.station.id]
+              mayor={
+                liveMayors &&
+                getStationMayor(
+                  liveMayors[selectedStation.station.id],
+                  account?.id ?? null,
+                  driverStats.stationUpdateCounts[selectedStation.station.id] ?? 0
+                )
+              }
+              isSignedIn={account !== null}
+              hasRatedPrice={ratedPrices.has(
+                ratingKey(selectedStation.station.id, selectedStation.priceEntry)
               )}
-              reporterStanding={
-                selectedStation.priceEntry
-                  ? getReporterStanding(
-                      lookupReporterRecord(reporterStrikes, selectedStation.priceEntry.reporter),
-                      lang
-                    )
-                  : undefined
+              isOwnPrice={
+                account !== null && selectedStation.priceEntry?.reporterId === account.id
               }
               lang={lang}
               t={t}
@@ -3234,10 +2819,9 @@ export function App() {
               onShareDeal={(st) => void handleShareDeal(st)}
               onQuickLogFillUp={handleQuickLogFillUp}
               onSelectFuelType={setFuelType}
-              onConfirmPrice={handleConfirmPrice}
-              onFlagPrice={handleFlagPrice}
+              onVote={handleVote}
               onToggleStationPerk={handleToggleStationPerk}
-              onOpenReport={(id) => openReportFlow(id)}
+              onOpenReport={openReportFlow}
             />
           </div>
         )}
@@ -3247,12 +2831,12 @@ export function App() {
           <button
             type="button"
             onClick={() => setMobileShowMap((v) => !v)}
-            className="md:hidden fixed bottom-[76px] left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-2 px-4 h-11 rounded-full text-xs font-semibold bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] shadow-[var(--shadow-lg)] cursor-pointer"
+            className="md:hidden absolute bottom-10 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-2 px-4 h-11 rounded-full text-xs font-semibold bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] shadow-[var(--shadow-lg)] cursor-pointer"
           >
             {mobileShowMap ? (
               <>
                 <List className="w-4 h-4" />
-                <span>{t.mapToggleList(exploreListItems.length)}</span>
+                <span>{listLabel}</span>
               </>
             ) : (
               <>
@@ -3266,8 +2850,8 @@ export function App() {
 
       {/* Mobile Bottom Navigation — Phosphor Duotone */}
       <nav
-        aria-label="Mobile navigation"
-        className="md:hidden shrink-0 z-20 grid grid-cols-5 bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] pb-[env(safe-area-inset-bottom)]"
+        aria-label={lang === 'fi' ? 'Päävalikko' : 'Primary navigation'}
+        className="md:hidden shrink-0 z-20 grid grid-flow-col auto-cols-fr bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] pb-[env(safe-area-inset-bottom)]"
       >
         {mobileNavItems.map(({ id, label, Icon, dot }) => {
           const isActive = activeTab === id;
@@ -3275,10 +2859,7 @@ export function App() {
             <button
               key={id}
               type="button"
-              onClick={() => {
-                setActiveTab(id);
-                setSelectedStationId(null);
-              }}
+              onClick={() => openTab(id)}
               aria-current={isActive ? 'page' : undefined}
               className={`relative flex flex-col items-center justify-center gap-1 min-h-[58px] text-[11px] transition-colors cursor-pointer ${
                 isActive ? 'text-[var(--accent-primary)] font-semibold' : 'text-[var(--text-muted)] font-medium'
@@ -3302,16 +2883,10 @@ export function App() {
         open={reportOpen}
         stations={stations}
         userLocation={activeOrigin}
+        gpsFix={gpsFix}
         initialStationId={reportStationId}
         initialFuelType={fuelType}
         reporterStanding={currentUserStanding}
-        isSignedIn={isVerifiedDriver}
-        onRequireSignIn={() => {
-          setReportOpen(false);
-          setPendingReportStationId(reportStationId);
-          setAuthDialogReason('report');
-          setAuthDialogOpen(true);
-        }}
         lang={lang}
         onClose={() => setReportOpen(false)}
         onSubmitReport={handleSubmitReport}
@@ -3322,23 +2897,18 @@ export function App() {
         open={authDialogOpen}
         reason={authDialogReason}
         lang={lang}
-        onClose={() => setAuthDialogOpen(false)}
+        onClose={() => {
+          setAuthDialogOpen(false);
+          // Closed without signing in: the report is not wanted any more
+          setPendingReport((p) => (p?.signedIn ? p : null));
+        }}
         onAuthenticated={() => {
           setAuthDialogOpen(false);
-          void hydrateCloudUser().then(() => {
-            if (pendingReportStationId !== undefined) {
-              const target = pendingReportStationId;
-              setPendingReportStationId(undefined);
-              setReportStationId(target);
-              setReportOpen(true);
-            }
-          });
+          setPendingReport((p) => p && { ...p, signedIn: true });
         }}
         onPasswordUpdated={() => {
           setAuthDialogOpen(false);
-          showToast(
-            lang === 'fi' ? 'Salasana päivitetty!' : 'Password updated!'
-          );
+          say('Salasana päivitetty!', 'Password updated!');
         }}
       />
 
@@ -3346,7 +2916,7 @@ export function App() {
       <ConfettiBurst
         event={celebration}
         lang={lang}
-        onDismiss={() => setCelebration(null)}
+        onDismiss={dismissCelebration}
       />
 
       {/* Live Status Toast */}

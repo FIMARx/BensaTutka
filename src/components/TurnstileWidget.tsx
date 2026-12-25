@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ShieldCheck, WarningCircle } from '@phosphor-icons/react';
+import { withTimeout } from '../engine/withTimeout';
 import type { Language } from '../i18n/translations';
 
 export const TURNSTILE_SITE_KEY =
@@ -17,7 +18,6 @@ interface TurnstileWidgetProps {
   action: TurnstileAction;
   lang: Language;
   onToken: (token: string | null) => void;
-  onError?: (code?: string) => void;
 }
 
 interface TurnstileApi {
@@ -48,54 +48,31 @@ declare global {
 const TURNSTILE_SCRIPT_SRC =
   'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
-let turnstileScriptPromise: Promise<TurnstileApi> | null = null;
+const LOAD_LIMIT_MS = 12_000;
 
+let loading: Promise<TurnstileApi> | null = null;
+
+/** Rejects when a blocker stops the script or it never answers. The next call then tries again. */
 function loadTurnstileApi(): Promise<TurnstileApi> {
-  if (typeof window === 'undefined') {
-    return Promise.reject(new Error('Turnstile requires a browser environment'));
-  }
-  if (window.turnstile) {
-    return Promise.resolve(window.turnstile);
-  }
-  if (turnstileScriptPromise) {
-    return turnstileScriptPromise;
-  }
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  if (loading) return loading;
 
-  turnstileScriptPromise = new Promise<TurnstileApi>((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      `script[src^="${TURNSTILE_SCRIPT_SRC}"]`
-    );
-
-    const handleReady = () => {
-      if (window.turnstile) {
-        resolve(window.turnstile);
-      } else {
-        turnstileScriptPromise = null;
-        reject(new Error('Cloudflare Turnstile loaded without window.turnstile'));
-      }
-    };
-
-    const handleFail = () => {
-      turnstileScriptPromise = null;
-      reject(new Error('Failed to load Cloudflare Turnstile'));
-    };
-
-    if (existing) {
-      existing.addEventListener('load', handleReady, { once: true });
-      existing.addEventListener('error', handleFail, { once: true });
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = TURNSTILE_SCRIPT_SRC;
-    script.async = true;
-    script.defer = true;
-    script.addEventListener('load', handleReady, { once: true });
-    script.addEventListener('error', handleFail, { once: true });
-    document.head.appendChild(script);
+  const script = document.createElement('script');
+  script.src = TURNSTILE_SCRIPT_SRC;
+  script.async = true;
+  const loaded = new Promise<TurnstileApi>((resolve, reject) => {
+    script.onload = () =>
+      window.turnstile ? resolve(window.turnstile) : reject(new Error('Turnstile did not start'));
+    script.onerror = () => reject(new Error('Turnstile could not be loaded'));
   });
+  document.head.appendChild(script);
 
-  return turnstileScriptPromise;
+  loading = withTimeout(loaded, LOAD_LIMIT_MS).catch((error: unknown) => {
+    script.remove();
+    loading = null;
+    throw error;
+  });
+  return loading;
 }
 
 function resolveTurnstileTheme(): 'light' | 'dark' | 'auto' {
@@ -109,21 +86,17 @@ function resolveTurnstileTheme(): 'light' | 'dark' | 'auto' {
 }
 
 export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidgetProps>(
-  function TurnstileWidget({ action, lang, onToken, onError }, ref) {
+  function TurnstileWidget({ action, lang, onToken }, ref) {
     const fi = lang === 'fi';
     const containerRef = useRef<HTMLDivElement | null>(null);
     const widgetIdRef = useRef<string | null>(null);
     const onTokenRef = useRef(onToken);
-    const onErrorRef = useRef(onError);
-    const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+    const [status, setStatus] = useState<'loading' | 'ready' | 'blocked' | 'failed'>('loading');
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
       onTokenRef.current = onToken;
     }, [onToken]);
-
-    useEffect(() => {
-      onErrorRef.current = onError;
-    }, [onError]);
 
     useImperativeHandle(
       ref,
@@ -174,10 +147,11 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidget
                 onTokenRef.current(null);
               }
             },
-            'error-callback': (code?: string) => {
+            // Turnstile tries again by itself; a token that comes later clears the message
+            'error-callback': () => {
               if (!cancelled) {
+                setStatus('failed');
                 onTokenRef.current(null);
-                onErrorRef.current?.(code);
               }
             },
           });
@@ -185,11 +159,7 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidget
           setStatus('ready');
         })
         .catch(() => {
-          if (!cancelled) {
-            setStatus('failed');
-            onTokenRef.current(null);
-            onErrorRef.current?.('script_load_failed');
-          }
+          if (!cancelled) setStatus('blocked');
         });
 
       return () => {
@@ -203,7 +173,7 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidget
           widgetIdRef.current = null;
         }
       };
-    }, [action, lang]);
+    }, [action, lang, attempt]);
 
     if (!isTurnstileEnabled) return null;
 
@@ -218,14 +188,30 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidget
             </span>
           </div>
         )}
-        {status === 'failed' && (
-          <div className="flex items-start gap-1.5 px-2.5 py-2 rounded-lg bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-[11px] text-[var(--signal-danger)]">
+        {(status === 'blocked' || status === 'failed') && (
+          <div
+            role="alert"
+            className="flex items-start gap-1.5 px-2.5 py-2 rounded-lg bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-[11px] text-[var(--signal-danger)]"
+          >
             <WarningCircle size={14} weight="duotone" className="shrink-0 mt-0.5" />
-            <span>
-              {fi
-                ? 'Bottitarkistuksen lataus estettiin. Salli challenges.cloudflare.com ja lataa sivu uudelleen.'
-                : 'Bot check could not load. Allow challenges.cloudflare.com (ad-blocker) and reload.'}
-            </span>
+            <div className="space-y-1">
+              <p>
+                {status === 'blocked'
+                  ? fi
+                    ? 'Bottitarkistusta ei voitu ladata. Tarkista yhteytesi ja salli mainosten- tai seurannanestossasi osoite challenges.cloudflare.com.'
+                    : 'The bot check could not be loaded. Check your connection and allow challenges.cloudflare.com in your ad or tracker blocker.'
+                  : fi
+                  ? 'Bottitarkistus ei onnistunut. Yksityisyyssuoja voi estää sen: salli sivustolle WebGL- ja canvas-tiedot tai käytä toista selainta.'
+                  : 'The bot check did not work. Privacy protection can block it: allow WebGL and canvas data for this site or use another browser.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setAttempt((n) => n + 1)}
+                className="font-bold underline cursor-pointer"
+              >
+                {fi ? 'Yritä uudelleen' : 'Try again'}
+              </button>
+            </div>
           </div>
         )}
       </div>

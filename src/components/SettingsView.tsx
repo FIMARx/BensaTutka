@@ -5,7 +5,6 @@ import {
   Camera,
   Check,
   CrosshairSimple,
-  EnvelopeSimple,
   GlobeHemisphereWest,
   MapTrifold,
   Monitor,
@@ -22,8 +21,8 @@ import type { DriverAccount, ThemePreference } from '../types/fuel';
 import type { Language } from '../i18n/translations';
 import type { MapLayerMode } from './FuelMap';
 import { getDriverProgress, type DriverStats } from '../engine/gamification';
-import { processAvatarImageFile } from '../engine/avatarImage';
-import { resendVerificationEmail } from '../services/bensatutkaDb';
+import { HANDLE_MAX_LENGTH, HANDLE_RULE, isValidHandle } from '../engine/authMessages';
+import { useAvatarPicker } from '../hooks/useAvatarPicker';
 import { AppleMapsIcon, GoogleMapsIcon, WazeIcon } from './BrandIcons';
 import { AuthFormPanel } from './AuthFormPanel';
 import { DriverAvatar, RankCrest } from './RankBadges';
@@ -34,8 +33,8 @@ import { ToggleSwitch } from './ToggleSwitch';
 interface SettingsViewProps {
   account: DriverAccount | null;
   driverStats: DriverStats;
-  onUpdateHandle: (handle: string) => void;
-  onUpdateAvatar: (dataUrl: string | undefined) => void;
+  onUpdateHandle: (handle: string) => Promise<'ok' | 'taken' | 'failed'>;
+  onUpdateAvatar: (image: Blob | null) => Promise<void>;
   onSignOut: () => void;
   lang: Language;
   onChangeLang: (lang: Language) => void;
@@ -55,9 +54,8 @@ interface SettingsViewProps {
   trollCount: number;
   onChangeHideSuspectedTrolls: (v: boolean) => void;
   stationCount: number;
-  liveDbStatus?: 'connecting' | 'connected' | 'offline';
-  livePriceCount?: number;
-  isCloudSignedIn?: boolean;
+  liveDbStatus: 'connecting' | 'connected' | 'offline';
+  livePriceCount: number;
   isSyncingOsm: boolean;
   onRefreshStations: () => void;
   onResetPreferences: () => void;
@@ -92,68 +90,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   trollCount,
   onChangeHideSuspectedTrolls,
   stationCount,
-  liveDbStatus = 'offline',
-  livePriceCount = 0,
-  isCloudSignedIn = false,
+  liveDbStatus,
+  livePriceCount,
   isSyncingOsm,
   onRefreshStations,
   onResetPreferences,
 }) => {
-  const [editingHandle, setEditingHandle] = useState(false);
-  const [handleDraft, setHandleDraft] = useState('');
-  const [confirmingReset, setConfirmingReset] = useState(false);
-  const [resendingVerify, setResendingVerify] = useState(false);
-  const [resendMsg, setResendMsg] = useState<string | null>(null);
-  const avatarInputRef = useRef<HTMLInputElement | null>(null);
-
   const fi = lang === 'fi';
   const apple = isAppleDevice();
-  const progress = getDriverProgress(driverStats.xp, account?.trustScore ?? 78);
+  const progress = getDriverProgress(driverStats.xp);
 
-  const handleAvatarSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const dataUrl = await processAvatarImageFile(file, 160);
-      onUpdateAvatar(dataUrl);
-    } catch {
-      // ignore invalid image
-    }
-  };
-
-  const handleResendOwnVerification = async () => {
-    if (!account?.email || resendingVerify) return;
-    setResendingVerify(true);
-    setResendMsg(null);
-    try {
-      const res = await resendVerificationEmail(account.email);
-      setResendMsg(
-        res.ok
-          ? fi
-            ? 'Vahvistuslinkki lähetetty sähköpostiisi!'
-            : 'Verification email sent!'
-          : fi
-          ? 'Odota hetki ennen uutta lähetystä.'
-          : 'Please wait a moment before resending.'
-      );
-    } finally {
-      setResendingVerify(false);
-    }
-  };
+  const [editingHandle, setEditingHandle] = useState(false);
+  const [handleDraft, setHandleDraft] = useState('');
+  const [handleError, setHandleError] = useState<string | null>(null);
+  const [savingHandle, setSavingHandle] = useState(false);
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const avatar = useAvatarPicker(onUpdateAvatar, lang);
 
   const handleStartEditHandle = () => {
     if (!account) return;
     setHandleDraft(account.handle);
+    setHandleError(null);
     setEditingHandle(true);
   };
 
-  const handleSaveHandle = (e: React.FormEvent) => {
+  const handleSaveHandle = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = handleDraft.trim();
-    if (!cleaned || !account) return;
-    onUpdateHandle(cleaned);
-    setEditingHandle(false);
+    const next = handleDraft.trim();
+    if (next === account?.handle) {
+      setEditingHandle(false);
+      return;
+    }
+    if (!isValidHandle(next)) {
+      setHandleError(HANDLE_RULE[lang]);
+      return;
+    }
+    setSavingHandle(true);
+    setHandleError(null);
+    const result = await onUpdateHandle(next);
+    setSavingHandle(false);
+    if (result === 'ok') {
+      setEditingHandle(false);
+    } else if (result === 'taken') {
+      setHandleError(fi ? 'Nimimerkki on jo käytössä. Valitse toinen.' : 'This handle is already taken. Choose another.');
+    } else {
+      setHandleError(
+        fi
+          ? 'Nimimerkkiä ei voitu tallentaa. Tarkista yhteytesi ja yritä uudelleen.'
+          : 'The handle could not be saved. Check your connection and try again.'
+      );
+    }
   };
 
   const systemThemeLabel = fi
@@ -198,6 +185,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => avatarInputRef.current?.click()}
+                    disabled={avatar.busy}
                     title={fi ? 'Vaihda profiilikuva' : 'Upload profile photo'}
                     className="relative group rounded-full cursor-pointer block"
                   >
@@ -215,26 +203,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     ref={avatarInputRef}
                     type="file"
                     accept="image/*"
-                    onChange={handleAvatarSelected}
+                    onChange={(e) => void avatar.pick(e)}
                     className="hidden"
                   />
                 </div>
 
                 {editingHandle ? (
-                  <form onSubmit={handleSaveHandle} className="flex items-center gap-1.5 flex-1 min-w-0">
+                  <form onSubmit={(e) => void handleSaveHandle(e)} className="flex items-center gap-1.5 flex-1 min-w-0">
                     <input
                       type="text"
                       value={handleDraft}
                       onChange={(e) => setHandleDraft(e.target.value)}
-                      maxLength={28}
+                      maxLength={HANDLE_MAX_LENGTH}
+                      disabled={savingHandle}
                       autoFocus
                       aria-label={fi ? 'Muokkaa nimimerkkiä' : 'Edit driver handle'}
                       className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--accent-primary)] text-xs font-semibold focus:outline-none"
                     />
                     <button
                       type="submit"
+                      disabled={savingHandle}
                       aria-label={fi ? 'Tallenna nimimerkki' : 'Save handle'}
-                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] cursor-pointer shrink-0"
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] cursor-pointer shrink-0 disabled:opacity-50"
                     >
                       <Check size={14} weight="bold" />
                     </button>
@@ -291,6 +281,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
             </div>
 
+            {[editingHandle && handleError, avatar.error].filter(Boolean).map((problem) => (
+              <p
+                key={String(problem)}
+                role="alert"
+                className="text-[11px] text-[var(--signal-danger)] leading-snug"
+              >
+                {problem}
+              </p>
+            ))}
+
             <div className="flex items-center justify-between px-3 py-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <RankCrest tier={progress.tier.id} size={22} />
@@ -299,45 +299,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     LVL {progress.level} · {fi ? progress.fullTierLabelFi : progress.fullTierLabelEn}
                   </div>
                   <div className="text-[11px] font-telemetry text-[var(--text-muted)]">
-                    {progress.xp.toLocaleString(fi ? 'fi-FI' : 'en-US')} XP · {progress.trustScore}/100
+                    {progress.xp.toLocaleString(fi ? 'fi-FI' : 'en-US')} XP ·{' '}
+                    {fi ? 'luottamus' : 'trust'} {account.trustScore}/100
                   </div>
                 </div>
               </div>
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--signal-best)] shrink-0">
                 <ShieldCheck size={14} weight="duotone" />
                 <span>
-                  {driverStats.reportsCount} {fi ? 'päiv.' : 'reps'}
+                  {driverStats.reportsCount} {fi ? 'päiv.' : driverStats.reportsCount === 1 ? 'report' : 'reports'}
                 </span>
               </span>
             </div>
 
             {account.emailVerified === false && (
-              <div className="p-3 rounded-lg bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-xs space-y-2">
-                <div className="font-bold text-[var(--signal-warn)]">
-                  {fi ? 'Vahvista sähköpostisi ennen hintojen ilmoittamista' : 'Verify your email to report prices'}
-                </div>
-                <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
-                  {fi
-                    ? 'Avaa sähköpostiisi lähetetty vahvistuslinkki estääksemme trollitilit.'
-                    : 'Open the verification link sent to your inbox to activate reporting.'}
-                </p>
-                <button
-                  type="button"
-                  disabled={resendingVerify}
-                  onClick={() => void handleResendOwnVerification()}
-                  className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg text-[11px] font-bold bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] cursor-pointer disabled:opacity-50"
-                >
-                  <EnvelopeSimple size={13} weight="bold" />
-                  <span>{fi ? 'Lähetä linkki uudelleen' : 'Resend verification email'}</span>
-                </button>
-                {resendMsg && <div className="text-[11px] text-[var(--text-primary)]">{resendMsg}</div>}
-              </div>
+              <AuthFormPanel lang={lang} initialMode="verify_sent" verifyEmail={account.email} />
             )}
 
             {account.avatarDataUrl && (
               <button
                 type="button"
-                onClick={() => onUpdateAvatar(undefined)}
+                onClick={() => void onUpdateAvatar(null)}
                 className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--signal-danger)] cursor-pointer"
               >
                 <Trash size={12} />
@@ -538,16 +520,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <label className="flex items-center justify-between gap-3 cursor-pointer pt-0.5">
           <div>
             <div className="text-xs font-semibold text-[var(--text-primary)]">
-              {fi ? 'Piilota epäilyttävät hinnat' : 'Auto-hide suspected troll prices'}
+              {fi ? 'Piilota epäilyttävät hinnat' : 'Hide suspicious prices'}
             </div>
             <div className="text-[11px] text-[var(--text-secondary)]">
               {trollCount > 0
                 ? fi
-                  ? `${trollCount} epäilyttävä hinta karanteenissa nyt`
-                  : `${trollCount} flagged price currently quarantined`
+                  ? `${trollCount} ${trollCount === 1 ? 'epäilyttävä hinta' : 'epäilyttävää hintaa'} juuri nyt`
+                  : `${trollCount} suspicious ${trollCount === 1 ? 'price' : 'prices'} right now`
                 : fi
-                ? 'Poistaa trollihinnat kartalta ja listalta automaattisesti'
-                : 'Hides flagged outlier prices from map and list'}
+                ? 'Näyttää viivan epäilyttävän hinnan tilalla kartalla ja listassa'
+                : 'Shows a dash instead of a suspicious price on the map and in the list'}
             </div>
           </div>
           <ToggleSwitch checked={hideSuspectedTrolls} onChange={onChangeHideSuspectedTrolls} />
@@ -578,19 +560,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span className="text-[var(--text-muted)]">
                 {liveDbStatus === 'connected'
                   ? fi
-                    ? `Reaaliaikainen hintatietokanta · ${livePriceCount.toLocaleString('fi-FI')} hintaa${
-                        isCloudSignedIn ? ' · pilvisynkka päällä' : ''
+                    ? `Yhteys hintatietokantaan · ${livePriceCount.toLocaleString('fi-FI')} ${
+                        livePriceCount === 1 ? 'hinta' : 'hintaa'
                       }`
-                    : `Live price database · ${livePriceCount.toLocaleString('en-US')} prices${
-                        isCloudSignedIn ? ' · cloud sync active' : ''
+                    : `Connected to live prices · ${livePriceCount.toLocaleString('en-US')} ${
+                        livePriceCount === 1 ? 'price' : 'prices'
                       }`
                   : liveDbStatus === 'connecting'
                   ? fi
                     ? 'Yhdistetään hintatietokantaan...'
                     : 'Connecting to live prices...'
                   : fi
-                  ? 'Yhteydetön tila'
-                  : 'Offline mode'}
+                  ? 'Ei yhteyttä hintatietokantaan'
+                  : 'No connection to live prices'}
               </span>
             </div>
           </div>
@@ -625,8 +607,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
               <span>
                 {fi
-                  ? 'Nollaa autotallin, etukortit, hälytykset ja näkymäasetukset.'
-                  : 'Resets your garage, loyalty cards, alerts, and display preferences.'}
+                  ? `Nollaa autosi, etukorttisi, suosikkiasemasi, hälytyksesi ja näkymäasetuksesi${
+                      account ? ' — myös tililtäsi' : ''
+                    }. Tankkausmerkinnät säilyvät.`
+                  : `Resets your cars, loyalty cards, favorite stations, alerts, and display preferences${
+                      account ? ' — also on your account' : ''
+                    }. Your fill-up log is kept.`}
               </span>
             </div>
             <div className="flex items-center gap-2">

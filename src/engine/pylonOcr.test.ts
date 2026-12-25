@@ -63,6 +63,16 @@ describe('Finnish Pylon OCR Parser', () => {
     expect(res.prices.diesel).toBe(1.699);
   });
 
+  it('drops a misread price that no pump shows, which would cost the driver a warning', () => {
+    const labelled = parseFinnishPylonText('95E10 1.349\n98E5 2.189\nDIESEL 2.990', 80);
+    expect(labelled.prices).toEqual({ '98E5': 2.189 });
+  });
+
+  it('knows an unlabelled price below every petrol price as RE85', () => {
+    const cropped = parseFinnishPylonText('2.049\n1.389', 80);
+    expect(cropped.prices).toEqual({ '95E10': 2.049, RE85: 1.389 });
+  });
+
   it('ignores non-price numbers like octane labels and years', () => {
     expect(extractPricesFromLine('95E10 2026')).toEqual([]);
     expect(extractPricesFromLine('98E5 1.829')).toEqual([1.829]);

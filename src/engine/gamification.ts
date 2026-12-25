@@ -1,21 +1,26 @@
 import type {
   BadgeId,
-  DriverAccount,
   EvaluatedStation,
   RankDivision,
   RankTierId,
-  Station,
   StationBrand,
 } from '../types/fuel';
 import type { Language } from '../i18n/translations';
+import { daysBetween, finnishDateKey, finnishWeekKey } from './finnishTime';
+import type { StationMayor } from './stationMayors';
+
+/**
+ * The server pays XP for reports, votes and fill-ups, but not yet for finished quests and badge
+ * stars, so their amounts are not shown. Set this to true after applying the database change in
+ * supabase/migrations that pays them.
+ */
+export const SERVER_PAYS_BONUS_XP: boolean = false;
 
 export interface RankTierDefinition {
   id: RankTierId;
   minXp: number;
   nameEn: string;
   nameFi: string;
-  perkEn: string;
-  perkFi: string;
   accentHex: string;
   hasDivisions: boolean;
 }
@@ -32,8 +37,6 @@ export const RANK_TIERS: RankTierDefinition[] = [
     minXp: 0,
     nameEn: 'Bronze',
     nameFi: 'Pronssi',
-    perkEn: 'Community reporting unlocked',
-    perkFi: 'Hintailmoitukset käytössä',
     accentHex: '#CD7F32',
     hasDivisions: true,
   },
@@ -42,8 +45,6 @@ export const RANK_TIERS: RankTierDefinition[] = [
     minXp: 400,
     nameEn: 'Silver',
     nameFi: 'Hopea',
-    perkEn: '+5% trust weight on local prices',
-    perkFi: '+5 % luottamuspaino lähihinnoille',
     accentHex: '#CBD5E1',
     hasDivisions: true,
   },
@@ -52,8 +53,6 @@ export const RANK_TIERS: RankTierDefinition[] = [
     minXp: 1200,
     nameEn: 'Gold',
     nameFi: 'Kulta',
-    perkEn: 'Instant auto-publish unlocked',
-    perkFi: 'Välitön automaattijulkaisu auki',
     accentHex: '#F59E0B',
     hasDivisions: true,
   },
@@ -62,8 +61,6 @@ export const RANK_TIERS: RankTierDefinition[] = [
     minXp: 2800,
     nameEn: 'Platinum',
     nameFi: 'Platina',
-    perkEn: '2× weight on confirming neighbor prices',
-    perkFi: '2× paino hintojen vahvistuksissa',
     accentHex: '#5EEAD4',
     hasDivisions: true,
   },
@@ -72,8 +69,6 @@ export const RANK_TIERS: RankTierDefinition[] = [
     minXp: 5500,
     nameEn: 'Emerald',
     nameFi: 'Smaragdi',
-    perkEn: '2.5× anti-troll authority + Emerald crest',
-    perkFi: '2,5× trollinestovalta + Smaragdivaakuna',
     accentHex: '#10B981',
     hasDivisions: true,
   },
@@ -82,8 +77,6 @@ export const RANK_TIERS: RankTierDefinition[] = [
     minXp: 9500,
     nameEn: 'Crystal',
     nameFi: 'Kristalli',
-    perkEn: 'Priority stale-bounty early radar',
-    perkFi: 'Etusija vanhentuneiden asemien palkkioihin',
     accentHex: '#38BDF8',
     hasDivisions: true,
   },
@@ -92,8 +85,6 @@ export const RANK_TIERS: RankTierDefinition[] = [
     minXp: 16000,
     nameEn: 'Master',
     nameFi: 'Mestari',
-    perkEn: 'Master insignia shown on every report',
-    perkFi: 'Mestarivaakuna jokaisessa ilmoituksessasi',
     accentHex: '#EF4444',
     hasDivisions: true,
   },
@@ -102,8 +93,6 @@ export const RANK_TIERS: RankTierDefinition[] = [
     minXp: 26000,
     nameEn: 'Champion',
     nameFi: 'Tähtikuski',
-    perkEn: 'District Boss profile ring + top trust',
-    perkFi: 'Aluepäällikkö-kehys + huippuluottamus',
     accentHex: '#FB7185',
     hasDivisions: true,
   },
@@ -112,8 +101,6 @@ export const RANK_TIERS: RankTierDefinition[] = [
     minXp: 42000,
     nameEn: 'Titan',
     nameFi: 'Titaani',
-    perkEn: 'Elite national scout crest + 98 trust',
-    perkFi: 'Kansallinen eliittivaakuna + 98 luottamus',
     accentHex: '#FF6B1A',
     hasDivisions: true,
   },
@@ -122,8 +109,6 @@ export const RANK_TIERS: RankTierDefinition[] = [
     minXp: 65000,
     nameEn: 'Bensa Legend',
     nameFi: 'Bensalegenda',
-    perkEn: 'Hall of Fame Crown · 1,500+ contributions',
-    perkFi: 'Kunniagallerian kruunu · 1 500+ päivitystä',
     accentHex: '#FACC15',
     hasDivisions: false,
   },
@@ -239,8 +224,6 @@ export interface DriverProgress {
   xpToNextStep: number;
   nextStepLabelEn: string;
   nextStepLabelFi: string;
-  trustScore: number;
-  instantAutoPublish: boolean;
 }
 
 /**
@@ -257,7 +240,7 @@ export function xpRequiredForLevel(level: number): number {
   return total;
 }
 
-export function getDriverProgress(xpInput: number, baseTrust = 76): DriverProgress {
+export function getDriverProgress(xpInput: number): DriverProgress {
   const xp = Math.max(0, Math.round(xpInput));
 
   let level = 1;
@@ -317,9 +300,6 @@ export function getDriverProgress(xpInput: number, baseTrust = 76): DriverProgre
   const fullTierLabelEn = division ? `${tier.nameEn} ${division}` : tier.nameEn;
   const fullTierLabelFi = division ? `${tier.nameFi} ${division}` : tier.nameFi;
 
-  const trustBonus = Math.min(23, Math.floor(Math.sqrt(xp) * 0.11));
-  const computedTrust = Math.min(99, Math.max(baseTrust, 74 + trustBonus));
-
   return {
     xp,
     level,
@@ -335,8 +315,6 @@ export function getDriverProgress(xpInput: number, baseTrust = 76): DriverProgre
     xpToNextStep,
     nextStepLabelEn,
     nextStepLabelFi,
-    trustScore: computedTrust,
-    instantAutoPublish: computedTrust >= 85 || xp >= 1200,
   };
 }
 
@@ -344,6 +322,8 @@ export interface DriverStats {
   xp: number;
   reportsCount: number;
   weeklyUpdates: number;
+  /** Monday of the week that the weekly numbers belong to */
+  weeklyResetKey: string;
   streakDays: number;
   lastReportDateIso?: string;
   photoReportsCount: number;
@@ -355,29 +335,15 @@ export interface DriverStats {
   stationUpdateCounts: Record<string, number>;
   weeklyChainsReported: StationBrand[];
   dailyDateKey: string;
-  dailyUpdates: number;
   dailyStaleRescues: number;
   dailyPhotoScans: number;
-  claimedQuestIds: string[];
-  communitySavedEur: number;
-  unlockedBadges: BadgeId[];
-}
-
-export function getTodayDateKey(now = new Date()): string {
-  return now.toISOString().slice(0, 10);
-}
-
-export function getWeekDateKey(now = new Date()): string {
-  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const day = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() - day + 1);
-  return d.toISOString().slice(0, 10);
 }
 
 export const DEFAULT_DRIVER_STATS: DriverStats = {
   xp: 0,
   reportsCount: 0,
   weeklyUpdates: 0,
+  weeklyResetKey: '',
   streakDays: 0,
   photoReportsCount: 0,
   staleBountiesCount: 0,
@@ -387,64 +353,30 @@ export const DEFAULT_DRIVER_STATS: DriverStats = {
   visitedCities: [],
   stationUpdateCounts: {},
   weeklyChainsReported: [],
-  dailyDateKey: getTodayDateKey(),
-  dailyUpdates: 0,
+  dailyDateKey: '',
   dailyStaleRescues: 0,
   dailyPhotoScans: 0,
-  claimedQuestIds: [],
-  communitySavedEur: 0,
-  unlockedBadges: [],
 };
 
-export function hydrateDriverStats(
-  account: DriverAccount | null,
-  fallback: DriverStats
-): DriverStats {
-  const today = getTodayDateKey();
-  if (!account) {
-    return {
-      ...DEFAULT_DRIVER_STATS,
-      dailyDateKey: today,
-    };
-  }
+/** The streak lives until the end of the day after the last report. */
+export function currentStreak(streakDays: number, lastReportDate: string | null | undefined, now = new Date()): number {
+  return lastReportDate && daysBetween(lastReportDate, finnishDateKey(now)) <= 1 ? streakDays : 0;
+}
 
-  const base: DriverStats = {
-    ...DEFAULT_DRIVER_STATS,
-    ...fallback,
-    visitedStationIds: fallback.visitedStationIds ?? [],
-    visitedCities: fallback.visitedCities ?? [],
-    stationUpdateCounts: fallback.stationUpdateCounts ?? {},
-    weeklyChainsReported: fallback.weeklyChainsReported ?? [],
-    claimedQuestIds: fallback.claimedQuestIds ?? [],
-    communitySavedEur: fallback.communitySavedEur ?? 0,
-    dailyDateKey: today,
-    dailyUpdates: fallback.dailyDateKey === today ? fallback.dailyUpdates ?? 0 : 0,
-    dailyStaleRescues: fallback.dailyDateKey === today ? fallback.dailyStaleRescues ?? 0 : 0,
-    dailyPhotoScans: fallback.dailyDateKey === today ? fallback.dailyPhotoScans ?? 0 : 0,
-  };
-
-  const xp = typeof account.xp === 'number' ? account.xp : Math.max(base.xp, account.reportsCount * 42);
+/** The server resets its counters at the driver's next report; until then old days and weeks end here. */
+export function rollStatsToNow(stats: DriverStats, now = new Date()): DriverStats {
+  const today = finnishDateKey(now);
+  const week = finnishWeekKey(now);
   return {
-    ...base,
-    xp,
-    reportsCount: Math.max(base.reportsCount, account.reportsCount),
-    weeklyUpdates: account.weeklyUpdates ?? base.weeklyUpdates,
-    streakDays: account.streakDays ?? base.streakDays,
-    lastReportDateIso: account.lastReportDateIso ?? base.lastReportDateIso,
-    photoReportsCount: account.photoReportsCount ?? base.photoReportsCount,
-    staleBountiesCount: account.staleBountiesCount ?? base.staleBountiesCount,
-    trollsFlaggedCount: account.trollsFlaggedCount ?? base.trollsFlaggedCount,
-    visitedStationIds: account.visitedStationIds ?? base.visitedStationIds,
-    visitedCities: account.visitedCities ?? base.visitedCities,
-    stationUpdateCounts: account.stationUpdateCounts ?? base.stationUpdateCounts,
-    communitySavedEur: account.communitySavedEur ?? base.communitySavedEur,
-    unlockedBadges: account.unlockedBadges ?? base.unlockedBadges,
+    ...stats,
+    streakDays: currentStreak(stats.streakDays, stats.lastReportDateIso, now),
+    ...(stats.dailyDateKey !== today && { dailyDateKey: today, dailyStaleRescues: 0, dailyPhotoScans: 0 }),
+    ...(stats.weeklyResetKey !== week && { weeklyResetKey: week, weeklyUpdates: 0, weeklyChainsReported: [] }),
   };
 }
 
-export interface LiveStationMayorRecord {
+export interface LiveStationMayorRecord extends StationMayor {
   handle: string;
-  updates: number;
   xp: number;
 }
 
@@ -458,82 +390,29 @@ export interface StationMayorStatus {
   updatesNeededToClaim: number;
 }
 
-/**
- * Resolves real 30-day King of the Pump / Station Mayor strictly from verified reports.
- * Unreported stations start genuinely unclaimed so the first real driver takes the crown.
- */
+/** Who holds a station's crown, and how many more reports the driver needs to take it. */
 export function getStationMayor(
-  station: Station,
-  userStats: DriverStats,
-  userHandle: string,
-  liveMayor?: LiveStationMayorRecord | null
+  mayor: LiveStationMayorRecord | undefined,
+  userId: string | null,
+  userUpdates: number
 ): StationMayorStatus {
-  const userUpdates = userStats.stationUpdateCounts[station.id] ?? 0;
-  const incumbentHandle = liveMayor?.handle ?? null;
-  const incumbentUpdates = liveMayor?.updates ?? 0;
-
-  if (
-    userUpdates > 0 &&
-    (!incumbentHandle ||
-      incumbentHandle.toLowerCase() === userHandle.toLowerCase() ||
-      userUpdates >= incumbentUpdates)
-  ) {
-    const userProg = getDriverProgress(userStats.xp);
-    return {
-      mayorHandle: userHandle,
-      mayorUpdates: Math.max(userUpdates, incumbentHandle?.toLowerCase() === userHandle.toLowerCase() ? incumbentUpdates : 0),
-      mayorTier: userProg.tier.id,
-      isUserMayor: true,
-      isUnclaimed: false,
-      userUpdates,
-      updatesNeededToClaim: 0,
-    };
-  }
-
-  if (incumbentHandle && incumbentUpdates > 0) {
-    const incumbentProg = getDriverProgress(liveMayor?.xp ?? 0);
-    return {
-      mayorHandle: incumbentHandle,
-      mayorUpdates: incumbentUpdates,
-      mayorTier: incumbentProg.tier.id,
-      isUserMayor: false,
-      isUnclaimed: false,
-      userUpdates,
-      updatesNeededToClaim: Math.max(1, incumbentUpdates - userUpdates + 1),
-    };
-  }
-
+  const isUserMayor = mayor !== undefined && mayor.reporterId === userId;
   return {
-    mayorHandle: null,
-    mayorUpdates: 0,
-    mayorTier: 'bronze',
-    isUserMayor: false,
-    isUnclaimed: true,
-    userUpdates: 0,
-    updatesNeededToClaim: 1,
+    mayorHandle: mayor?.handle ?? null,
+    mayorUpdates: mayor?.updates ?? 0,
+    mayorTier: getDriverProgress(mayor?.xp ?? 0).tier.id,
+    isUserMayor,
+    isUnclaimed: !mayor,
+    userUpdates,
+    updatesNeededToClaim: isUserMayor ? 0 : Math.max(1, (mayor?.updates ?? 0) - userUpdates + 1),
   };
 }
 
 export function countUserHeldCrowns(
-  stations: Station[],
-  userStats: DriverStats,
-  liveMayors: Record<string, LiveStationMayorRecord> = {},
-  userHandle = ''
+  mayors: Record<string, LiveStationMayorRecord>,
+  userId: string | null
 ): number {
-  let crowns = 0;
-  for (const [stationId, count] of Object.entries(userStats.stationUpdateCounts)) {
-    if (count <= 0) continue;
-    const incumbent = liveMayors[stationId];
-    if (
-      !incumbent ||
-      (userHandle && incumbent.handle.toLowerCase() === userHandle.toLowerCase()) ||
-      count >= incumbent.updates
-    ) {
-      crowns += 1;
-    }
-  }
-  void stations;
-  return crowns;
+  return Object.values(mayors).filter((mayor) => mayor.reporterId === userId).length;
 }
 
 export interface BadgeStarProgress {
@@ -601,20 +480,18 @@ export interface QuestItem {
   target: number;
   rewardXp: number;
   completed: boolean;
-  claimed: boolean;
 }
 
 export function evaluateActiveQuests(stats: DriverStats, now = new Date()): QuestItem[] {
-  const dayKey = getTodayDateKey(now);
-  const weekKey = getWeekDateKey(now);
-  const claimed = new Set(stats.claimedQuestIds);
+  const dayKey = finnishDateKey(now);
+  const weekKey = finnishWeekKey(now);
 
   const staleId = `daily-stale-${dayKey}`;
   const photoId = `daily-photo-${dayKey}`;
   const chainsId = `weekly-chains-${weekKey}`;
   const grindId = `weekly-grind-${weekKey}`;
 
-  const raw: Omit<QuestItem, 'completed' | 'claimed'>[] = [
+  const raw: Omit<QuestItem, 'completed'>[] = [
     {
       id: staleId,
       cycle: 'daily',
@@ -664,224 +541,35 @@ export function evaluateActiveQuests(stats: DriverStats, now = new Date()): Ques
   return raw.map((q) => ({
     ...q,
     completed: q.current >= q.target,
-    claimed: claimed.has(q.id),
   }));
 }
 
-export interface ReportXpInput {
-  station?: Station;
-  gradesCount: number;
-  reportedPriceEur?: number;
-  localMedianEur?: number;
-  photoVerified: boolean;
-  gpsVerified: boolean;
-  previousUpdatedAtIso?: string;
-  currentStats: DriverStats;
-  lang: Language;
-  now?: Date;
+interface DriverSnapshot {
+  stats: DriverStats;
+  crowns: number;
 }
 
-export interface ReportXpOutcome {
-  totalXp: number;
-  isStaleBounty: boolean;
-  reasons: string[];
-  nextStats: DriverStats;
-  leveledUp: boolean;
-  newLevel: number;
-  promotedTier?: RankTierId;
-  promotedLabel?: string;
-  newTownUnlocked?: string;
-  claimedMayorStation?: string;
-  completedQuests: string[];
-  newlyUnlockedBadges: BadgeId[];
-}
-
-export function awardPriceReportXp(input: ReportXpInput): ReportXpOutcome {
-  const {
-    station,
-    gradesCount,
-    reportedPriceEur,
-    localMedianEur,
-    photoVerified,
-    gpsVerified,
-    previousUpdatedAtIso,
-    currentStats,
-    lang,
-    now = new Date(),
-  } = input;
+/** What changed for the driver between two moments: the good news to celebrate. */
+export function describeProgress(before: DriverSnapshot, after: DriverSnapshot, lang: Language, now = new Date()) {
   const fi = lang === 'fi';
-  const reasons: string[] = [];
-  const todayKey = getTodayDateKey(now);
-
-  const prevAgeHours = previousUpdatedAtIso
-    ? (now.getTime() - new Date(previousUpdatedAtIso).getTime()) / 3_600_000
-    : Infinity;
-  const isStaleBounty = prevAgeHours >= 12;
-
-  let xp = 18 + Math.max(0, gradesCount - 1) * 10;
-  reasons.push(
-    gradesCount > 1
-      ? fi
-        ? `${gradesCount} hintaa (+${xp} XP)`
-        : `${gradesCount} grades (+${xp} XP)`
-      : fi
-      ? `Hintapäivitys (+${xp} XP)`
-      : `Price update (+${xp} XP)`
+  const was = getDriverProgress(before.stats.xp);
+  const is = getDriverProgress(after.stats.xp);
+  const promoted = is.fullTierLabelEn !== was.fullTierLabelEn;
+  const alreadyDone = new Set(
+    evaluateActiveQuests(before.stats, now).filter((q) => q.completed).map((q) => q.id)
   );
-
-  if (photoVerified) {
-    xp += 30;
-    reasons.push(fi ? 'Kuva-OCR (+30 XP)' : 'Photo OCR (+30 XP)');
-  }
-  if (gpsVerified) xp += 5;
-
-  if (isStaleBounty) {
-    xp += 35;
-    reasons.push(fi ? '2× Vanha asema (+35 XP)' : '2× Stale bounty (+35 XP)');
-  }
-
-  // Daily streak
-  const lastKey = currentStats.lastReportDateIso?.slice(0, 10);
-  let nextStreak = currentStats.streakDays;
-  if (!lastKey) {
-    nextStreak = Math.max(1, currentStats.streakDays + 1);
-  } else if (lastKey !== todayKey) {
-    const diffDays = Math.round(
-      (new Date(todayKey).getTime() - new Date(lastKey).getTime()) / 86_400_000
-    );
-    nextStreak = diffDays === 1 ? currentStats.streakDays + 1 : 1;
-    if (nextStreak >= 2) {
-      xp += 20;
-      reasons.push(fi ? `${nextStreak} pv putki (+20 XP)` : `${nextStreak}d streak (+20 XP)`);
-    }
-  }
-
-  // Finland Explorer Dex: unique station & unique Finnish town unlock!
-  const visitedStations = new Set(currentStats.visitedStationIds);
-  const visitedCities = new Set(currentStats.visitedCities);
-  let newTownUnlocked: string | undefined;
-
-  if (station) {
-    if (!visitedStations.has(station.id)) {
-      visitedStations.add(station.id);
-      xp += 15;
-    }
-    if (station.city && !visitedCities.has(station.city)) {
-      visitedCities.add(station.city);
-      newTownUnlocked = station.city;
-      xp += 75;
-      reasons.push(
-        fi ? `Uusi kunta: ${station.city} (+75 XP)` : `New town: ${station.city} (+75 XP)`
-      );
-    }
-  }
-
-  // Station Mayor / King of the Pump turf claim check (unclaimed station = 1st update claims crown!)
-  const nextStationCounts = { ...currentStats.stationUpdateCounts };
-  let claimedMayorStation: string | undefined;
-  if (station) {
-    const prevCount = nextStationCounts[station.id] ?? 0;
-    const nextCount = prevCount + 1;
-    nextStationCounts[station.id] = nextCount;
-    if (prevCount === 0 && nextCount >= 1) {
-      claimedMayorStation = station.name;
-      xp += 100;
-      reasons.push(fi ? 'Aseman kuningas! (+100 XP)' : 'Station Crown claimed! (+100 XP)');
-    }
-  }
-
-  // Weekly chains reported
-  const weeklyChains = new Set<StationBrand>(currentStats.weeklyChainsReported);
-  if (station) weeklyChains.add(station.brand);
-
-  // Estimate € saved for local community drivers
-  let addedCommunitySaved = 0;
-  if (
-    typeof reportedPriceEur === 'number' &&
-    typeof localMedianEur === 'number' &&
-    reportedPriceEur < localMedianEur
-  ) {
-    // Realistic estimate: ~8 nearby drivers filling 45L benefit from a fresh cheap report
-    addedCommunitySaved = Number(
-      Math.min(45, (localMedianEur - reportedPriceEur) * 45 * 8).toFixed(2)
-    );
-  } else if (isStaleBounty) {
-    addedCommunitySaved = 3.2;
-  }
-
-  const sameDay = currentStats.dailyDateKey === todayKey;
-  const draftStats: DriverStats = {
-    ...currentStats,
-    reportsCount: currentStats.reportsCount + gradesCount,
-    weeklyUpdates: currentStats.weeklyUpdates + gradesCount,
-    streakDays: nextStreak,
-    lastReportDateIso: now.toISOString(),
-    photoReportsCount: currentStats.photoReportsCount + (photoVerified ? 1 : 0),
-    staleBountiesCount: currentStats.staleBountiesCount + (isStaleBounty ? 1 : 0),
-    visitedStationIds: Array.from(visitedStations),
-    visitedCities: Array.from(visitedCities),
-    stationUpdateCounts: nextStationCounts,
-    weeklyChainsReported: Array.from(weeklyChains),
-    dailyDateKey: todayKey,
-    dailyUpdates: (sameDay ? currentStats.dailyUpdates : 0) + gradesCount,
-    dailyStaleRescues: (sameDay ? currentStats.dailyStaleRescues : 0) + (isStaleBounty ? 1 : 0),
-    dailyPhotoScans: (sameDay ? currentStats.dailyPhotoScans : 0) + (photoVerified ? 1 : 0),
-    communitySavedEur: Number((currentStats.communitySavedEur + addedCommunitySaved).toFixed(2)),
-  };
-
-  // Auto-claim completed Daily & Weekly Quests!
-  const questsAfter = evaluateActiveQuests(draftStats, now);
-  const completedQuests: string[] = [];
-  const nextClaimed = new Set(draftStats.claimedQuestIds);
-  for (const q of questsAfter) {
-    if (q.completed && !q.claimed) {
-      nextClaimed.add(q.id);
-      xp += q.rewardXp;
-      completedQuests.push(fi ? `${q.titleFi} (+${q.rewardXp} XP)` : `${q.titleEn} (+${q.rewardXp} XP)`);
-    }
-  }
-  draftStats.claimedQuestIds = Array.from(nextClaimed).slice(-24);
-
-  // Check progressive 4-star badge star-ups!
-  const crownsBefore = countUserHeldCrowns([], currentStats);
-  const crownsAfter = countUserHeldCrowns([], draftStats);
-  const newlyUnlockedBadges: BadgeId[] = [];
-  const ownedBadges = new Set<BadgeId>(currentStats.unlockedBadges);
-
-  for (const badge of BADGE_DEFINITIONS) {
-    const beforeStars = getBadgeStarProgress(badge, currentStats, crownsBefore).stars;
-    const afterStars = getBadgeStarProgress(badge, draftStats, crownsAfter).stars;
-    if (afterStars > beforeStars) {
-      ownedBadges.add(badge.id);
-      newlyUnlockedBadges.push(badge.id);
-      for (let s = beforeStars; s < afterStars; s++) {
-        xp += badge.starBonusXp[s];
-      }
-    }
-  }
-
-  draftStats.unlockedBadges = Array.from(ownedBadges);
-
-  const before = getDriverProgress(currentStats.xp);
-  const after = getDriverProgress(currentStats.xp + xp);
-  draftStats.xp = currentStats.xp + xp;
-
-  const divisionChanged =
-    after.tier.id !== before.tier.id || after.division !== before.division;
+  const stars = (badge: BadgeDefinition, { stats, crowns }: DriverSnapshot) =>
+    getBadgeStarProgress(badge, stats, crowns).stars;
 
   return {
-    totalXp: xp,
-    isStaleBounty,
-    reasons,
-    nextStats: draftStats,
-    leveledUp: after.level > before.level,
-    newLevel: after.level,
-    promotedTier: divisionChanged ? after.tier.id : undefined,
-    promotedLabel: divisionChanged ? (fi ? after.fullTierLabelFi : after.fullTierLabelEn) : undefined,
-    newTownUnlocked,
-    claimedMayorStation,
-    completedQuests,
-    newlyUnlockedBadges,
+    leveledUp: is.level > was.level,
+    newLevel: is.level,
+    promotedTier: promoted ? is.tier.id : undefined,
+    promotedLabel: promoted ? (fi ? is.fullTierLabelFi : is.fullTierLabelEn) : undefined,
+    completedQuests: evaluateActiveQuests(after.stats, now)
+      .filter((q) => q.completed && !alreadyDone.has(q.id))
+      .map((q) => (fi ? q.titleFi : q.titleEn)),
+    unlockedBadges: BADGE_DEFINITIONS.filter((b) => stars(b, after) > stars(b, before)).map((b) => b.id),
   };
 }
 
@@ -914,7 +602,6 @@ export function buildWeeklyLeaderboard(params: {
     liveDrivers = [],
     includeCurrentUser = true,
   } = params;
-  const cleanCity = userCity.split(',')[0].trim() || 'Helsinki';
 
   const seenHandles = new Set<string>(
     includeCurrentUser && userHandle ? [userHandle.toLowerCase()] : []
@@ -933,11 +620,11 @@ export function buildWeeklyLeaderboard(params: {
 
   if (scope === 'local' && peers.length > 0) {
     const metroCities = new Set(['helsinki', 'espoo', 'vantaa', 'kauniainen']);
-    const isMetro = metroCities.has(cleanCity.toLowerCase());
+    const isMetro = metroCities.has(userCity.toLowerCase());
     const localPeers = peers.filter((d) =>
       isMetro
         ? metroCities.has(d.city.toLowerCase())
-        : d.city.toLowerCase() === cleanCity.toLowerCase()
+        : d.city.toLowerCase() === userCity.toLowerCase()
     );
     peers = localPeers;
   }
@@ -949,7 +636,7 @@ export function buildWeeklyLeaderboard(params: {
           {
             id: 'current-driver',
             handle: userHandle,
-            city: cleanCity,
+            city: userCity,
             weeklyUpdates: userStats.weeklyUpdates,
             xp: userStats.xp,
             streakDays: userStats.streakDays,

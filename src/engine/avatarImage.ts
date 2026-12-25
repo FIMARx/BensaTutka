@@ -1,21 +1,19 @@
-/**
- * Crops & resizes any uploaded profile picture into a crisp square 160x160 JPEG
- * (~5–8 KB) so it renders razor-sharp across the header, leaderboard, and profile
- * while staying compact in localStorage (and ready for Supabase Storage later).
- */
-export async function processAvatarImageFile(file: File, size = 160): Promise<string> {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Selected file is not an image.');
-  }
+import { canReadCanvas } from './canvasTrust';
 
-  const bitmapUrl = URL.createObjectURL(file);
+export class CanvasBlockedError extends Error {}
+
+/**
+ * A square JPEG of 5–8 kB. The original file must never be uploaded instead:
+ * a photo's metadata can hold the place where it was taken.
+ */
+export async function makeAvatarImage(file: File, size = 160): Promise<Blob> {
+  if (!canReadCanvas()) throw new CanvasBlockedError();
+
+  const url = URL.createObjectURL(file);
   try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Could not decode selected image.'));
-      el.src = bitmapUrl;
-    });
+    const img = new Image();
+    img.src = url;
+    await img.decode();
 
     const canvas = document.createElement('canvas');
     canvas.width = size;
@@ -23,16 +21,32 @@ export async function processAvatarImageFile(file: File, size = 160): Promise<st
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas unavailable');
 
-    const minDim = Math.min(img.naturalWidth, img.naturalHeight);
-    const sx = Math.max(0, (img.naturalWidth - minDim) / 2);
-    const sy = Math.max(0, (img.naturalHeight - minDim) / 2);
+    // JPEG has no transparency: without this a transparent logo gets a black background
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, size, size);
 
-    ctx.imageSmoothingEnabled = true;
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+    ctx.drawImage(
+      img,
+      (img.naturalWidth - side) / 2,
+      (img.naturalHeight - side) / 2,
+      side,
+      side,
+      0,
+      0,
+      size,
+      size
+    );
 
-    return canvas.toDataURL('image/jpeg', 0.84);
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('Could not encode the image'))),
+        'image/jpeg',
+        0.84
+      );
+    });
   } finally {
-    URL.revokeObjectURL(bitmapUrl);
+    URL.revokeObjectURL(url);
   }
 }

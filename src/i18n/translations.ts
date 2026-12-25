@@ -15,6 +15,7 @@ export interface Translations {
   // Header
   reportPrice: string;
   locating: string;
+  yourLocation: string;
   largeTextToggle: string;
 
   // Explore
@@ -46,9 +47,10 @@ export interface Translations {
   hideTrolls: (count: number) => string;
   navigateAria: (name: string) => string;
   radarHintFillNow: string;
+  radarHintFillSoon: string;
   radarHintWatch: string;
   radarHintWait: string;
-  mapToggleList: (count: number) => string;
+  mapToggleList: (count: number | null) => string;
   mapToggleMap: string;
   bestNetPill: string;
   bestRoutePill: string;
@@ -85,6 +87,7 @@ export interface Translations {
   trollQuarantinedHint: string;
   detourTrapTitle: string;
   vsNearbyMedian: (signedCents: string) => string;
+  vsNationalMedian: (signedCents: string) => string;
   reportedBy: (name: string) => string;
   photoOcrBadge: string;
   accurateBtn: (count: number) => string;
@@ -141,6 +144,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
 
     reportPrice: 'Report price',
     locating: 'Locating...',
+    yourLocation: 'Your location',
     largeTextToggle: 'Large text',
 
     searchPlaceholder: 'Search city, street, or chain...',
@@ -148,8 +152,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     sortBest: 'Best deal',
     sortClosest: 'Closest',
     sortCheapest: 'Cheapest',
-    nearbyStations: (n) => `${n} stations nearby`,
-    matchingStations: (n) => `${n} matching stations`,
+    nearbyStations: (n) => `${n} ${n === 1 ? 'station' : 'stations'} nearby`,
+    matchingStations: (n) => `${n} matching ${n === 1 ? 'station' : 'stations'}`,
     topPickLabel: 'Best choice right now',
     driveThere: 'Drive there',
     details: 'Details',
@@ -171,9 +175,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     hideTrolls: (n) => `Hide suspicious prices (${n})`,
     navigateAria: (name) => `Start driving directions to ${name}`,
     radarHintFillNow: 'Prices jumping nearby — fill up today',
+    radarHintFillSoon: 'Prices often rise mid-week — fill up today',
     radarHintWatch: 'Good price window today',
     radarHintWait: 'Prices drifting down — no rush',
-    mapToggleList: (n) => `List (${n})`,
+    mapToggleList: (n) => (n === null ? 'List' : `List (${n})`),
     mapToggleMap: 'Map',
     bestNetPill: 'Best choice',
     bestRoutePill: 'Best highway stop',
@@ -227,6 +232,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     trollQuarantinedHint: 'Hidden from #1 picks and alerts until local drivers verify it.',
     detourTrapTitle: 'Not worth the detour',
     vsNearbyMedian: (signedCents) => `${signedCents} c/L vs nearby`,
+    vsNationalMedian: (signedCents) => `${signedCents} c/L vs all Finland`,
     reportedBy: (name) => `by ${name}`,
     photoOcrBadge: 'Photo OCR',
     accurateBtn: (count) => `Accurate (${count})`,
@@ -280,6 +286,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
 
     reportPrice: 'Ilmoita hinta',
     locating: 'Paikannetaan...',
+    yourLocation: 'Sijaintisi',
     largeTextToggle: 'Iso teksti',
 
     searchPlaceholder: 'Hae kaupunki, katu tai ketju...',
@@ -287,8 +294,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     sortBest: 'Paras diili',
     sortClosest: 'Lähin',
     sortCheapest: 'Halvin',
-    nearbyStations: (n) => `${n} asemaa lähellä`,
-    matchingStations: (n) => `${n} asemaa löytyi`,
+    nearbyStations: (n) => `${n} ${n === 1 ? 'asema' : 'asemaa'} lähellä`,
+    matchingStations: (n) => `${n} ${n === 1 ? 'asema' : 'asemaa'} löytyi`,
     topPickLabel: 'Paras valinta juuri nyt',
     driveThere: 'Aja asemalle',
     details: 'Tiedot',
@@ -310,9 +317,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     hideTrolls: (n) => `Piilota epäilyttävät hinnat (${n})`,
     navigateAria: (name) => `Aloita navigointi kohteeseen ${name}`,
     radarHintFillNow: 'Hinnat nousevat lähellä — tankkaa tänään',
+    radarHintFillSoon: 'Hinnat nousevat usein keskiviikkona — tankkaa tänään',
     radarHintWatch: 'Hyvä hetki tankata tänään',
     radarHintWait: 'Hinnat laskussa — ei kiirettä',
-    mapToggleList: (n) => `Lista (${n})`,
+    mapToggleList: (n) => (n === null ? 'Lista' : `Lista (${n})`),
     mapToggleMap: 'Kartta',
     bestNetPill: 'Paras valinta',
     bestRoutePill: 'Paras pysähdys reitillä',
@@ -366,6 +374,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     trollQuarantinedHint: 'Piilotettu kärkisijoilta ja hälytyksistä, kunnes autoilijat vahvistavat sen.',
     detourTrapTitle: 'Ei kannata ajaa',
     vsNearbyMedian: (signedCents) => `${signedCents} snt/L lähialueesta`,
+    vsNationalMedian: (signedCents) => `${signedCents} snt/L koko maasta`,
     reportedBy: (name) => `ilmoitti ${name}`,
     photoOcrBadge: 'Kuva-OCR',
     accurateBtn: (count) => `Oikein (${count})`,

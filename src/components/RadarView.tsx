@@ -13,7 +13,6 @@ import {
   FUEL_LABELS,
   type AlertSettings,
   type CarProfile,
-  type CycleDayPoint,
   type EvaluatedStation,
   type FuelType,
   type HikeRadarAnalysis,
@@ -26,6 +25,9 @@ import {
   type Language,
 } from '../i18n/translations';
 import { getCleanStationTitle } from '../engine/stationDisplay';
+import { finnishWeekday } from '../engine/finnishTime';
+import { targetPrice } from '../engine/priceAlerts';
+import { labelledDays, type PriceHistory } from '../engine/priceHistory';
 import { ChainBadge } from './BrandIcons';
 import { ToggleSwitch } from './ToggleSwitch';
 
@@ -33,13 +35,13 @@ interface RadarViewProps {
   fuelType: FuelType;
   car: CarProfile;
   radar: HikeRadarAnalysis;
-  history: CycleDayPoint[];
+  history: PriceHistory;
   nearbyEvaluated: EvaluatedStation[];
   alertSettings: AlertSettings;
   lang: Language;
   onUpdateAlertSettings: (next: AlertSettings) => void;
   onSelectStation: (stationId: string) => void;
-  onRequestBrowserNotifications: () => void;
+  onToggleNotifications: (on: boolean) => void;
 }
 
 const WEEKDAY_SHORT: Record<Language, string[]> = {
@@ -75,14 +77,12 @@ export const RadarView: React.FC<RadarViewProps> = ({
   lang,
   onUpdateAlertSettings,
   onSelectStation,
-  onRequestBrowserNotifications,
+  onToggleNotifications,
 }) => {
   const isFi = lang === 'fi';
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
-  const currentFuelTarget =
-    alertSettings.targetEffectivePriceByFuel?.[fuelType] ??
-    (fuelType === 'RE85' ? 1.32 : fuelType === '98E5' ? 1.79 : fuelType === 'diesel' ? 1.68 : 1.71);
+  const currentFuelTarget = targetPrice(alertSettings, fuelType);
 
   const [targetDraft, setTargetDraft] = useState<string>(() =>
     formatPriceNum(currentFuelTarget, lang)
@@ -124,7 +124,10 @@ export const RadarView: React.FC<RadarViewProps> = ({
     };
   }, [nearbyEvaluated, alertSettings.targetRadiusKm, currentFuelTarget]);
 
-  const hasChartData = history.length >= 2;
+  const { days, isLocal } = history;
+  const hasChartData = days.length >= 2;
+  const lowest = hasChartData ? Math.min(...days.map((d) => d.minPrice)) : null;
+  const highest = hasChartData ? Math.max(...days.map((d) => d.maxPrice)) : null;
   // SVG 14-Day Cycle Chart geometry
   const width = 360;
   const height = 158;
@@ -135,7 +138,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
   const plotH = height - padY - 26;
 
   const baseVals = hasChartData
-    ? history
+    ? days
         .flatMap((d) => [d.minPrice, d.maxPrice])
         .concat(radar.localMedianNow > 0 ? [radar.localMedianNow] : [])
     : [1.6, 1.9];
@@ -153,18 +156,18 @@ export const RadarView: React.FC<RadarViewProps> = ({
   const span = Math.max(0.05, maxVal - minVal);
 
   const xAt = (idx: number) =>
-    padX + (history.length > 1 ? (idx / (history.length - 1)) * plotW : plotW / 2);
+    padX + (days.length > 1 ? (idx / (days.length - 1)) * plotW : plotW / 2);
   const yAt = (val: number) => padY + plotH - ((val - minVal) / span) * plotH;
 
-  const avgPath = history
+  const avgPath = days
     .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i).toFixed(1)} ${yAt(pt.avgPrice).toFixed(1)}`)
     .join(' ');
 
   const bandPolygon = [
-    ...history.map((pt, i) => `${xAt(i).toFixed(1)},${yAt(pt.maxPrice).toFixed(1)}`),
-    ...[...history]
+    ...days.map((pt, i) => `${xAt(i).toFixed(1)},${yAt(pt.maxPrice).toFixed(1)}`),
+    ...[...days]
       .reverse()
-      .map((pt, ri) => `${xAt(history.length - 1 - ri).toFixed(1)},${yAt(pt.minPrice).toFixed(1)}`),
+      .map((pt, ri) => `${xAt(days.length - 1 - ri).toFixed(1)},${yAt(pt.minPrice).toFixed(1)}`),
   ].join(' ');
 
   const medianY = yAt(radar.localMedianNow);
@@ -174,14 +177,13 @@ export const RadarView: React.FC<RadarViewProps> = ({
     currentFuelTarget <= maxVal;
   const targetY = yAt(currentFuelTarget);
 
-  const activeIdx = hoveredIdx !== null ? hoveredIdx : history.length - 1;
-  const activePoint = history[activeIdx];
-  const prevPoint = activeIdx > 0 ? history[activeIdx - 1] : null;
+  const activeIdx = Math.min(hoveredIdx ?? days.length - 1, days.length - 1);
+  const activePoint = hasChartData ? days[activeIdx] : undefined;
+  const prevPoint = activeIdx > 0 ? days[activeIdx - 1] : null;
   const dayDeltaCents =
     activePoint && prevPoint ? (activePoint.avgPrice - prevPoint.avgPrice) * 100 : null;
 
-  // 4 evenly spaced X-axis labels so text never collides
-  const xTickIndices = new Set([0, 4, 9, history.length - 1]);
+  const labelled = new Set(labelledDays(days.length));
 
   const verdictColor =
     radar.verdict === 'fill_now'
@@ -211,8 +213,8 @@ export const RadarView: React.FC<RadarViewProps> = ({
       : 'Wait for drift';
 
   const centsUnit = isFi ? 'snt' : 'c';
-  const expectedWaveCents = radar.avgSpikeCents > 0 ? radar.avgSpikeCents : 11.5;
-  const tankSavingsEur = (expectedWaveCents / 100) * car.typicalFillLiters;
+  /** What the rise seen nearby costs on a typical fill-up; 0 when none has been seen */
+  const riseCostEur = (radar.avgSpikeCents / 100) * car.typicalFillLiters;
 
   const topSpiking = radar.spikingStations.slice(0, 3);
   const topHoldouts = (
@@ -223,12 +225,13 @@ export const RadarView: React.FC<RadarViewProps> = ({
       : []
   ).slice(0, topSpiking.length > 0 ? 3 : 2);
 
-  const todayDow = new Date().getDay();
+  const todayDow = finnishWeekday();
 
   const browserPerm: NotificationPermission | 'unsupported' =
     typeof window !== 'undefined' && 'Notification' in window
       ? Notification.permission
       : 'unsupported';
+  const notifies = alertSettings.browserNotificationsEnabled && browserPerm === 'granted';
 
   return (
     <div className="divide-y divide-[var(--border-subtle)]">
@@ -272,15 +275,15 @@ export const RadarView: React.FC<RadarViewProps> = ({
 
         {/* Tank Savings Impact + Next Spike Metadata */}
         <div className="space-y-1.5 pt-0.5">
-          {radar.hasLiveData && radar.verdict !== 'wait' && (
+          {riseCostEur > 0 && (
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-[var(--text-muted)]">
                 {isFi
-                  ? `Säästö tankillisessa (${car.typicalFillLiters} L)`
-                  : `Avoided on your tank (${car.typicalFillLiters} L)`}
+                  ? `Säästät ennen nousua (${car.typicalFillLiters} L)`
+                  : `Saved by filling up first (${car.typicalFillLiters} L)`}
               </span>
               <span className="font-telemetry font-bold text-[var(--signal-best)] whitespace-nowrap">
-                ~{formatEur(tankSavingsEur, lang)}
+                ~{formatEur(riseCostEur, lang)}
               </span>
             </div>
           )}
@@ -417,9 +420,20 @@ export const RadarView: React.FC<RadarViewProps> = ({
           <div>
             <h3 className="text-sm font-bold">
               {isFi
-                ? `14 vrk ${FUEL_LABELS[fuelType].short}-sykli`
-                : `14-Day ${FUEL_LABELS[fuelType].short} Cycle`}
+                ? `${FUEL_LABELS[fuelType].short}, 14 vrk`
+                : `${FUEL_LABELS[fuelType].short}, last 14 days`}
             </h3>
+            {hasChartData && (
+              <p className="text-[11px] text-[var(--text-muted)]">
+                {isLocal
+                  ? isFi
+                    ? 'Lähiasemat (35 km)'
+                    : 'Stations nearby (35 km)'
+                  : isFi
+                  ? 'Koko Suomi: läheltä on vielä liian vähän hintoja'
+                  : 'All of Finland: too few prices nearby yet'}
+              </p>
+            )}
             <p className="text-[11px] text-[var(--text-muted)]">
               {activePoint
                 ? `${formatPriceNum(activePoint.minPrice, lang)}–${formatPriceNum(
@@ -464,8 +478,8 @@ export const RadarView: React.FC<RadarViewProps> = ({
               role="img"
               aria-label={
                 isFi
-                  ? `14 vuorokauden ${FUEL_LABELS[fuelType].short}-hintasykli`
-                  : `14-day ${FUEL_LABELS[fuelType].short} price cycle chart`
+                  ? `${FUEL_LABELS[fuelType].short}: hinnat 14 vuorokauden ajalta`
+                  : `${FUEL_LABELS[fuelType].short} prices of the last 14 days`
               }
               onMouseLeave={() => setHoveredIdx(null)}
             >
@@ -519,7 +533,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                   x2={width - padRight}
                   y1={targetY}
                   y2={targetY}
-                  stroke="#38BDF8"
+                  stroke="var(--signal-sky)"
                   strokeWidth="1.2"
                   strokeDasharray="4 3"
                 />
@@ -548,12 +562,11 @@ export const RadarView: React.FC<RadarViewProps> = ({
                 strokeLinecap="round"
               />
 
-              {history.map((pt, idx) => {
+              {days.map((pt, idx) => {
                 const cx = xAt(idx);
                 const cy = yAt(pt.avgPrice);
                 const isActive = activeIdx === idx;
-                const showTick = xTickIndices.has(idx);
-                const sliceW = history.length > 1 ? plotW / (history.length - 1) : plotW;
+                const sliceW = plotW / (days.length - 1);
                 return (
                   <g
                     key={pt.dateIso}
@@ -576,12 +589,12 @@ export const RadarView: React.FC<RadarViewProps> = ({
                       stroke="var(--bg-surface)"
                       strokeWidth="1.5"
                     />
-                    {showTick && (
+                    {labelled.has(idx) && (
                       <text
                         x={cx}
                         y={height - 4}
                         textAnchor={
-                          idx === 0 ? 'start' : idx === history.length - 1 ? 'end' : 'middle'
+                          idx === 0 ? 'start' : idx === days.length - 1 ? 'end' : 'middle'
                         }
                         fontSize="10"
                         fill={isActive ? 'var(--text-primary)' : 'var(--text-muted)'}
@@ -613,7 +626,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
               )}
               {showTargetLine && (
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 border-t border-dashed border-[#38BDF8]" />
+                  <span className="w-3 border-t border-dashed border-[var(--signal-sky)]" />
                   <span>{isFi ? 'Tavoite' : 'Target'}</span>
                 </span>
               )}
@@ -639,7 +652,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
               {isFi ? '14 vrk alin' : '14d low'}
             </div>
             <div className="font-telemetry text-sm font-bold text-[var(--signal-best)] mt-0.5 whitespace-nowrap">
-              {radar.cycle14DayLow > 0 ? `${formatPriceNum(radar.cycle14DayLow, lang)} €` : '—'}
+              {lowest !== null ? `${formatPriceNum(lowest, lang)} €` : '—'}
             </div>
           </div>
           <div className="px-3">
@@ -655,7 +668,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
               {isFi ? '14 vrk ylin' : '14d peak'}
             </div>
             <div className="font-telemetry text-sm font-bold text-[var(--signal-danger)] mt-0.5 whitespace-nowrap">
-              {radar.cycle14DayHigh > 0 ? `${formatPriceNum(radar.cycle14DayHigh, lang)} €` : '—'}
+              {highest !== null ? `${formatPriceNum(highest, lang)} €` : '—'}
             </div>
           </div>
         </div>
@@ -715,27 +728,40 @@ export const RadarView: React.FC<RadarViewProps> = ({
 
       {/* Section 3: Live Smart Alerts */}
       <section className="px-4 py-4 space-y-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-bold">{isFi ? 'Älyhälytykset' : 'Smart Alerts'}</h3>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold">{isFi ? 'Älyhälytykset' : 'Smart alerts'}</h3>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              {isFi ? 'Toimivat, kun BensaTutka on auki.' : 'They work while BensaTutka is open.'}
+            </p>
+          </div>
 
           {browserPerm === 'denied' ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[11px] font-medium bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-[var(--border-subtle)]">
+            <span className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[11px] font-medium bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-[var(--border-subtle)] shrink-0">
               <BellSlash size={14} weight="regular" />
-              <span>{isFi ? 'Estetty selaimessa' : 'Blocked'}</span>
-            </span>
-          ) : alertSettings.browserNotificationsEnabled && browserPerm === 'granted' ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[11px] font-semibold bg-[var(--signal-best-bg)] text-[var(--signal-best)] border border-[var(--signal-best)]/25">
-              <BellRinging size={14} weight="duotone" />
-              <span>{isFi ? 'Ilmoitukset päällä' : 'Push on'}</span>
+              <span>{isFi ? 'Estetty selaimessa' : 'Blocked in the browser'}</span>
             </span>
           ) : (
             <button
               type="button"
-              onClick={onRequestBrowserNotifications}
-              className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
+              aria-pressed={notifies}
+              onClick={() => onToggleNotifications(!notifies)}
+              className={`inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-xs font-semibold border transition-colors cursor-pointer shrink-0 ${
+                notifies
+                  ? 'bg-[var(--signal-best-bg)] text-[var(--signal-best)] border-[var(--signal-best)]/25'
+                  : 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--border-subtle)]'
+              }`}
             >
-              <Bell size={14} weight="regular" />
-              <span>{isFi ? 'Ota ilmoitukset' : 'Enable push'}</span>
+              {notifies ? <BellRinging size={14} weight="duotone" /> : <Bell size={14} weight="regular" />}
+              <span>
+                {notifies
+                  ? isFi
+                    ? 'Ilmoitukset päällä'
+                    : 'Notifications on'
+                  : isFi
+                  ? 'Ota ilmoitukset'
+                  : 'Turn on notifications'}
+              </span>
             </button>
           )}
         </div>
@@ -768,8 +794,8 @@ export const RadarView: React.FC<RadarViewProps> = ({
               </div>
               <div className="text-[11px] text-[var(--text-muted)]">
                 {isFi
-                  ? 'Vain vahvistetut laskut; trollihinnat suodatetaan'
-                  : 'Verified drops only; troll spikes auto-muted'}
+                  ? 'Hälytä kun hinta alittaa kahden viikon alimman'
+                  : 'Alert when a price goes below the two-week low'}
               </div>
             </div>
             <ToggleSwitch
@@ -814,18 +840,18 @@ export const RadarView: React.FC<RadarViewProps> = ({
                         ? `Tavoite ${FUEL_LABELS[fuelType].short} (€/L)`
                         : `Target ${FUEL_LABELS[fuelType].short} (€/L)`}
                     </label>
-                    {radar.cycle14DayLow > 0 && (
+                    {isLocal && lowest !== null && (
                       <button
                         type="button"
                         onClick={() => {
                           setIsEditingTarget(false);
-                          setFuelTarget(radar.cycle14DayLow);
+                          setFuelTarget(lowest);
                         }}
                         className="text-[11px] font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
                       >
                         {isFi
-                          ? `Aseta 14 vrk alin (${formatPriceNum(radar.cycle14DayLow, lang)} €)`
-                          : `Use 14d low (${formatPriceNum(radar.cycle14DayLow, lang)} €)`}
+                          ? `Aseta 14 vrk alin (${formatPriceNum(lowest, lang)} €)`
+                          : `Use 14d low (${formatPriceNum(lowest, lang)} €)`}
                       </button>
                     )}
                   </div>

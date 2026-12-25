@@ -43,25 +43,12 @@ export type BadgeId =
   | 'tank_master';
 
 export interface DriverAccount {
+  id: string;
   email: string;
   handle: string;
   emailVerified?: boolean;
   trustScore: number;
-  reportsCount: number;
-  signedInAt: string;
   avatarDataUrl?: string;
-  xp?: number;
-  weeklyUpdates?: number;
-  streakDays?: number;
-  lastReportDateIso?: string;
-  photoReportsCount?: number;
-  staleBountiesCount?: number;
-  trollsFlaggedCount?: number;
-  visitedStationIds?: string[];
-  visitedCities?: string[];
-  stationUpdateCounts?: Record<string, number>;
-  communitySavedEur?: number;
-  unlockedBadges?: BadgeId[];
 }
 
 export interface FillUpLog {
@@ -100,6 +87,7 @@ export interface PriceEntry {
   previousPrice: number;
   updatedAt: string; // ISO timestamp
   reporter: string;
+  reporterId?: string;
   reporterTrust: number; // 0..100
   confirmations: number;
   flags: number;
@@ -161,10 +149,21 @@ export interface AlertSettings {
   browserNotificationsEnabled: boolean;
 }
 
+/** What a signed-in driver keeps on the server. */
+export interface Garage {
+  cars: CarProfile[];
+  activeCarId: string;
+  wallet: LoyaltyWallet;
+  alertSettings: AlertSettings;
+  favoriteStationIds: string[];
+}
+
 export interface AntiTrollAssessment {
   status: TrustStatus;
   score: number; // 0..100 confidence
   localMedian: number;
+  /** Which prices the median is from; null when there was nothing to compare with */
+  medianOf: 'local' | 'national' | null;
   deviationEur: number;
   zScore: number;
   reasons: string[];
@@ -243,19 +242,9 @@ export interface HikeRadarAnalysis {
   holdoutStations: EvaluatedStation[];
   holdoutBestStation: EvaluatedStation | null;
   avgSpikeCents: number;
+  /** 0 when fewer than two prices are known nearby */
   localMedianNow: number;
-  cycle14DayLow: number;
-  cycle14DayHigh: number;
   nextPredictedHikeLabel: string;
-}
-
-export interface LiveAlertBanner {
-  id: string;
-  severity: 'danger' | 'warning' | 'best';
-  title: string;
-  message: string;
-  stationId?: string;
-  createdAt: string;
 }
 
 export const FUEL_LABELS: Record<FuelType, { short: string; full: string; color: string }> = {

@@ -1,4 +1,7 @@
 import type { FuelType, StationBrand } from '../types/fuel';
+import { canReadCanvas } from './canvasTrust';
+import { HIGHEST_PRICE, LOWEST_PRICE } from './fuelMath';
+import { withTimeout } from './withTimeout';
 
 export interface PylonOcrResult {
   prices: Partial<Record<FuelType, number>>;
@@ -36,9 +39,9 @@ function detectBrandFromText(text: string): StationBrand | undefined {
   return undefined;
 }
 
-function isPlausibleFuelPrice(val: number, fuel?: FuelType): boolean {
-  if (fuel === 'RE85') return val >= 0.85 && val <= 1.99;
-  return val >= 1.05 && val <= 2.99;
+/** A price outside this range is a misreading, and the server would warn the driver for it. */
+function isPlausibleFuelPrice(val: number, fuel: FuelType = 'RE85'): boolean {
+  return val >= LOWEST_PRICE[fuel] && val <= HIGHEST_PRICE;
 }
 
 function normalizePriceToken(token: string): string {
@@ -178,7 +181,7 @@ export function parseFinnishPylonText(
     const unique = unlabeledPrices.slice(0, 4);
     const standardOrder: FuelType[] = ['95E10', '98E5', 'diesel', 'RE85'];
     unique.forEach((p, idx) => {
-      const targetFuel = p < 1.48 && idx >= 2 ? 'RE85' : standardOrder[idx];
+      const targetFuel = p < LOWEST_PRICE['95E10'] ? 'RE85' : standardOrder[idx];
       if (targetFuel && prices[targetFuel] === undefined) {
         prices[targetFuel] = p;
       }
@@ -199,29 +202,17 @@ export function parseFinnishPylonText(
  * so Tesseract reads both daytime boards and glowing dark-background LED pylons accurately.
  */
 async function buildPreprocessedCanvases(
-  source: File | Blob | HTMLCanvasElement
+  photo: Blob
 ): Promise<{ standardCanvas: HTMLCanvasElement; invertedLedCanvas: HTMLCanvasElement }> {
-  let srcWidth = 0;
-  let srcHeight = 0;
-  let drawable: CanvasImageSource;
-  let cleanupUrl: string | null = null;
-
-  if (source instanceof HTMLCanvasElement) {
-    drawable = source;
-    srcWidth = source.width;
-    srcHeight = source.height;
-  } else {
-    cleanupUrl = URL.createObjectURL(source);
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Could not decode image'));
-      el.src = cleanupUrl!;
-    });
-    drawable = img;
-    srcWidth = img.naturalWidth || img.width;
-    srcHeight = img.naturalHeight || img.height;
-  }
+  const url = URL.createObjectURL(photo);
+  const drawable = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Could not decode image'));
+    el.src = url;
+  }).finally(() => URL.revokeObjectURL(url));
+  const srcWidth = drawable.naturalWidth;
+  const srcHeight = drawable.naturalHeight;
 
   const maxDim = 1280;
   const scale = Math.min(1, maxDim / Math.max(srcWidth, srcHeight, 1));
@@ -239,10 +230,6 @@ async function buildPreprocessedCanvases(
   invertedLedCanvas.height = h;
   const iCtx = invertedLedCanvas.getContext('2d', { willReadFrequently: true })!;
   iCtx.drawImage(drawable, 0, 0, w, h);
-
-  if (cleanupUrl) {
-    URL.revokeObjectURL(cleanupUrl);
-  }
 
   // Pass 1: clean high-contrast grayscale
   const stdData = sCtx.getImageData(0, 0, w, h);
@@ -277,62 +264,71 @@ type TesseractWorker = Awaited<ReturnType<typeof import('tesseract.js')['createW
 let cachedWorkerPromise: Promise<TesseractWorker> | null = null;
 let activeProgressCallback: ((update: OcrProgressUpdate) => void) | null = null;
 
-async function getOcrWorker(): Promise<TesseractWorker> {
+/** Thrown when the reader itself, a download of several megabytes, does not start. */
+export class PhotoReaderUnavailableError extends Error {}
+
+const READER_START_LIMIT_MS = 90_000;
+
+async function startOcrWorker(): Promise<TesseractWorker> {
+  const { createWorker } = await import('tesseract.js');
+  const worker = await createWorker('eng', 1, {
+    logger: (m) => {
+      activeProgressCallback?.({
+        stage: m.status === 'recognizing text' ? 'recognizing' : 'loading',
+        progress: Math.round((m.progress || 0) * 100),
+      });
+    },
+  });
+  await worker.setParameters({
+    tessedit_char_whitelist: '0123456789.,ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz -/',
+  });
+  return worker;
+}
+
+function getOcrWorker(): Promise<TesseractWorker> {
   if (!cachedWorkerPromise) {
-    cachedWorkerPromise = (async () => {
-      const { createWorker } = await import('tesseract.js');
-      const worker = await createWorker('eng', 1, {
-        logger: (m) => {
-          if (!activeProgressCallback) return;
-          const pct = Math.round((m.progress || 0) * 100);
-          if (m.status === 'recognizing text') {
-            activeProgressCallback({ stage: 'recognizing', progress: pct });
-          } else {
-            activeProgressCallback({ stage: 'loading', progress: pct });
-          }
-        },
-      });
-      await worker.setParameters({
-        tessedit_char_whitelist: '0123456789.,ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz -/',
-      });
-      return worker;
-    })().catch((err) => {
+    const starting = startOcrWorker();
+    cachedWorkerPromise = withTimeout(starting, READER_START_LIMIT_MS).catch((cause: unknown) => {
       cachedWorkerPromise = null;
-      throw err;
+      // One that starts too late would only take memory
+      void starting.then((worker) => worker.terminate()).catch(() => {});
+      throw new PhotoReaderUnavailableError('The photo reader did not start', { cause });
     });
   }
   return cachedWorkerPromise;
 }
 
 /**
- * Runs genuine in-browser Tesseract.js WebAssembly OCR on a camera capture or uploaded pylon image.
- * Automatically tries a second inverted-LED pass if the first pass finds fewer than 2 fuel prices.
+ * Reads the prices from a photo with Tesseract, in the browser: the photo is not sent anywhere.
+ * Tries a second pass with inverted colours, for glowing LED signs, if the first one finds fewer
+ * than 2 prices.
  */
 export async function scanPylonImageWithOcr(
-  source: File | Blob | HTMLCanvasElement,
-  onProgress?: (update: OcrProgressUpdate) => void
+  photo: Blob,
+  onProgress: (update: OcrProgressUpdate) => void
 ): Promise<PylonOcrResult> {
-  onProgress?.({ stage: 'preprocessing', progress: 10 });
-  const { standardCanvas, invertedLedCanvas } = await buildPreprocessedCanvases(source);
+  onProgress({ stage: 'preprocessing', progress: 10 });
+  // A browser that hides canvas contents would give the reader noise. There it gets the photo itself.
+  const canvases = canReadCanvas() ? await buildPreprocessedCanvases(photo) : null;
 
-  activeProgressCallback = onProgress ?? null;
+  activeProgressCallback = onProgress;
   try {
     const worker = await getOcrWorker();
 
-    const first = await worker.recognize(standardCanvas);
+    const first = await worker.recognize(canvases?.standardCanvas ?? photo);
     const parsedFirst = parseFinnishPylonText(
       first.data.text ?? '',
       first.data.confidence ?? 0,
       'standard'
     );
 
-    if (Object.keys(parsedFirst.prices).length >= 2) {
+    if (!canvases || Object.keys(parsedFirst.prices).length >= 2) {
       return parsedFirst;
     }
 
     // Dark-background glowing LED pylon fallback pass
-    onProgress?.({ stage: 'retrying_led', progress: 50 });
-    const second = await worker.recognize(invertedLedCanvas);
+    onProgress({ stage: 'retrying_led', progress: 50 });
+    const second = await worker.recognize(canvases.invertedLedCanvas);
     const parsedSecond = parseFinnishPylonText(
       second.data.text ?? '',
       second.data.confidence ?? 0,
@@ -357,6 +353,7 @@ export async function scanPylonImageWithOcr(
 
     return secondCount > 0 ? parsedSecond : parsedFirst;
   } finally {
-    activeProgressCallback = null;
+    // A newer photo may be waiting for the same reader
+    if (activeProgressCallback === onProgress) activeProgressCallback = null;
   }
 }

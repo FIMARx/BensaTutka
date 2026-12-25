@@ -1,20 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpDown,
   Clock,
   Fuel,
   Loader2,
-  LocateFixed,
-  MapPin,
   Pencil,
   SlidersHorizontal,
+  TriangleAlert,
   X,
 } from 'lucide-react';
 import { FINLAND_HUBS } from '../data/finlandStations';
 import type { ActiveRoute, CityHub, StationPerk } from '../types/fuel';
+import { usePlaceField } from '../hooks/usePlaceField';
 import { formatKm, type Language, type Translations } from '../i18n/translations';
-import { searchFinlandPlaces } from '../services/externalGeo';
+import { PlaceSearchInput } from './PlaceSearchInput';
 
 export type RouteSegmentFilter = 'any' | 'early' | 'mid' | 'arrival';
 export type RouteSortMode = 'best' | 'along' | 'cheapest';
@@ -84,170 +84,6 @@ const POPULAR_CORRIDORS: Array<{
   },
 ];
 
-interface PlaceSearchInputProps {
-  id: string;
-  label: string;
-  value: CityHub;
-  currentLocationHub: CityHub;
-  placeholder: string;
-  t: Translations;
-  onSelect: (hub: CityHub) => void;
-}
-
-const PlaceSearchInput: React.FC<PlaceSearchInputProps> = ({
-  id,
-  label,
-  value,
-  currentLocationHub,
-  placeholder,
-  t,
-  onSelect,
-}) => {
-  const displayValue =
-    value.id === 'current-gps' ? t.routeMyLocation(currentLocationHub.name) : value.name;
-  const [text, setText] = useState(displayValue);
-  const [open, setOpen] = useState(false);
-  const [results, setResults] = useState<CityHub[]>(() => FINLAND_HUBS.slice(0, 7));
-  const [searching, setSearching] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    if (!open) {
-      setText(displayValue);
-    }
-  }, [displayValue, open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const trimmed = text.trim();
-    const isCurrentLabel = trimmed === displayValue;
-    const effectiveQuery = isCurrentLabel ? '' : trimmed;
-
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    if (effectiveQuery.length < 2) {
-      setSearching(false);
-      void searchFinlandPlaces(effectiveQuery, controller.signal).then((items) => {
-        if (!controller.signal.aborted) setResults(items);
-      });
-      return;
-    }
-
-    setSearching(true);
-    const timer = window.setTimeout(() => {
-      void searchFinlandPlaces(effectiveQuery, controller.signal).then((items) => {
-        if (!controller.signal.aborted) {
-          setResults(items);
-          setSearching(false);
-        }
-      });
-    }, 260);
-
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [text, open, displayValue]);
-
-  const handleChoose = (hub: CityHub) => {
-    onSelect(hub);
-    setText(hub.id === 'current-gps' ? t.routeMyLocation(currentLocationHub.name) : hub.name);
-    setOpen(false);
-  };
-
-  return (
-    <div className="relative flex items-center gap-2">
-      <label htmlFor={id} className="text-[11px] font-medium text-[var(--text-muted)] w-10 shrink-0">
-        {label}
-      </label>
-      <div className="relative flex-1 min-w-0">
-        <input
-          id={id}
-          type="text"
-          role="combobox"
-          aria-expanded={open}
-          aria-autocomplete="list"
-          autoComplete="off"
-          spellCheck={false}
-          value={text}
-          placeholder={placeholder}
-          onFocus={(e) => {
-            setOpen(true);
-            e.currentTarget.select();
-          }}
-          onChange={(e) => {
-            setText(e.target.value);
-            setOpen(true);
-          }}
-          onBlur={() => {
-            setOpen(false);
-            setText(displayValue);
-          }}
-          className="w-full bg-transparent text-sm font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] py-1.5 min-h-[36px] pr-6 focus:outline-none truncate"
-        />
-        {searching && (
-          <Loader2 className="w-3.5 h-3.5 text-[var(--accent-primary)] animate-spin absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none" />
-        )}
-
-        {open && (
-          <div
-            role="listbox"
-            className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] max-h-60 overflow-y-auto py-1"
-          >
-            <button
-              type="button"
-              role="option"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                handleChoose(currentLocationHub);
-              }}
-              className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-            >
-              <LocateFixed className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
-              <span className="font-semibold text-[var(--text-primary)] truncate">
-                {t.routeMyLocation(currentLocationHub.name)}
-              </span>
-            </button>
-
-            <div className="my-1 border-t border-[var(--border-subtle)]" />
-
-            {results.map((hub) => (
-              <button
-                key={hub.id}
-                type="button"
-                role="option"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  handleChoose(hub);
-                }}
-                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-2 min-w-0">
-                  <MapPin className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-                  <span className="font-semibold text-[var(--text-primary)] truncate">
-                    {hub.name}
-                  </span>
-                </span>
-                <span className="text-[11px] text-[var(--text-muted)] truncate shrink-0 max-w-[110px]">
-                  {hub.region}
-                </span>
-              </button>
-            ))}
-
-            {searching && results.length === 0 && (
-              <div className="px-3 py-2 text-xs text-[var(--text-muted)]">
-                {t.routeSearchingPlaces}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
 interface RouteFinderBarProps {
   activeRoute: ActiveRoute | null;
   stationCount: number;
@@ -294,48 +130,57 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
   onToggleRoutePerk,
 }) => {
   const defaultDest = FINLAND_HUBS.find((h) => h.id === 'tampere') ?? FINLAND_HUBS[1];
-  const [fromHub, setFromHub] = useState<CityHub>(activeRoute?.from ?? currentLocationHub);
-  const [toHub, setToHub] = useState<CityHub>(activeRoute?.to ?? defaultDest);
+  const from = usePlaceField(activeRoute?.from ?? currentLocationHub);
+  const to = usePlaceField(activeRoute?.to ?? defaultDest);
   const [maxDetourKm, setMaxDetourKm] = useState<number>(activeRoute?.maxDetourKm ?? 8);
   const [editingForm, setEditingForm] = useState<boolean>(!activeRoute);
   const [showCustomFilters, setShowCustomFilters] = useState<boolean>(false);
+  /** The form was sent while a typed place was still being searched for */
+  const [isSent, setIsSent] = useState(false);
 
-  // Sync live GPS label updates into From/To if user kept "My location"
-  useEffect(() => {
-    setFromHub((prev) => (prev.id === 'current-gps' ? currentLocationHub : prev));
-    setToHub((prev) => (prev.id === 'current-gps' ? currentLocationHub : prev));
-  }, [currentLocationHub]);
+  // "My location" follows the driver
+  const fromHub = from.place.id === 'current-gps' ? currentLocationHub : from.place;
+  const toHub = to.place.id === 'current-gps' ? currentLocationHub : to.place;
 
-  // Collapse the A->B form automatically once a route finishes loading
+  // A new route closes the form. A changed detour keeps the same line and leaves it open.
+  const routeLine = activeRoute?.coordinates;
+  const { choose: chooseFrom } = from;
+  const { choose: chooseTo } = to;
   useEffect(() => {
     if (activeRoute) {
-      setFromHub(activeRoute.from);
-      setToHub(activeRoute.to);
+      chooseFrom(activeRoute.from);
+      chooseTo(activeRoute.to);
       setMaxDetourKm(activeRoute.maxDetourKm);
-      setEditingForm(false);
-    } else {
-      setEditingForm(true);
     }
-  }, [activeRoute?.from.id, activeRoute?.to.id, activeRoute !== null]);
+    setEditingForm(!activeRoute);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeLine]);
 
+  const areChosen = from.status === 'chosen' && to.status === 'chosen';
   const isSamePlace =
-    fromHub.id === toHub.id ||
-    (Math.abs(fromHub.lat - toHub.lat) < 0.005 && Math.abs(fromHub.lng - toHub.lng) < 0.005);
+    areChosen &&
+    (fromHub.id === toHub.id ||
+      (Math.abs(fromHub.lat - toHub.lat) < 0.005 && Math.abs(fromHub.lng - toHub.lng) < 0.005));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSamePlace) return;
-    onBuildRoute(fromHub, toHub, maxDetourKm);
+    // What was typed counts also when it was not picked from the list
+    from.confirm();
+    to.confirm();
+    setIsSent(true);
   };
 
+  useEffect(() => {
+    if (!isSent) return;
+    if (from.status === 'searching' || to.status === 'searching') return;
+    setIsSent(false);
+    if (areChosen && !isSamePlace) onBuildRoute(fromHub, toHub, maxDetourKm);
+  }, [isSent, from.status, to.status, areChosen, isSamePlace, fromHub, toHub, maxDetourKm, onBuildRoute]);
+
   const handleSwap = () => {
-    const nextFrom = toHub;
-    const nextTo = fromHub;
-    setFromHub(nextFrom);
-    setToHub(nextTo);
-    if (activeRoute && !isSamePlace) {
-      onBuildRoute(nextFrom, nextTo, maxDetourKm);
-    }
+    from.choose(toHub);
+    to.choose(fromHub);
+    if (activeRoute && !isSamePlace) onBuildRoute(toHub, fromHub, maxDetourKm);
   };
 
   const handleDetourChange = (km: number) => {
@@ -402,11 +247,30 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
             </div>
           </div>
 
+          {!activeRoute.isLiveOsrm && (
+            <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[11.5px] text-[var(--text-secondary)] leading-snug">
+              <TriangleAlert className="w-3.5 h-3.5 mt-0.5 text-[var(--signal-warn)] shrink-0" />
+              <span className="flex-1">
+                {lang === 'fi'
+                  ? 'Tiereittiä ei saatu juuri nyt. Matka ja aika ovat arvioita, ja reitti on kartalla suorana viivana.'
+                  : 'The road route is not available right now. Distance and time are estimates, and the map shows a straight line.'}
+              </span>
+              <button
+                type="button"
+                disabled={isLoadingRoute}
+                onClick={() => onBuildRoute(activeRoute.from, activeRoute.to, activeRoute.maxDetourKm)}
+                className="font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer shrink-0 disabled:opacity-50"
+              >
+                {lang === 'fi' ? 'Yritä uudelleen' : 'Try again'}
+              </button>
+            </div>
+          )}
+
           {/* 3-Tab Route Sort + Customize Filters Toggle */}
           <div className="flex items-center gap-2">
             <div
               role="group"
-              aria-label="Sort route stops"
+              aria-label={lang === 'fi' ? 'Pysähdysten järjestys' : 'Sort route stops'}
               className="flex-1 grid grid-cols-3 p-0.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
             >
               {(
@@ -590,22 +454,23 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
                   <PlaceSearchInput
                     id="route-from"
                     label={t.routeFrom}
-                    value={fromHub}
+                    field={from}
                     currentLocationHub={currentLocationHub}
                     placeholder={t.routeSearchFromPlaceholder}
+                    lang={lang}
                     t={t}
-                    onSelect={setFromHub}
+                    onEnter={() => document.getElementById('route-to')?.focus()}
                   />
                 </div>
                 <div className="pt-1">
                   <PlaceSearchInput
                     id="route-to"
                     label={t.routeTo}
-                    value={toHub}
+                    field={to}
                     currentLocationHub={currentLocationHub}
                     placeholder={t.routeSearchToPlaceholder}
+                    lang={lang}
                     t={t}
-                    onSelect={setToHub}
                   />
                 </div>
               </div>
@@ -646,10 +511,10 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
 
                 <button
                   type="submit"
-                  disabled={isLoadingRoute || isSamePlace}
+                  disabled={isLoadingRoute || isSent || isSamePlace}
                   className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] transition-colors cursor-pointer disabled:opacity-45 shrink-0 whitespace-nowrap"
                 >
-                  {isLoadingRoute ? (
+                  {isLoadingRoute || isSent ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>{t.routeRouting}</span>
@@ -698,7 +563,11 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
                     <button
                       type="button"
                       onClick={() => onRemoveRecentRoute(entry.id)}
-                      aria-label={`Remove ${entry.from.name} to ${entry.to.name}`}
+                      aria-label={
+                        lang === 'fi'
+                          ? `Poista ${entry.from.name} – ${entry.to.name}`
+                          : `Remove ${entry.from.name} to ${entry.to.name}`
+                      }
                       className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer shrink-0"
                     >
                       <X className="w-3.5 h-3.5" />

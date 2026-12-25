@@ -100,7 +100,7 @@ export const StationCard: React.FC<StationCardProps> = ({
               {displayTitle}
             </h3>
             {isFavorite && (
-              <Star size={13} weight="fill" className="text-amber-400 shrink-0" />
+              <Star size={13} weight="fill" className="text-[var(--signal-gold)] shrink-0" />
             )}
           </div>
 

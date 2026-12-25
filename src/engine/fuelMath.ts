@@ -8,15 +8,22 @@ import type {
   HikeRadarAnalysis,
   LoyaltyBreakdown,
   LoyaltyWallet,
+  PriceEntry,
   Station,
   StationBrand,
 } from '../types/fuel';
+import { formatDecimal, formatEur, type Language } from '../i18n/translations';
+import { finnishWeekday } from './finnishTime';
 
 const EARTH_RADIUS_KM = 6371;
 const FINLAND_ROAD_FACTOR = 1.22;
 const AVG_SPEED_KMH = 54;
 const GRID_CELL_DEG = 0.35; // ~38 km spatial bucket for O(1) nationwide peer lookup
 export const WINTER_CONSUMPTION_MULTIPLIER = 1.12;
+
+/** The server refuses prices outside these limits and gives the driver a warning for them. */
+export const LOWEST_PRICE: Record<FuelType, number> = { '95E10': 1.5, '98E5': 1.5, diesel: 1.5, RE85: 1.05 };
+export const HIGHEST_PRICE = 2.95;
 
 export function getEffectiveConsumption(car: CarProfile): number {
   return car.winterMode
@@ -213,9 +220,24 @@ export function median(values: number[]): number {
   return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
 }
 
+/** Median distance from the median, scaled to be comparable with a standard deviation. */
+const spread = (prices: number[], middle: number) =>
+  median(prices.map((p) => Math.abs(p - middle))) * 1.4826;
+
+/** The median of the other prices, or null when there are none. */
+function medianWithout(sorted: number[], price: number): number | null {
+  const own = sorted.indexOf(price);
+  const count = own < 0 ? sorted.length : sorted.length - 1;
+  if (count === 0) return null;
+  const other = (i: number) => sorted[own < 0 || i < own ? i : i + 1];
+  const mid = Math.floor(count / 2);
+  return count % 2 === 0 ? (other(mid - 1) + other(mid)) / 2 : other(mid);
+}
+
 interface SpatialPriceIndex {
   grid: Map<string, Array<{ id: string; price: number }>>;
-  nationalMedian: number;
+  /** Every believable price in the country, lowest first */
+  nationalPrices: number[];
   nationalMad: number;
 }
 
@@ -240,74 +262,86 @@ function buildSpatialPriceIndex(stations: Station[], fuelType: FuelType): Spatia
     bucket.push({ id: s.id, price: entry.price });
   }
 
-  const nationalMedian = validPrices.length > 0 ? median(validPrices) : 1.74;
-  const absDevs = validPrices.map((p) => Math.abs(p - nationalMedian));
-  const nationalMad = Math.max(0.022, absDevs.length > 0 ? median(absDevs) * 1.4826 : 0.025);
-
-  return { grid, nationalMedian, nationalMad };
+  return {
+    grid,
+    nationalPrices: validPrices.sort((a, b) => a - b),
+    nationalMad: Math.max(0.022, spread(validPrices, median(validPrices))),
+  };
 }
 
 function scoreAntiTrollFromPeers(
   station: Station,
   fuelType: FuelType,
   peerPrices: number[],
-  fallbackMedian: number,
-  fallbackMad: number
+  { nationalPrices, nationalMad }: SpatialPriceIndex,
+  lang: Language
 ): AntiTrollAssessment {
+  const fi = lang === 'fi';
   const entry = station.prices[fuelType];
   if (!entry) {
     return {
       status: 'caution',
       score: 40,
       localMedian: 0,
+      medianOf: null,
       deviationEur: 0,
       zScore: 0,
-      reasons: ['No price reported for this fuel grade yet.'],
+      reasons: [],
     };
   }
 
-  const localMedian = peerPrices.length >= 3 ? median(peerPrices) : fallbackMedian;
-  const mad =
-    peerPrices.length >= 3
-      ? Math.max(0.022, median(peerPrices.map((p) => Math.abs(p - localMedian))) * 1.4826)
-      : fallbackMad;
+  const hasLocal = peerPrices.length >= 3;
+  const comparedWith = hasLocal ? median(peerPrices) : medianWithout(nationalPrices, entry.price);
+  const mad = hasLocal ? Math.max(0.022, spread(peerPrices, comparedWith!)) : nationalMad;
+  const medianOf = hasLocal ? 'local' : comparedWith === null ? null : 'national';
 
-  const deviationEur = Number((entry.price - localMedian).toFixed(3));
+  const deviationEur = comparedWith === null ? 0 : Number((entry.price - comparedWith).toFixed(3));
   const zScore = Number((deviationEur / mad).toFixed(2));
   const dropVsPrevious = entry.previousPrice - entry.price;
+
+  const num = (value: number, decimals: number) => formatDecimal(value, decimals, lang);
+  const belowMedian = () => {
+    const cents = num(Math.abs(deviationEur * 100), 1);
+    const price = num(comparedWith ?? 0, 3);
+    if (fi) return `${cents} snt/L alle ${hasLocal ? 'lähialueen' : 'koko maan'} mediaanin (${price} €/L).`;
+    return `${cents} c/L below the ${hasLocal ? 'local' : 'national'} median (${price} €/L).`;
+  };
 
   const reasons: string[] = [];
   let score = 72;
 
-  const impossibleFloor = fuelType === 'RE85' ? 0.98 : 1.28;
-  const impossibleCeiling = 2.85;
-  if (entry.price < impossibleFloor || entry.price > impossibleCeiling) {
+  const isImpossible = entry.price < LOWEST_PRICE[fuelType] || entry.price > HIGHEST_PRICE;
+  if (isImpossible) {
     score -= 65;
+    const range = `${num(LOWEST_PRICE[fuelType], 2)}–${num(HIGHEST_PRICE, 2)} €/L`;
     reasons.push(
-      `Price ${entry.price.toFixed(3)} €/L is outside realistic Finnish market range (${impossibleFloor.toFixed(2)}–${impossibleCeiling.toFixed(2)} €/L).`
+      fi
+        ? `Hinta ${num(entry.price, 3)} €/L ei ole Suomessa uskottava (${range}).`
+        : `${num(entry.price, 3)} €/L is not a believable price in Finland (${range}).`
     );
   }
 
   if (deviationEur <= -0.14 || zScore <= -4.2) {
     score -= 52;
-    reasons.push(
-      `${Math.abs(deviationEur * 100).toFixed(1)} c/L below local median (${localMedian.toFixed(3)} €/L) · Z-score ${zScore.toFixed(1)}.`
-    );
+    reasons.push(belowMedian());
   } else if (deviationEur <= -0.075 || zScore <= -2.5) {
     score -= 22;
-    reasons.push(
-      `Unusually low (${Math.abs(deviationEur * 100).toFixed(1)} c/L below local median) — awaiting confirmation.`
-    );
+    reasons.push(`${fi ? 'Poikkeuksellisen halpa:' : 'Unusually cheap:'} ${belowMedian()}`);
   }
 
   if (dropVsPrevious >= 0.16 && !entry.photoVerified) {
     score -= 20;
-    reasons.push(`Sudden -${(dropVsPrevious * 100).toFixed(0)} c/L drop with no pylon photo.`);
+    const cents = num(dropVsPrevious * 100, 0);
+    reasons.push(
+      fi
+        ? `Hinta putosi kerralla ${cents} snt/L ilman kuvaa hintataulusta.`
+        : `Dropped ${cents} c/L at once without a photo of the sign.`
+    );
   }
 
   if (entry.photoVerified) {
     score += 20;
-    reasons.push('Pylon photo OCR verified.');
+    reasons.push(fi ? 'Luettu kuvasta hintataulusta.' : 'Read from a photo of the sign.');
   } else {
     score -= 6;
   }
@@ -316,53 +350,52 @@ function scoreAntiTrollFromPeers(
     score += 8;
   } else {
     score -= 10;
-    reasons.push('Submitted outside station GPS geofence.');
+    reasons.push(fi ? 'Ei ilmoitettu asemalla (sijaintia ei varmistettu).' : 'Not confirmed to be reported at the station.');
   }
 
   score += Math.min(18, entry.confirmations * 4);
   score -= entry.flags * 18;
   if (entry.flags >= 2) {
-    reasons.push(`Flagged wrong by ${entry.flags} local drivers.`);
+    reasons.push(
+      fi ? `${entry.flags} autoilijaa on merkinnyt vääräksi.` : `Marked wrong by ${entry.flags} drivers.`
+    );
   }
 
   if (entry.reporterTrust < 40) {
     score -= 14;
-    reasons.push(`Low reporter trust score (${entry.reporterTrust}/100).`);
+    reasons.push(
+      fi
+        ? `Ilmoittajan luottamus on matala (${entry.reporterTrust}/100).`
+        : `The reporter has a low trust score (${entry.reporterTrust}/100).`
+    );
   }
 
+  const isSuspected =
+    score < 42 || isImpossible || (deviationEur <= -0.14 && !entry.photoVerified);
+
+  // An old price may have changed, which makes it uncertain but not fake
   const ageHours = (Date.now() - new Date(entry.updatedAt).getTime()) / 3_600_000;
-  if (ageHours > 48) {
-    score -= 22;
-    reasons.push('Report is over 48 hours old and likely outdated.');
-  } else if (ageHours > 24) {
-    score -= 14;
-    reasons.push('Report is over 24 hours old.');
-  } else if (ageHours > 12) {
-    score -= 6;
-    reasons.push('Report is over 12 hours old — price may have changed.');
+  const outdatedAfter = [48, 24, 12].find((hours) => ageHours > hours);
+  if (outdatedAfter) {
+    score -= outdatedAfter === 48 ? 22 : outdatedAfter === 24 ? 14 : 6;
+    reasons.push(
+      fi
+        ? `Yli ${outdatedAfter} tuntia vanha ilmoitus — hinta on voinut muuttua.`
+        : `Reported over ${outdatedAfter} hours ago — the price may have changed.`
+    );
   }
 
   const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
 
-  let status: AntiTrollAssessment['status'] = 'verified';
-  if (
-    clampedScore < 42 ||
-    entry.price < impossibleFloor ||
-    (deviationEur <= -0.14 && !entry.photoVerified)
-  ) {
-    status = 'suspected_troll';
-  } else if (clampedScore < 70) {
-    status = 'caution';
-  }
-
   if (reasons.length === 0) {
-    reasons.push('Matches local station cluster and reporter history.');
+    reasons.push(fi ? 'Vastaa muiden asemien hintoja.' : 'In line with the prices of other stations.');
   }
 
   return {
-    status,
+    status: isSuspected ? 'suspected_troll' : clampedScore < 70 ? 'caution' : 'verified',
     score: clampedScore,
-    localMedian: Number(localMedian.toFixed(3)),
+    localMedian: Number((comparedWith ?? 0).toFixed(3)),
+    medianOf,
     deviationEur,
     zScore,
     reasons,
@@ -375,7 +408,8 @@ function scoreAntiTrollFromPeers(
 export function evaluateAntiTroll(
   station: Station,
   fuelType: FuelType,
-  allStations: Station[]
+  allStations: Station[],
+  lang: Language = 'en'
 ): AntiTrollAssessment {
   const index = buildSpatialPriceIndex(allStations, fuelType);
   const baseLat = Math.floor(station.lat / GRID_CELL_DEG);
@@ -392,13 +426,7 @@ export function evaluateAntiTroll(
     }
   }
 
-  return scoreAntiTrollFromPeers(
-    station,
-    fuelType,
-    peers,
-    index.nationalMedian,
-    index.nationalMad
-  );
+  return scoreAntiTrollFromPeers(station, fuelType, peers, index, lang);
 }
 
 export interface BeatenCheaperStation {
@@ -418,8 +446,8 @@ export function evaluateStations(params: {
   wallet: LoyaltyWallet;
   userLocation: { lat: number; lng: number };
   activeRoute?: ActiveRoute | null;
-  hideSuspectedTrolls?: boolean;
   pureWalletMath?: boolean;
+  lang?: Language;
 }): EvaluatedStation[] {
   const {
     stations,
@@ -428,8 +456,8 @@ export function evaluateStations(params: {
     wallet,
     userLocation,
     activeRoute,
-    hideSuspectedTrolls,
     pureWalletMath = false,
+    lang = 'en',
   } = params;
 
   const eligible =
@@ -539,6 +567,7 @@ export function evaluateStations(params: {
           status: 'verified',
           score: 0,
           localMedian: 0,
+          medianOf: null,
           deviationEur: 0,
           zScore: 0,
           reasons: [],
@@ -571,17 +600,8 @@ export function evaluateStations(params: {
       }
     }
 
-    const antiTroll = scoreAntiTrollFromPeers(
-      station,
-      fuelType,
-      peers,
-      spatialIndex.nationalMedian,
-      spatialIndex.nationalMad
-    );
-
-    // NEVER hide a physical gas station from the map/list when its price is flagged!
-    // Quarantined prices are kept out of #1 picks and alerts, and masked when hideSuspectedTrolls is enabled.
-    void hideSuspectedTrolls;
+    // A suspicious price never hides the station itself: it only keeps the station out of the top picks.
+    const antiTroll = scoreAntiTrollFromPeers(station, fuelType, peers, spatialIndex, lang);
 
     const effectiveConsumption = getEffectiveConsumption(car);
     const fillCostEur = Number((effectivePrice * car.typicalFillLiters).toFixed(2));
@@ -670,7 +690,13 @@ export function evaluateStations(params: {
         const netLoss = Number((extraFuelBurned - rawFillSaving).toFixed(2));
         item.isDetourTrap = true;
         item.detourTrapLossEur = netLoss;
-        item.detourTrapReason = `Cheaper sign, but ${item.detourDistanceKm.toFixed(0)} km round trip burns €${item.detourFuelCostEur.toFixed(2)} in fuel — loses €${netLoss.toFixed(2)} vs ${nearestTrusted.station.name}.`;
+        const roundTrip = item.detourDistanceKm.toFixed(0);
+        const burned = formatEur(item.detourFuelCostEur, lang);
+        const other = nearestTrusted.station.name;
+        item.detourTrapReason =
+          lang === 'fi'
+            ? `Halvempi hintataulu, mutta ${roundTrip} km:n edestakainen ajo vie polttoainetta ${burned} — kalliimpi kuin ${other}, ero ${formatEur(netLoss, lang)}.`
+            : `Cheaper sign, but the ${roundTrip} km round trip burns ${burned} in fuel — loses ${formatEur(netLoss, lang)} vs ${other}.`;
       }
     }
   }
@@ -685,12 +711,25 @@ export function evaluateStations(params: {
     return a.trueTotalCostEur - b.trueTotalCostEur;
   });
 
+  const limitKm = nearbyLimitKm(evaluations);
+  const best = evaluations.find(
+    (e) =>
+      e.hasPrice &&
+      e.antiTroll.status !== 'suspected_troll' &&
+      (activeRoute || e.distanceKm <= limitKm)
+  );
   evaluations.forEach((item, idx) => {
     item.rank = idx + 1;
-    item.isBestDeal = idx === 0 && item.hasPrice && item.antiTroll.status !== 'suspected_troll';
+    item.isBestDeal = item === best;
   });
 
   return evaluations;
+}
+
+/** How far a station can be and still be worth suggesting: further where all stations are far. */
+export function nearbyLimitKm(evaluated: EvaluatedStation[]): number {
+  const nearest = evaluated.reduce((least, e) => Math.min(least, e.distanceKm), Infinity);
+  return Number.isFinite(nearest) ? Math.max(30, nearest * 1.5) : 30;
 }
 
 /**
@@ -736,19 +775,46 @@ export function findBeatenCheaperSign(
   };
 }
 
+/** How far "local" reaches in the radar and in the usual price. */
+export const LOCAL_RADIUS_KM = 35;
+
+const DAY_MS = 86_400_000;
+
+/** Whether a price was reported or confirmed within the last day. */
+export function isNews(entry: Pick<PriceEntry, 'updatedAt'>, now: Date): boolean {
+  return now.getTime() - Date.parse(entry.updatedAt) < DAY_MS;
+}
+
+/** The usual price of a fuel: the median nearby or, with too few prices there, in all of Finland. 0 when there are none. */
+export function usualPrice(
+  stations: Station[],
+  fuelType: FuelType,
+  at: { lat: number; lng: number },
+  radiusKm = LOCAL_RADIUS_KM
+): number {
+  const priced = stations.filter((s) => s.prices[fuelType]);
+  const nearby = priced.filter((s) => estimateRoadKm(at.lat, at.lng, s.lat, s.lng) <= radiusKm);
+  const compared = nearby.length >= 2 ? nearby : priced;
+  return Number(median(compared.map((s) => s.prices[fuelType]!.price)).toFixed(3));
+}
+
+/** `history` has to be from the same area; without one the radar only knows today's prices. */
 export function analyzePriceHikeRadar(
   evaluated: EvaluatedStation[],
   history: CycleDayPoint[],
-  radiusKm = 30,
-  lang: 'en' | 'fi' = 'en'
+  radiusKm = LOCAL_RADIUS_KM,
+  lang: Language = 'en',
+  now = new Date()
 ): HikeRadarAnalysis {
-  const pricedTrusted = evaluated.filter(
-    (e) => e.hasPrice && e.priceEntry && e.antiTroll.status !== 'suspected_troll'
+  const pool = evaluated.filter(
+    (e) =>
+      e.hasPrice &&
+      e.priceEntry &&
+      e.antiTroll.status !== 'suspected_troll' &&
+      e.distanceKm <= radiusKm
   );
-  const nearbyTrusted = pricedTrusted.filter((e) => e.distanceKm <= radiusKm);
-  const pool = nearbyTrusted.length >= 2 ? nearbyTrusted : pricedTrusted.slice(0, 30);
 
-  const todayDow = new Date().getDay();
+  const todayDow = finnishWeekday(now);
   let nextPredictedHikeLabel =
     lang === 'fi'
       ? 'Tiistai-ilta / keskiviikkoaamu'
@@ -769,7 +835,8 @@ export function analyzePriceHikeRadar(
       lang === 'fi' ? 'Noin 2 pv päästä (tiistai-ilta)' : 'In ~2 days (Tuesday evening)';
   }
 
-  if (pool.length === 0) {
+  // One price has nothing to be compared with
+  if (pool.length < 2) {
     return {
       hasLiveData: false,
       riskScore: 0,
@@ -778,53 +845,43 @@ export function analyzePriceHikeRadar(
         lang === 'fi' ? 'Odotetaan live-hintailmoituksia' : 'Waiting for live price reports',
       summary:
         lang === 'fi'
-          ? 'Ilmoita lähiasemien tolppahintoja käynnistääksesi reaaliaikaisen hintanousututkan ja paikallisen hintamediaanin.'
-          : 'Report pump prices at nearby stations to activate real-time hike wave detection and local medians.',
+          ? `Tutka tarvitsee vähintään kaksi hintaa ${radiusKm} km säteeltä. Ilmoita lähiaseman tolppahinta, niin se käynnistyy.`
+          : `The radar needs at least two prices within ${radiusKm} km. Report a pump price nearby to start it.`,
       spikingStations: [],
       holdoutStations: [],
       holdoutBestStation: null,
       avgSpikeCents: 0,
       localMedianNow: 0,
-      cycle14DayLow: history.length > 0 ? Number(Math.min(...history.map((h) => h.minPrice)).toFixed(3)) : 0,
-      cycle14DayHigh: history.length > 0 ? Number(Math.max(...history.map((h) => h.maxPrice)).toFixed(3)) : 0,
       nextPredictedHikeLabel,
     };
   }
 
+  const riseEur = (e: EvaluatedStation) => {
+    const entry = e.priceEntry;
+    return entry && isNews(entry, now) ? entry.price - entry.previousPrice : 0;
+  };
+
   const spikingStations = pool
-    .filter((e) => e.priceEntry && e.pumpPrice - e.priceEntry.previousPrice >= 0.065)
+    .filter((e) => riseEur(e) >= 0.065)
     .sort((a, b) => {
-      const jumpDiff =
-        b.pumpPrice -
-        (b.priceEntry?.previousPrice ?? b.pumpPrice) -
-        (a.pumpPrice - (a.priceEntry?.previousPrice ?? a.pumpPrice));
-      if (Math.abs(jumpDiff) > 0.005) return jumpDiff;
-      return a.distanceKm - b.distanceKm;
+      const difference = riseEur(b) - riseEur(a);
+      return Math.abs(difference) > 0.005 ? difference : a.distanceKm - b.distanceKm;
     });
 
   const holdoutStations = pool
-    .filter((e) => e.priceEntry && e.pumpPrice - e.priceEntry.previousPrice < 0.04)
+    .filter((e) => riseEur(e) < 0.04)
     .sort((a, b) => a.trueTotalCostEur - b.trueTotalCostEur);
 
   const avgSpikeCents =
     spikingStations.length > 0
       ? Number(
-          (
-            (spikingStations.reduce(
-              (sum, s) => sum + (s.pumpPrice - (s.priceEntry?.previousPrice ?? s.pumpPrice)),
-              0
-            ) /
-              spikingStations.length) *
-            100
-          ).toFixed(1)
+          ((spikingStations.reduce((sum, e) => sum + riseEur(e), 0) / spikingStations.length) * 100).toFixed(1)
         )
       : 0;
 
   const localMedianNow = Number(median(pool.map((e) => e.pumpPrice)).toFixed(3));
   const cycle14DayLow =
     history.length > 0 ? Math.min(...history.map((h) => h.minPrice)) : localMedianNow;
-  const cycle14DayHigh =
-    history.length > 0 ? Math.max(...history.map((h) => h.maxPrice)) : localMedianNow;
 
   let riskScore = 26;
   if (todayDow === 2) {
@@ -845,6 +902,7 @@ export function analyzePriceHikeRadar(
   riskScore = Math.max(5, Math.min(99, riskScore));
 
   const fmtPrice = (v: number) => (lang === 'fi' ? v.toFixed(3).replace('.', ',') : v.toFixed(3));
+  const fmtCents = (v: number) => (lang === 'fi' ? v.toFixed(1).replace('.', ',') : v.toFixed(1));
 
   let verdict: HikeRadarAnalysis['verdict'] = 'watch';
   let headline =
@@ -856,7 +914,7 @@ export function analyzePriceHikeRadar(
       ? 'Lähiasemien hinnat ovat vakaat. Ketjujen yhteistä nousuaaltoa ei ole vielä havaittu.'
       : 'Local stations are holding steady. No sudden chain-wide hike detected yet.';
 
-  const holdoutBestStation = holdoutStations[0] ?? pool[0] ?? null;
+  const holdoutBestStation = holdoutStations[0] ?? null;
 
   if (spikingStations.length >= 2 || riskScore >= 72) {
     verdict = 'fill_now';
@@ -865,30 +923,39 @@ export function analyzePriceHikeRadar(
         spikingStations.length >= 2
           ? `Hintanousuaalto käynnissä (${spikingStations.length} asemaa nousi)`
           : 'Tankkaa tänään — nousuikkuna lähestyy';
-      summary = holdoutBestStation
-        ? `${holdoutBestStation.station.name} ei ole vielä nostanut hintaa (${fmtPrice(
+      summary = !holdoutBestStation
+        ? 'Useampi lähiasema on nostanut hintaa. Tankkaa ennen kuin loputkin seuraavat perässä.'
+        : spikingStations.length >= 2
+        ? `${holdoutBestStation.station.name} ei ole nostanut hintaa (${fmtPrice(
             holdoutBestStation.effectivePrice
-          )} €/L alennuksilla). Tankkaamalla nyt vältät +10–14 snt/L nousun.`
-        : 'Useampi lähiasema on nostanut hintaa. Tankkaa ennen kuin loputkin seuraavat perässä.';
+          )} €/L alennuksillasi). Muualla lähellä hinnat nousivat keskimäärin ${fmtCents(avgSpikeCents)} snt/L.`
+        : `Hinnat nousevat usein keskellä viikkoa. Lähistön edullisin on nyt ${
+            holdoutBestStation.station.name
+          } (${fmtPrice(holdoutBestStation.effectivePrice)} €/L alennuksillasi).`;
     } else {
       headline =
         spikingStations.length >= 2
           ? `Price hike wave detected (${spikingStations.length} stations jumped)`
           : 'Fill up today — hike window approaching';
-      summary = holdoutBestStation
-        ? `${holdoutBestStation.station.name} hasn't jumped yet (${fmtPrice(
+      summary = !holdoutBestStation
+        ? 'Multiple stations in your area have spiked. Fill up before the remaining ones follow.'
+        : spikingStations.length >= 2
+        ? `${holdoutBestStation.station.name} hasn't raised its price (${fmtPrice(
             holdoutBestStation.effectivePrice
-          )} €/L effective). Filling now avoids the +10–14 c/L mid-week wave.`
-        : 'Multiple stations in your area have spiked. Fill up before remaining holdouts follow.';
+          )} €/L with your discounts). Elsewhere nearby prices rose by ${fmtCents(avgSpikeCents)} c/L on average.`
+        : `Prices often rise mid-week. The cheapest nearby right now is ${
+            holdoutBestStation.station.name
+          } (${fmtPrice(holdoutBestStation.effectivePrice)} €/L with your discounts).`;
     }
   } else if (history.length >= 2 && riskScore <= 35 && localMedianNow > cycle14DayLow + 0.06) {
     verdict = 'wait';
+    const aboveLow = fmtCents((localMedianNow - cycle14DayLow) * 100);
     headline =
       lang === 'fi' ? 'Odota hetki, jos tankissa riittää' : 'Hold off if your tank allows';
     summary =
       lang === 'fi'
-        ? 'Hinnat ovat yhä korkealla keskiviikon piikin jäljiltä ja laskevat tyypillisesti 4–8 snt/L seuraavan 48 tunnin aikana.'
-        : 'Prices are still elevated after the mid-week spike and typically drift down 4–8 c/L over the next 48 hours.';
+        ? `Lähiasemien hinnat ovat ${aboveLow} snt/L yli kahden viikon alimman. Ne laskevat usein ennen seuraavaa viikkonousua.`
+        : `Prices nearby are ${aboveLow} c/L above the lowest of the past two weeks. They often come down before the next mid-week rise.`;
   }
 
   return {
@@ -902,17 +969,6 @@ export function analyzePriceHikeRadar(
     holdoutBestStation,
     avgSpikeCents,
     localMedianNow,
-    cycle14DayLow: Number(cycle14DayLow.toFixed(3)),
-    cycle14DayHigh: Number(cycle14DayHigh.toFixed(3)),
     nextPredictedHikeLabel,
   };
-}
-
-export function formatRelativeMinutes(iso: string): string {
-  const diffMin = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
-  if (diffMin < 1) return 'Just now';
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const hrs = Math.floor(diffMin / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
 }

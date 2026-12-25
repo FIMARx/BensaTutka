@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { ShieldCheck, X } from '@phosphor-icons/react';
+import { useModalDialog } from '../hooks/useModalDialog';
 import type { Language } from '../i18n/translations';
 import { AuthFormPanel, type AuthPanelMode } from './AuthFormPanel';
 
@@ -25,47 +26,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
   onPasswordUpdated,
 }) => {
   const fi = lang === 'fi';
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    const handleClose = () => onClose();
-    dialog.addEventListener('close', handleClose);
-    return () => dialog.removeEventListener('close', handleClose);
-  }, [onClose]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
-    const isOutside = (e: PointerEvent) => {
-      const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-    let startedOutside = false;
-    const onDown = (e: PointerEvent) => {
-      startedOutside = isOutside(e);
-    };
-    const onUp = (e: PointerEvent) => {
-      if (startedOutside && isOutside(e)) dialog.close();
-    };
-    dialog.addEventListener('pointerdown', onDown);
-    dialog.addEventListener('pointerup', onUp);
-    return () => {
-      dialog.removeEventListener('pointerdown', onDown);
-      dialog.removeEventListener('pointerup', onUp);
-    };
-  }, []);
+  const dialogRef = useModalDialog(open, onClose);
 
   const title =
     reason === 'recovery'
@@ -113,10 +74,12 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
     >
       <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-[var(--border-subtle)]">
         <div className="min-w-0">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--signal-best)]">
-            <ShieldCheck size={14} weight="duotone" />
-            <span>{fi ? 'Vahvistettu tili vaaditaan' : 'Verified account required'}</span>
-          </div>
+          {reason !== 'recovery' && (
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--signal-best)]">
+              <ShieldCheck size={14} weight="duotone" />
+              <span>{fi ? 'Vahvistettu tili vaaditaan' : 'Verified account required'}</span>
+            </div>
+          )}
           <h1 id="auth-dialog-title" className="text-base font-bold text-[var(--text-primary)] mt-0.5">
             {title}
           </h1>
@@ -138,14 +101,8 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
             key={`${reason}-${resolvedMode}`}
             lang={lang}
             initialMode={resolvedMode}
-            onAuthenticated={() => {
-              dialogRef.current?.close();
-              onAuthenticated();
-            }}
-            onPasswordUpdated={() => {
-              dialogRef.current?.close();
-              onPasswordUpdated?.();
-            }}
+            onAuthenticated={onAuthenticated}
+            onPasswordUpdated={onPasswordUpdated}
           />
         )}
       </div>

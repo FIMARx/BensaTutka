@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 import {
   Camera,
   Compass,
@@ -11,7 +11,7 @@ import {
   Target,
 } from '@phosphor-icons/react';
 import type { BadgeId, RankTierId } from '../types/fuel';
-import type { BadgeStarProgress } from '../engine/gamification';
+import { SERVER_PAYS_BONUS_XP, type BadgeStarProgress } from '../engine/gamification';
 import type { Language } from '../i18n/translations';
 
 interface RankCrestProps {
@@ -346,6 +346,7 @@ export const DriverAvatar: React.FC<DriverAvatarProps> = ({
   tier = 'bronze',
   size = 'md',
 }) => {
+  const [brokenImage, setBrokenImage] = useState<string | null>(null);
   const initials =
     handle
       .split(/[\s_-]+/)
@@ -375,11 +376,12 @@ export const DriverAvatar: React.FC<DriverAvatarProps> = ({
     legend: 'border-yellow-300/90',
   };
 
-  if (avatarDataUrl) {
+  if (avatarDataUrl && avatarDataUrl !== brokenImage) {
     return (
       <img
         src={avatarDataUrl}
         alt={handle}
+        onError={() => setBrokenImage(avatarDataUrl)}
         className={`${dims} rounded-full object-cover border-2 ${ringColor[tier]} bg-[var(--bg-elevated)] shrink-0`}
       />
     );
@@ -411,9 +413,9 @@ const BADGE_ICON_MAP: Record<
 const BADGE_TONE_CLASSES = {
   amber: 'text-[var(--accent-primary)] bg-[var(--accent-primary-soft)] border-[var(--accent-primary)]/35',
   emerald: 'text-[var(--signal-best)] bg-[var(--signal-best-bg)] border-[var(--signal-best)]/30',
-  sky: 'text-sky-400 bg-sky-500/12 border-sky-400/30',
+  sky: 'text-[var(--signal-sky)] bg-sky-500/12 border-sky-400/30',
   rose: 'text-[var(--signal-danger)] bg-[var(--signal-danger-bg)] border-[var(--signal-danger)]/30',
-  gold: 'text-amber-300 bg-amber-400/12 border-amber-400/35',
+  gold: 'text-[var(--signal-gold)] bg-amber-400/12 border-amber-400/35',
   violet: 'text-violet-400 bg-violet-500/12 border-violet-400/30',
 };
 
@@ -448,13 +450,13 @@ export const AchievementBadgeTile: React.FC<AchievementBadgeTileProps> = ({ prog
         </div>
 
         {/* 4-Star Clash-Style Progressive Stars */}
-        <div className="flex items-center gap-0.5 pt-0.5" aria-label={`${stars}/4 stars`}>
+        <div className="flex items-center gap-0.5 pt-0.5" aria-label={fi ? `${stars}/4 tähteä` : `${stars}/4 stars`}>
           {[0, 1, 2, 3].map((idx) => (
             <Star
               key={idx}
               size={11}
               weight={idx < stars ? 'fill' : 'regular'}
-              className={idx < stars ? 'text-amber-300' : 'text-[var(--text-muted)]/45'}
+              className={idx < stars ? 'text-[var(--signal-gold)]' : 'text-[var(--text-muted)]/45'}
             />
           ))}
         </div>
@@ -475,7 +477,7 @@ export const AchievementBadgeTile: React.FC<AchievementBadgeTileProps> = ({ prog
           <span className="text-[var(--text-secondary)] font-semibold">
             {nextTarget !== null ? `${value} / ${nextTarget}` : `${value} · MAX`}
           </span>
-          {nextTarget !== null && (
+          {nextTarget !== null && SERVER_PAYS_BONUS_XP && (
             <span className="text-[var(--accent-primary)] font-bold">
               +{badge.starBonusXp[stars]} XP
             </span>

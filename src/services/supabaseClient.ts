@@ -6,6 +6,17 @@ const supabaseKey =
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);
 
+/**
+ * No request, reading the answer included, takes longer than 15 seconds. A plain abort on purpose:
+ * the client tries reads that "timed out" three more times, so the app would wait for a minute.
+ */
+const fetchWithLimit: typeof fetch = (input, init) => {
+  const limit = new AbortController();
+  setTimeout(() => limit.abort(), 15_000);
+  init?.signal?.addEventListener('abort', () => limit.abort());
+  return fetch(input, { ...init, signal: limit.signal });
+};
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseKey, {
       auth: {
@@ -13,5 +24,6 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
         autoRefreshToken: true,
         detectSessionInUrl: true,
       },
+      global: { fetch: fetchWithLimit },
     })
   : null;

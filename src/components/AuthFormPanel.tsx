@@ -9,6 +9,12 @@ import {
   ShieldCheck,
   WarningCircle,
 } from '@phosphor-icons/react';
+import {
+  HANDLE_MAX_LENGTH,
+  HANDLE_RULE,
+  describeAuthError,
+  isValidHandle,
+} from '../engine/authMessages';
 import type { Language } from '../i18n/translations';
 import { isSupabaseConfigured } from '../services/supabaseClient';
 import {
@@ -28,6 +34,8 @@ export type AuthPanelMode = 'signin' | 'signup' | 'forgot' | 'verify_sent' | 're
 interface AuthFormPanelProps {
   lang: Language;
   initialMode?: AuthPanelMode;
+  /** With initialMode "verify_sent": the signed-in driver's own address */
+  verifyEmail?: string;
   onAuthenticated?: () => void;
   onPasswordUpdated?: () => void;
 }
@@ -37,38 +45,10 @@ const SEG_ACTIVE =
 const SEG_IDLE =
   'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]';
 
-function localizeAuthError(raw: string | undefined, fi: boolean): string {
-  if (!raw) return fi ? 'Toiminto epäonnistui. Yritä uudelleen.' : 'Authentication failed. Please try again.';
-  if (/invalid login credentials/i.test(raw)) {
-    return fi ? 'Virheellinen sähköposti tai salasana.' : 'Incorrect email or password.';
-  }
-  if (/user already registered|already exists/i.test(raw)) {
-    return fi
-      ? 'Tällä sähköpostilla on jo tili. Kirjaudu sisään tai palauta salasana.'
-      : 'An account with this email already exists. Sign in or reset your password.';
-  }
-  if (/password should be at least/i.test(raw)) {
-    return fi ? 'Salasanan tulee olla vähintään 6 merkkiä.' : 'Password must be at least 6 characters.';
-  }
-  if (/valid email|unable to validate email/i.test(raw)) {
-    return fi ? 'Tarkista sähköpostiosoitteen muoto.' : 'Please enter a valid email address.';
-  }
-  if (/rate limit|too many|security purposes/i.test(raw)) {
-    return fi
-      ? 'Liian monta pyyntöä hetkessä — odota minuutti ja yritä uudelleen.'
-      : 'Too many requests — please wait a minute and try again.';
-  }
-  if (/captcha|turnstile/i.test(raw)) {
-    return fi
-      ? 'Bottitarkistus epäonnistui tai vanheni — kokeile uudelleen.'
-      : 'Bot verification failed or expired — please try again.';
-  }
-  return raw;
-}
-
 export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
   lang,
   initialMode = 'signin',
+  verifyEmail,
   onAuthenticated,
   onPasswordUpdated,
 }) => {
@@ -89,24 +69,39 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
   const turnstileRef = useRef<TurnstileWidgetHandle | null>(null);
 
   useEffect(() => {
-    setMode(initialMode);
-    setError(null);
-    setNotice(null);
-    setCaptchaToken(null);
-  }, [initialMode]);
-
-  useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = window.setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
     return () => window.clearTimeout(timer);
   }, [resendCooldown]);
 
-  const resetCaptcha = () => {
-    setCaptchaToken(null);
-    turnstileRef.current?.reset();
+  /** Runs one request. Whatever goes wrong ends as a message, never as a button that stays busy. */
+  const send = async (request: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await request();
+    } catch (err) {
+      setError(describeAuthError(err instanceof Error ? err.message : undefined, lang));
+    } finally {
+      setBusy(false);
+      // A bot check counts for one request only
+      setCaptchaToken(null);
+      turnstileRef.current?.reset();
+    }
+  };
+
+  const hasPassedBotCheck = () => {
+    if (!isTurnstileEnabled || captchaToken) return true;
+    setError(
+      fi
+        ? 'Odota, että bottitarkistus valmistuu, ja yritä uudelleen.'
+        : 'Please wait for the bot verification check to finish, then try again.'
+    );
+    return false;
   };
 
   const switchMode = (next: AuthPanelMode) => {
+    // The same mode keeps its bot check, which would not run again
+    if (next === mode) return;
     setMode(next);
     setError(null);
     setNotice(null);
@@ -116,18 +111,10 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
 
   const handleResendVerification = async (targetEmail: string) => {
     if (!targetEmail || resendCooldown > 0 || busy) return;
-    if (isTurnstileEnabled && !captchaToken) {
-      setError(
-        fi
-          ? 'Odota, että bottitarkistus valmistuu, ja yritä uudelleen.'
-          : 'Please wait for the bot verification check to finish, then try again.'
-      );
-      return;
-    }
-    setBusy(true);
     setError(null);
     setNotice(null);
-    try {
+    if (!hasPassedBotCheck()) return;
+    await send(async () => {
       const res = await resendVerificationEmail(targetEmail, captchaToken ?? undefined);
       if (!res.ok) {
         setError(
@@ -135,20 +122,17 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
             ? fi
               ? 'Vahvistusviesti lähetettiin juuri — odota minuutti ennen uutta lähetystä.'
               : 'Verification email was sent recently — please wait a minute before resending.'
-            : localizeAuthError(res.error, fi)
+            : describeAuthError(res.error, lang)
         );
-      } else {
-        setResendCooldown(60);
-        setNotice(
-          fi
-            ? `Uusi vahvistuslinkki lähetetty osoitteeseen ${targetEmail}.`
-            : `A new verification link was sent to ${targetEmail}.`
-        );
+        return;
       }
-    } finally {
-      setBusy(false);
-      if (isTurnstileEnabled) resetCaptcha();
-    }
+      setResendCooldown(60);
+      setNotice(
+        fi
+          ? `Uusi vahvistuslinkki lähetetty osoitteeseen ${targetEmail}.`
+          : `A new verification link was sent to ${targetEmail}.`
+      );
+    });
   };
 
   const handleSubmitAuth = async (e: React.FormEvent) => {
@@ -179,22 +163,19 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
         setError(fi ? 'Salasanat eivät täsmää.' : 'Passwords do not match.');
         return;
       }
-      setBusy(true);
-      try {
+      await send(async () => {
         const res = await updateUserPassword(password);
         if (!res.ok) {
-          setError(localizeAuthError(res.error, fi));
-        } else {
-          setPassword('');
-          setConfirmPassword('');
-          setNotice(
-            fi ? 'Salasana päivitetty! Olet kirjautuneena.' : 'Password updated! You are signed in.'
-          );
-          onPasswordUpdated?.();
+          setError(describeAuthError(res.error, lang));
+          return;
         }
-      } finally {
-        setBusy(false);
-      }
+        setPassword('');
+        setConfirmPassword('');
+        setNotice(
+          fi ? 'Salasana päivitetty! Olet kirjautuneena.' : 'Password updated! You are signed in.'
+        );
+        onPasswordUpdated?.();
+      });
       return;
     }
 
@@ -205,42 +186,26 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
     }
 
     if (mode === 'forgot') {
-      if (isTurnstileEnabled && !captchaToken) {
-        setError(
-          fi
-            ? 'Odota, että bottitarkistus valmistuu, ja yritä uudelleen.'
-            : 'Please wait for the bot verification check to finish, then try again.'
-        );
-        return;
-      }
-      setBusy(true);
-      try {
+      if (!hasPassedBotCheck()) return;
+      await send(async () => {
         const res = await sendPasswordResetEmail(cleanEmail, captchaToken ?? undefined);
         if (!res.ok) {
-          setError(localizeAuthError(res.error, fi));
-        } else {
-          setResendCooldown(60);
-          setNotice(
-            fi
-              ? `Jos osoitteella ${cleanEmail} on tili, salasanan palautuslinkki on lähetetty sähköpostiisi.`
-              : `If an account exists for ${cleanEmail}, a password reset link has been sent to your inbox.`
-          );
+          setError(describeAuthError(res.error, lang));
+          return;
         }
-      } finally {
-        setBusy(false);
-        if (isTurnstileEnabled) resetCaptcha();
-      }
+        setResendCooldown(60);
+        setNotice(
+          fi
+            ? `Jos osoitteella ${cleanEmail} on tili, salasanan palautuslinkki on lähetetty sähköpostiisi.`
+            : `If an account exists for ${cleanEmail}, a password reset link has been sent to your inbox.`
+        );
+      });
       return;
     }
 
     if (mode === 'signup') {
-      const cleanHandle = handle.trim();
-      if (cleanHandle && !/^[a-zA-Z0-9_-]{2,24}$/.test(cleanHandle)) {
-        setError(
-          fi
-            ? 'Nimimerkissä voi olla 2–24 kirjainta, numeroa, _ tai -.'
-            : 'Driver handle must be 2–24 letters, numbers, _ or -.'
-        );
+      if (!isValidHandle(handle.trim())) {
+        setError(HANDLE_RULE[lang]);
         return;
       }
       if (password.length < 8) {
@@ -262,17 +227,8 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
       return;
     }
 
-    if (isTurnstileEnabled && !captchaToken) {
-      setError(
-        fi
-          ? 'Odota, että bottitarkistus valmistuu, ja yritä uudelleen.'
-          : 'Please wait for the bot verification check to finish, then try again.'
-      );
-      return;
-    }
-
-    setBusy(true);
-    try {
+    if (!hasPassedBotCheck()) return;
+    await send(async () => {
       const res = await signInOrSignUpWithPassword({
         mode: mode === 'signup' ? 'signup' : 'signin',
         email: cleanEmail,
@@ -296,7 +252,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
               : 'An account with this email already exists. Sign in or reset your password.'
           );
         } else {
-          setError(localizeAuthError(res.error, fi));
+          setError(describeAuthError(res.error, lang));
         }
         return;
       }
@@ -310,20 +266,16 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
         return;
       }
 
-      setEmail('');
       setPassword('');
       setConfirmPassword('');
-      setHandle('');
+      setNotice(fi ? 'Kirjautuminen onnistui. Ladataan tietojasi…' : 'Signed in. Loading your data…');
       onAuthenticated?.();
-    } finally {
-      setBusy(false);
-      if (isTurnstileEnabled) resetCaptcha();
-    }
+    });
   };
 
   // Dedicated "Check Your Inbox" Email Verification Screen
   if (mode === 'verify_sent') {
-    const target = pendingVerifyEmail || email.trim();
+    const target = verifyEmail || pendingVerifyEmail || email.trim();
     return (
       <div className="space-y-3.5">
         <div className="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] space-y-2.5 text-center">
@@ -395,13 +347,15 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
               : 'Resend verification email'}
           </button>
 
-          <button
-            type="button"
-            onClick={() => switchMode('signin')}
-            className="w-full h-9 px-3 rounded-lg text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-          >
-            {fi ? 'Takaisin kirjautumiseen' : 'Back to sign in'}
-          </button>
+          {!verifyEmail && (
+            <button
+              type="button"
+              onClick={() => switchMode('signin')}
+              className="w-full h-9 px-3 rounded-lg text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            >
+              {fi ? 'Takaisin kirjautumiseen' : 'Back to sign in'}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -561,13 +515,21 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
             id="auth-handle"
             name="handle"
             type="text"
-            autoComplete="username"
-            maxLength={24}
+            autoComplete="nickname"
+            required
+            maxLength={HANDLE_MAX_LENGTH}
+            aria-describedby="auth-handle-hint"
             placeholder={fi ? 'esim. Mikko_E90' : 'e.g. Mikko_E90'}
             value={handle}
             onChange={(e) => setHandle(e.target.value)}
             className="w-full px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none text-sm placeholder:text-[var(--text-muted)]"
           />
+          <p id="auth-handle-hint" className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+            {HANDLE_RULE[lang]}{' '}
+            {fi
+              ? 'Jos nimi on varattu, sen perään lisätään numero.'
+              : 'If the name is taken, a number is added to it.'}
+          </p>
         </div>
       )}
 

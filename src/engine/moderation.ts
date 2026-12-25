@@ -2,13 +2,11 @@ import type { Language } from '../i18n/translations';
 
 export type ReporterStandingLevel = 'good' | 'warning' | 'photo_only' | 'restricted';
 
+/** The signed-in driver's own record, as the server keeps it. */
 export interface ReporterModerationRecord {
-  handle: string;
   strikes: number;
   falseReports: number;
-  lastStrikeAtIso?: string;
   restrictedUntilIso?: string;
-  lastReason?: string;
 }
 
 export interface ReporterStandingSummary {
@@ -21,8 +19,6 @@ export interface ReporterStandingSummary {
   title: string;
   message: string;
 }
-
-const BAN_HOURS = 24;
 
 export function getReporterStanding(
   record: ReporterModerationRecord | undefined,
@@ -107,46 +103,4 @@ export function getReporterStanding(
       ? 'Ilmoittamasi hinta äänestettiin vääräksi. Toistuvat väärät hinnat rajoittavat ilmoitusoikeuttasi.'
       : 'A price you reported was flagged inaccurate. Repeated false reports will restrict reporting.',
   };
-}
-
-export function issueReporterStrike(
-  ledger: Record<string, ReporterModerationRecord>,
-  handle: string,
-  reason: string,
-  now = new Date()
-): {
-  nextLedger: Record<string, ReporterModerationRecord>;
-  record: ReporterModerationRecord;
-} {
-  const key = handle.trim().toLowerCase();
-  const prev = ledger[key];
-  const nextStrikes = (prev?.strikes ?? 0) + 1;
-  const restrictedUntilIso =
-    nextStrikes >= 3
-      ? new Date(now.getTime() + BAN_HOURS * 3_600_000).toISOString()
-      : prev?.restrictedUntilIso;
-
-  const record: ReporterModerationRecord = {
-    handle: handle.trim(),
-    strikes: nextStrikes,
-    falseReports: (prev?.falseReports ?? 0) + 1,
-    lastStrikeAtIso: now.toISOString(),
-    restrictedUntilIso,
-    lastReason: reason,
-  };
-
-  return {
-    nextLedger: {
-      ...ledger,
-      [key]: record,
-    },
-    record,
-  };
-}
-
-export function lookupReporterRecord(
-  ledger: Record<string, ReporterModerationRecord>,
-  handle: string
-): ReporterModerationRecord | undefined {
-  return ledger[handle.trim().toLowerCase()];
 }

@@ -60,10 +60,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
   const locationText = getReadableStationLocation(station);
   const plainLoyalty = getPlainLoyaltyName(loyalty.labels);
   const discountCents = Math.round(loyalty.totalDiscountEurPerLiter * 100);
-  const freshness = getPriceFreshness(
-    item.priceEntry?.updatedAt ?? new Date().toISOString(),
-    lang
-  );
+  const freshness = item.priceEntry && getPriceFreshness(item.priceEntry.updatedAt, lang);
   const apple = isAppleDevice();
   const navUrl =
     navApp === 'waze'
@@ -79,7 +76,9 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
 
   const radarHint =
     radar.verdict === 'fill_now'
-      ? t.radarHintFillNow
+      ? radar.spikingStations.length >= 2
+        ? t.radarHintFillNow
+        : t.radarHintFillSoon
       : radar.verdict === 'watch'
       ? t.radarHintWatch
       : t.radarHintWait;
@@ -102,14 +101,14 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
           lang
         )}) — saves ${formatEur(beatenCheaper.netSavedByWinnerEur, lang)} after fuel burned.`
     : isFi
-    ? `Halvin vahvistettu hinta lähellä — ajo edestakaisin kuluttaa vain ${formatEur(
+    ? `Edullisin kokonaishinta lähellä, kun mukana on edestakaisen ajon polttoaine (${formatEur(
         item.detourFuelCostEur,
         lang
-      )}.`
-    : `Cheapest verified price nearby — round trip burns only ${formatEur(
+      )}).`
+    : `Lowest total cost nearby, with the fuel for the round trip (${formatEur(
         item.detourFuelCostEur,
         lang
-      )}.`;
+      )}) included.`;
 
   return (
     <section
@@ -123,10 +122,12 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
         <span className="text-xs font-bold text-[var(--accent-primary)] shrink-0">
           {t.topPickLabel}
         </span>
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] truncate">
-          <span className={`w-2 h-2 rounded-full shrink-0 ${radarDotClass}`} />
-          <span className="truncate">{radarHint}</span>
-        </span>
+        {radar.hasLiveData && (
+          <span className="inline-flex items-center gap-1.5 min-w-0 text-xs font-medium text-[var(--text-secondary)]">
+            <span className={`w-2 h-2 rounded-full shrink-0 ${radarDotClass}`} />
+            <span className="truncate">{radarHint}</span>
+          </span>
+        )}
       </div>
 
       {/* Main station + big legible price */}
@@ -164,19 +165,21 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
             )}
           </div>
 
-          <div
-            className={`inline-flex items-center gap-1 mt-1.5 text-[11.5px] font-medium ${
-              freshness.tier === 'stale'
-                ? 'text-[var(--signal-warn)] font-semibold'
-                : 'text-[var(--text-muted)]'
-            }`}
-          >
-            <Clock size={12} weight={freshness.tier === 'stale' ? 'bold' : 'regular'} />
-            <span>
-              {freshness.updatedLabel}
-              {freshness.staleNote ? ` · ${freshness.staleNote}` : ''}
-            </span>
-          </div>
+          {freshness && (
+            <div
+              className={`inline-flex items-center gap-1 mt-1.5 text-[11.5px] font-medium ${
+                freshness.tier === 'stale'
+                  ? 'text-[var(--signal-warn)] font-semibold'
+                  : 'text-[var(--text-muted)]'
+              }`}
+            >
+              <Clock size={12} weight={freshness.tier === 'stale' ? 'bold' : 'regular'} />
+              <span>
+                {freshness.updatedLabel}
+                {freshness.staleNote ? ` · ${freshness.staleNote}` : ''}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="text-right shrink-0">
@@ -280,7 +283,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
           title={isFi ? 'Suosikkiasema' : 'Favorite station'}
           className={`inline-flex items-center justify-center w-10 h-11 rounded-xl border transition-colors cursor-pointer shrink-0 ${
             isFavorite
-              ? 'bg-amber-400/15 border-amber-400/45 text-amber-300'
+              ? 'bg-amber-400/15 border-amber-400/45 text-[var(--signal-gold)]'
               : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
