@@ -103,7 +103,8 @@ phones yet.
 - Phase 1, task by task, with ticks for what is done:
   `docs/superpowers/plans/2026-12-25-phase-1-phones.md`
 - Phase 2, task by task: `docs/superpowers/plans/2026-12-25-phase-2-votes-and-points.md`. Part 2a is
-  built; the rules for points (2b) and the new question at the station (2c) come next.
+  live. The new rules for points (2b) are built and tested as `docs/database/2026-12-26-phase-2b.sql`,
+  but **not applied**: they go live together with the new question at the station (2c), which comes next.
 - Sketches of the new phone screens: `docs/superpowers/specs/2026-12-25-phone-screens.html`
 - The first round of fixes: `docs/superpowers/plans/2026-12-24-firefox-librewolf-and-bug-fixes.md`
 - Database changes: `docs/database/`. The first line of each file says whether it was applied. Their
