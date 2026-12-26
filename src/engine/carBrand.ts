@@ -33,6 +33,16 @@ export type KnownCarBrandId =
   | 'jeep'
   | 'land_rover'
   | 'chevrolet'
+  | 'mg'
+  | 'smart'
+  | 'jaguar'
+  | 'ram'
+  | 'cadillac'
+  | 'infiniti'
+  | 'iveco'
+  | 'man'
+  | 'scania'
+  | 'maserati'
   | 'generic'
   | 'custom';
 
@@ -86,6 +96,16 @@ const KNOWN_BRANDS: BrandSpec[] = [
   { id: 'jeep', aliases: ['jeep'], monogram: 'JP', accentHex: '#84CC16', bgHex: '#182113' },
   { id: 'land_rover', aliases: ['landrover', 'rangerover'], monogram: 'LR', accentHex: '#22C55E', bgHex: '#112217' },
   { id: 'chevrolet', aliases: ['chevrolet', 'chevy'], monogram: 'CH', accentHex: '#F59E0B', bgHex: '#231C12' },
+  { id: 'mg', aliases: ['mg', 'mgmotor'], monogram: 'MG', accentHex: '#EF4444', bgHex: '#241416' },
+  { id: 'smart', aliases: ['smart'], monogram: 'SM', accentHex: '#F59E0B', bgHex: '#231C12' },
+  { id: 'jaguar', aliases: ['jaguar'], monogram: 'JG', accentHex: '#CBD5E1', bgHex: '#181B22' },
+  { id: 'ram', aliases: ['ram'], monogram: 'RAM', accentHex: '#CBD5E1', bgHex: '#181B22' },
+  { id: 'cadillac', aliases: ['cadillac'], monogram: 'CD', accentHex: '#CBD5E1', bgHex: '#181B22' },
+  { id: 'infiniti', aliases: ['infiniti'], monogram: 'IN', accentHex: '#CBD5E1', bgHex: '#181B22' },
+  { id: 'iveco', aliases: ['iveco'], monogram: 'IV', accentHex: '#3B82F6', bgHex: '#121B2B' },
+  { id: 'man', aliases: ['man'], monogram: 'MAN', accentHex: '#EF4444', bgHex: '#241416' },
+  { id: 'scania', aliases: ['scania'], monogram: 'SC', accentHex: '#EF4444', bgHex: '#241416' },
+  { id: 'maserati', aliases: ['maserati'], monogram: 'MS', accentHex: '#60A5FA', bgHex: '#121C2A' },
 ];
 
 const CUSTOM_PALETTE: Array<{ accentHex: string; bgHex: string }> = [

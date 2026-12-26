@@ -85,6 +85,7 @@ import {
   clearQueuedChecks,
   createCheckQueueFlusher,
   enqueueCheck,
+  readQueuedChecks,
 } from './engine/checkQueue';
 import { summarizeEarned, type WeeklyTask, type XpEventRow } from './engine/points';
 import type { GpsFix } from './engine/priceReport';
@@ -1993,12 +1994,6 @@ export function App() {
                 }
               />
               <span className="leading-[1.35] truncate max-w-full">{t.navSettings}</span>
-              {account && (
-                <span
-                  aria-label={lang === 'fi' ? 'Kirjautunut' : 'Signed in'}
-                  className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-[var(--signal-best)]"
-                />
-              )}
             </button>
           </div>
         </nav>
@@ -2918,6 +2913,18 @@ export function App() {
                   stationCount: stations.length,
                   liveDbStatus: live.status,
                   livePriceCount,
+                  pendingCheckCount: readQueuedChecks(localStore, STORAGE_KEYS.pendingChecks).length,
+                  activeCarLabel: carTitle(activeCar, lang),
+                  activeCardCount: [
+                    wallet.st1WayEnabled,
+                    wallet.nesteAppEnabled,
+                    wallet.kPlussaEnabled,
+                    wallet.abcMobileEnabled,
+                    wallet.seoCardEnabled,
+                  ].filter(Boolean).length,
+                  favoriteCount: favoriteStationIds.length,
+                  alertSettings,
+                  onOpenTab: openTab,
                   isSyncingOsm,
                   onRefreshStations: () => {
                     live.refresh();

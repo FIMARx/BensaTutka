@@ -2,14 +2,19 @@ import React, { useRef, useState } from 'react';
 import {
   ArrowCounterClockwise,
   ArrowsClockwise,
+  Bell,
   Camera,
+  CaretRight,
+  CarProfile,
   Check,
   CrosshairSimple,
+  DeviceMobile,
   GlobeHemisphereWest,
   MapTrifold,
   Monitor,
   MoonStars,
   PencilSimple,
+  SealPercent,
   ShieldCheck,
   SignOut,
   SunDim,
@@ -17,12 +22,13 @@ import {
   Warning,
   X,
 } from '@phosphor-icons/react';
-import type { DriverAccount, ThemePreference } from '../types/fuel';
+import type { ActiveTab, AlertSettings, DriverAccount, ThemePreference } from '../types/fuel';
 import type { Language } from '../i18n/translations';
 import type { MapLayerMode } from './FuelMap';
 import { getDriverProgress, type DriverStats } from '../engine/gamification';
 import { HANDLE_MAX_LENGTH, HANDLE_RULE, isValidHandle } from '../engine/authMessages';
 import { useAvatarPicker } from '../hooks/useAvatarPicker';
+import { useInstall } from '../hooks/useInstall';
 import { AppleMapsIcon, GoogleMapsIcon, WazeIcon } from './BrandIcons';
 import { AuthFormPanel } from './AuthFormPanel';
 import { DriverAvatar, RankCrest } from './RankBadges';
@@ -56,6 +62,12 @@ interface SettingsViewProps {
   stationCount: number;
   liveDbStatus: 'connecting' | 'connected' | 'offline';
   livePriceCount: number;
+  pendingCheckCount?: number;
+  activeCarLabel?: string;
+  activeCardCount?: number;
+  favoriteCount?: number;
+  alertSettings?: AlertSettings;
+  onOpenTab?: (tab: ActiveTab) => void;
   isSyncingOsm: boolean;
   onRefreshStations: () => void;
   onResetPreferences: () => void;
@@ -65,6 +77,11 @@ const SEG_ACTIVE =
   'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-sm)]';
 const SEG_IDLE =
   'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]';
+
+function readBrowserNotificationPermission(): NotificationPermission | 'unsupported' {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') return 'unsupported';
+  return Notification.permission;
+}
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   account,
@@ -92,6 +109,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   stationCount,
   liveDbStatus,
   livePriceCount,
+  pendingCheckCount = 0,
+  activeCarLabel,
+  activeCardCount = 0,
+  favoriteCount = 0,
+  alertSettings,
+  onOpenTab,
   isSyncingOsm,
   onRefreshStations,
   onResetPreferences,
@@ -99,6 +122,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const fi = lang === 'fi';
   const apple = isAppleDevice();
   const progress = getDriverProgress(driverStats.xp);
+  const { kind: installKind, install: promptInstall } = useInstall();
 
   const [editingHandle, setEditingHandle] = useState(false);
   const [handleDraft, setHandleDraft] = useState('');
@@ -133,7 +157,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (result === 'ok') {
       setEditingHandle(false);
     } else if (result === 'taken') {
-      setHandleError(fi ? 'Nimimerkki on jo käytössä. Valitse toinen.' : 'This handle is already taken. Choose another.');
+      setHandleError(
+        fi ? 'Nimimerkki on jo käytössä. Valitse toinen.' : 'This handle is already taken. Choose another.'
+      );
     } else {
       setHandleError(
         fi
@@ -162,24 +188,77 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ? `${fi ? 'Arvioitu' : 'Approximate'} · ${locationLabel}`
       : `${fi ? 'Oletus' : 'Default'} · ${locationLabel}`;
 
+  const activeAlertRules = alertSettings
+    ? [
+        alertSettings.hikeContagionEnabled,
+        alertSettings.targetPriceEnabled,
+        alertSettings.localLowAlertEnabled,
+      ].filter(Boolean).length
+    : 0;
+  const browserPerm = readBrowserNotificationPermission();
+  const browserNotifies = Boolean(
+    alertSettings?.browserNotificationsEnabled && browserPerm === 'granted'
+  );
+
+  const alertsSummaryText = (() => {
+    if (!alertSettings) return fi ? 'Hallitse hintatutkassa' : 'Manage in Price Radar';
+    if (activeAlertRules === 0) {
+      return fi ? 'Pois päältä · määritä tutkan hälytykset' : 'Off · configure alerts in Radar';
+    }
+    const rulesPart = fi
+      ? `${activeAlertRules} ${activeAlertRules === 1 ? 'hälytys' : 'hälytystä'} päällä`
+      : `${activeAlertRules} ${activeAlertRules === 1 ? 'alert' : 'alerts'} on`;
+    const pushPart = browserNotifies
+      ? fi
+        ? 'selainilmoitukset käytössä'
+        : 'push on'
+      : browserPerm === 'denied'
+      ? fi
+        ? 'selain estää ilmoitukset'
+        : 'blocked in browser'
+      : fi
+      ? 'vain sovelluksessa'
+      : 'in-app only';
+    return `${rulesPart} · ${pushPart}`;
+  })();
+
+  const cardsLabel =
+    activeCardCount > 0
+      ? fi
+        ? `${activeCardCount} ${activeCardCount === 1 ? 'etukortti' : 'etukorttia'}`
+        : `${activeCardCount} ${activeCardCount === 1 ? 'card' : 'cards'}`
+      : fi
+      ? 'Lisää etukortit'
+      : 'Add loyalty cards';
+
   return (
     <div className="divide-y divide-[var(--border-subtle)]">
       {/* Header + Account / Login Section */}
-      <section className="px-4 py-4 space-y-4">
+      <section className="px-4 py-4 space-y-3.5">
         <div>
           <h2 className="text-[17px] font-bold tracking-tight">
             {fi ? 'Tili ja asetukset' : 'Account & Settings'}
           </h2>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            {fi
+            {account
+              ? fi
+                ? favoriteCount > 0
+                  ? `Autotalli, etukortit ja ${favoriteCount} suosikkiasemaa synkronoidaan tilillesi.`
+                  : 'Autotalli, etukortit ja luotettavuuspisteesi synkronoidaan tilillesi.'
+                : favoriteCount > 0
+                ? `Your garage, loyalty cards, and ${favoriteCount} saved ${
+                    favoriteCount === 1 ? 'station' : 'stations'
+                  } stay synced.`
+                : 'Your garage, loyalty cards, and trusted reporter score stay synced.'
+              : fi
               ? 'Synkronoi autotalli, etukortit ja luotettavuuspisteesi.'
               : 'Sync your garage, loyalty cards, and trusted reporter score.'}
           </p>
         </div>
 
         {account ? (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div className="relative shrink-0">
                   <button
@@ -209,7 +288,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
 
                 {editingHandle ? (
-                  <form onSubmit={(e) => void handleSaveHandle(e)} className="flex items-center gap-1.5 flex-1 min-w-0">
+                  <form
+                    onSubmit={(e) => void handleSaveHandle(e)}
+                    className="flex items-center gap-1.5 flex-1 min-w-0"
+                  >
                     <input
                       type="text"
                       value={handleDraft}
@@ -218,28 +300,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       disabled={savingHandle}
                       autoFocus
                       aria-label={fi ? 'Muokkaa nimimerkkiä' : 'Edit driver handle'}
-                      className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--accent-primary)] text-xs font-semibold focus:outline-none"
+                      className="flex-1 min-w-0 h-9 px-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--accent-primary)] text-sm font-semibold focus:outline-none"
                     />
                     <button
                       type="submit"
                       disabled={savingHandle}
                       aria-label={fi ? 'Tallenna nimimerkki' : 'Save handle'}
-                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] cursor-pointer shrink-0 disabled:opacity-50"
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] cursor-pointer shrink-0 disabled:opacity-50"
                     >
-                      <Check size={14} weight="bold" />
+                      <Check size={15} weight="bold" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditingHandle(false)}
                       aria-label={fi ? 'Peruuta' : 'Cancel'}
-                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-secondary)] cursor-pointer shrink-0"
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-secondary)] cursor-pointer shrink-0"
                     >
-                      <X size={14} weight="bold" />
+                      <X size={15} weight="bold" />
                     </button>
                   </form>
                 ) : (
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <span className="text-sm font-bold text-[var(--text-primary)] truncate">
                         {account.handle}
                       </span>
@@ -252,6 +334,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       >
                         <PencilSimple size={13} weight="bold" />
                       </button>
+                      {account.avatarDataUrl && (
+                        <button
+                          type="button"
+                          onClick={() => void onUpdateAvatar(null)}
+                          aria-label={fi ? 'Poista profiilikuva' : 'Remove profile photo'}
+                          title={fi ? 'Poista profiilikuva' : 'Remove profile photo'}
+                          className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--signal-danger)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+                        >
+                          <Trash size={13} />
+                        </button>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
                       <span className="truncate">{account.email}</span>
@@ -291,9 +384,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </p>
             ))}
 
-            <div className="flex items-center justify-between px-3 py-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <RankCrest tier={progress.tier.id} size={22} />
+            {/* Tappable Rank & Points History Card */}
+            <button
+              type="button"
+              onClick={() => onOpenTab?.('points')}
+              disabled={!onOpenTab}
+              className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs gap-2 text-left transition-colors cursor-pointer disabled:cursor-default"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <RankCrest tier={progress.tier.id} size={24} />
                 <div className="min-w-0">
                   <div className="font-semibold text-[var(--text-primary)] truncate">
                     LVL {progress.level} · {fi ? progress.fullTierLabelFi : progress.fullTierLabelEn}
@@ -304,31 +403,106 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--signal-best)] shrink-0">
-                <ShieldCheck size={14} weight="duotone" />
-                <span>
-                  {driverStats.reportsCount} {fi ? 'päiv.' : driverStats.reportsCount === 1 ? 'report' : 'reports'}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--signal-best)]">
+                  <ShieldCheck size={14} weight="duotone" />
+                  <span>
+                    {driverStats.reportsCount}{' '}
+                    {fi ? 'päiv.' : driverStats.reportsCount === 1 ? 'report' : 'reports'}
+                  </span>
                 </span>
-              </span>
-            </div>
+                {onOpenTab && <CaretRight size={14} className="text-[var(--text-muted)]" />}
+              </div>
+            </button>
 
             {account.emailVerified === false && (
               <AuthFormPanel lang={lang} initialMode="verify_sent" verifyEmail={account.email} />
             )}
-
-            {account.avatarDataUrl && (
-              <button
-                type="button"
-                onClick={() => void onUpdateAvatar(null)}
-                className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--signal-danger)] cursor-pointer"
-              >
-                <Trash size={12} />
-                <span>{fi ? 'Poista profiilikuva' : 'Remove profile photo'}</span>
-              </button>
-            )}
           </div>
         ) : (
           <AuthFormPanel lang={lang} />
+        )}
+
+        {/* Quick Synced Setup Shortcuts (Active Car & Loyalty Cards) */}
+        {onOpenTab && activeCarLabel && (
+          <div className="grid grid-cols-2 gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={() => onOpenTab('garage')}
+              className="flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-left transition-colors cursor-pointer min-w-0"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <CarProfile size={16} className="text-[var(--accent-text)] shrink-0" />
+                <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                  {activeCarLabel}
+                </span>
+              </span>
+              <CaretRight size={13} className="text-[var(--text-muted)] shrink-0" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenTab('discounts')}
+              className="flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-left transition-colors cursor-pointer min-w-0"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <SealPercent
+                  size={16}
+                  className={
+                    activeCardCount > 0
+                      ? 'text-[var(--signal-best)] shrink-0'
+                      : 'text-[var(--text-muted)] shrink-0'
+                  }
+                />
+                <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                  {cardsLabel}
+                </span>
+              </span>
+              <CaretRight size={13} className="text-[var(--text-muted)] shrink-0" />
+            </button>
+          </div>
+        )}
+
+        {/* Smart Install App Card (shown only when installable and not yet installed) */}
+        {installKind === 'button' && (
+          <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--accent-primary)]/30">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <DeviceMobile size={18} weight="duotone" className="text-[var(--accent-text)] shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                  {fi ? 'Asenna BensaTutka' : 'Install BensaTutka'}
+                </div>
+                <div className="text-[12px] text-[var(--text-secondary)] truncate">
+                  {fi ? 'Nopea käynnistys aloitusnäytöltä' : 'Instant launch from your home screen'}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void promptInstall()}
+              className="px-3 h-8 rounded-lg text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] cursor-pointer shrink-0"
+            >
+              {fi ? 'Asenna' : 'Install'}
+            </button>
+          </div>
+        )}
+        {installKind === 'iphone' && (
+          <div className="flex items-start gap-2.5 px-3 py-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+            <DeviceMobile
+              size={18}
+              weight="duotone"
+              className="text-[var(--accent-text)] shrink-0 mt-0.5"
+            />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[var(--text-primary)]">
+                {fi ? 'Lisää aloitusnäytölle' : 'Add to Home Screen'}
+              </div>
+              <div className="text-[12px] text-[var(--text-secondary)]">
+                {fi
+                  ? 'Paina selaimen Jaa-painiketta ja valitse Lisää Koti-valikkoon.'
+                  : 'Tap Share in Safari, then choose Add to Home Screen.'}
+              </div>
+            </div>
+          </div>
         )}
       </section>
 
@@ -412,14 +586,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </fieldset>
       </section>
 
-      {/* Navigation, Location & Map Defaults */}
+      {/* Navigation, Location, Alerts & Map Defaults */}
       <section className="px-4 py-4 space-y-4">
         <h3 className="text-xs font-bold text-[var(--text-secondary)]">
           {fi ? 'Sijainti, navigointi ja kartta' : 'Location, Navigation & Map'}
         </h3>
 
         {/* Live GPS Status & Refresh Row */}
-        <div className="flex items-center justify-between gap-2.5">
+        <div className="flex items-start justify-between gap-2.5">
           <div className="min-w-0">
             <div className="text-xs font-medium text-[var(--text-primary)]">
               {fi ? 'Oma sijainti' : 'Current location'}
@@ -436,6 +610,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
               <span className="truncate">{locationStatusText}</span>
             </div>
+            {(locationMode === 'approx' || locationMode === 'fallback') && (
+              <div className="text-[12px] text-[var(--text-muted)] mt-0.5 leading-snug">
+                {fi
+                  ? 'Tarkka GPS laskee kiertotien kulutuksen tarkemmin.'
+                  : 'Exact GPS makes detour fuel savings accurate.'}
+              </div>
+            )}
           </div>
 
           <button
@@ -447,6 +628,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span>{fi ? 'Paikanna' : 'Update GPS'}</span>
           </button>
         </div>
+
+        {/* Smart Price Alerts & Notifications Shortcut */}
+        {onOpenTab && (
+          <button
+            type="button"
+            onClick={() => onOpenTab('radar')}
+            className="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-left transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Bell
+                size={16}
+                weight={activeAlertRules > 0 ? 'duotone' : 'regular'}
+                className={
+                  activeAlertRules > 0
+                    ? 'text-[var(--accent-text)] shrink-0'
+                    : 'text-[var(--text-muted)] shrink-0'
+                }
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[var(--text-primary)]">
+                  {fi ? 'Hintahälytykset ja ilmoitukset' : 'Price alerts & notifications'}
+                </div>
+                <div className="text-[12px] text-[var(--text-secondary)] truncate">
+                  {alertsSummaryText}
+                </div>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-[var(--accent-text)] shrink-0">
+              <span>{fi ? 'Tutka' : 'Radar'}</span>
+              <CaretRight size={13} />
+            </span>
+          </button>
+        )}
 
         <div className="space-y-1.5">
           <div className="text-xs font-medium text-[var(--text-primary)]">
@@ -537,8 +751,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Station Database, Safe Reset & About Footer */}
       <section className="px-4 py-4 space-y-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
             <div className="text-xs font-semibold text-[var(--text-primary)]">
               {fi ? 'Suomen asematietokanta' : 'Finland station database'}
             </div>
@@ -574,6 +788,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   : 'No connection to live prices'}
               </span>
             </div>
+            {pendingCheckCount > 0 && (
+              <div className="inline-flex items-center gap-1.5 mt-1.5 px-2 py-0.5 rounded bg-[var(--accent-primary)]/12 text-[12px] font-semibold text-[var(--accent-text)]">
+                <span>
+                  {fi
+                    ? `${pendingCheckCount} ${
+                        pendingCheckCount === 1 ? 'hintapäivitys' : 'hintapäivitystä'
+                      } odottaa yhteyttä`
+                    : `${pendingCheckCount} ${
+                        pendingCheckCount === 1 ? 'price check' : 'price checks'
+                      } waiting to sync`}
+                </span>
+              </div>
+            )}
           </div>
 
           <button
@@ -648,27 +875,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Quiet Native Footer */}
         <div className="pt-3 border-t border-[var(--border-subtle)] space-y-1.5 text-[12px] text-[var(--text-muted)]">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span>
-              BensaTutka ·{' '}
-              <a
-                href="https://www.openstreetmap.org/copyright"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-[var(--text-secondary)] hover:underline"
-              >
-                © OpenStreetMap
-              </a>{' '}
-              ·{' '}
-              <a
-                href="https://openfreemap.org/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-[var(--text-secondary)] hover:underline"
-              >
-                OpenFreeMap
-              </a>{' '}
-              · OpenMapTiles
-            </span>
             <a
               href={buildBugReportUrl({
                 lang,
@@ -683,11 +889,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               {fi ? 'Ilmoita bugi / palaute' : 'Report a bug · GitHub'}
             </a>
-          </div>
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span>
-              {fi ? 'Versio' : 'Build'} {__APP_COMMIT__}
-            </span>
             <a
               href="https://github.com/FIMARx/BensaTutka/discussions"
               target="_blank"
@@ -696,6 +897,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               {fi ? 'Ideat ja keskustelu' : 'Ideas & discussion'}
             </a>
+          </div>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span>
+              BensaTutka · {fi ? 'Versio' : 'Build'} {__APP_COMMIT__}
+            </span>
+          </div>
+          <div>
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-[var(--text-secondary)] hover:underline"
+            >
+              © OpenStreetMap
+            </a>{' '}
+            ·{' '}
+            <a
+              href="https://openfreemap.org/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-[var(--text-secondary)] hover:underline"
+            >
+              OpenFreeMap
+            </a>{' '}
+            · OpenMapTiles
           </div>
           <div>
             {fi
