@@ -1,6 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Check, ChevronDown, Search } from 'lucide-react';
-import { getCleanStationTitle, getReadableStationLocation } from '../engine/stationDisplay';
+import {
+  getCleanStationTitle,
+  getReadableStationLocation,
+  matchesStationQuery,
+} from '../engine/stationDisplay';
 import { formatKm, type Language } from '../i18n/translations';
 import type { Station } from '../types/fuel';
 import { ChainBadge } from './BrandIcons';
@@ -40,12 +44,8 @@ export const StationPicker: React.FC<StationPickerProps> = ({ options, selected,
   const [search, setSearch] = useState('');
 
   const matches = useMemo(() => {
-    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
     return options
-      .filter(({ station }) => {
-        const text = `${station.name} ${station.brand} ${station.city} ${station.address}`.toLowerCase();
-        return words.every((word) => text.includes(word));
-      })
+      .filter(({ station }) => matchesStationQuery(station, search))
       .slice(0, MAX_SHOWN);
   }, [options, search]);
 

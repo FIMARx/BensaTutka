@@ -259,7 +259,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
       </div>
 
       {/* Scrollable Content */}
-      <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)]">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden divide-y divide-[var(--border-subtle)]">
         {/* Price + Smart Platform-Adaptive Navigation */}
         <section className="px-4 py-3 wide:py-4 space-y-3.5">
           {isTroll && (
@@ -296,9 +296,9 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
           )}
 
           {hasPrice && priceEntry ? (
-            <>
+            <div className="space-y-2">
               <div className="flex items-end justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <div className="text-xs text-[var(--text-muted)]">
                     {t.yourPriceLabel(FUEL_LABELS[item.fuelType].short)}
                   </div>
@@ -318,41 +318,42 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                   </div>
                 </div>
 
-                <div className="text-right">
+                <div className="text-right shrink-0">
                   <div className="text-xs text-[var(--text-muted)]">{t.pumpSignLabel}</div>
                   <div className="font-telemetry text-[15px] font-semibold text-[var(--text-secondary)] whitespace-nowrap mt-0.5">
                     {formatPriceNum(item.pumpPrice, lang)} €/L
                   </div>
-                  {(() => {
-                    const freshness = getPriceFreshness(
-                      priceEntry.checkedAt ?? priceEntry.updatedAt,
-                      lang
-                    );
-                    return (
-                      <div
-                        className={`inline-flex items-center justify-end gap-1 text-[12px] mt-0.5 whitespace-nowrap ${
-                          freshness.tier === 'stale'
-                            ? 'text-[var(--signal-warn)] font-semibold'
-                            : 'text-[var(--text-muted)]'
-                        }`}
-                      >
-                        <Clock className="w-3 h-3 shrink-0" />
-                        <span>
-                          {freshness.updatedLabel}
-                          {freshness.staleNote ? ` · ${freshness.staleNote}` : ''}
-                        </span>
-                      </div>
-                    );
-                  })()}
                 </div>
               </div>
+
+              {(() => {
+                const freshness = getPriceFreshness(
+                  priceEntry.checkedAt ?? priceEntry.updatedAt,
+                  lang
+                );
+                return (
+                  <div
+                    className={`flex items-center gap-1.5 text-[12px] leading-snug ${
+                      freshness.tier === 'stale'
+                        ? 'px-2.5 py-1.5 rounded-lg bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[var(--signal-warn)] font-semibold'
+                        : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                    <span className="min-w-0">
+                      {freshness.updatedLabel}
+                      {freshness.staleNote ? ` · ${freshness.staleNote}` : ''}
+                    </span>
+                  </div>
+                );
+              })()}
 
               {loyalty.labels.length > 0 && (
                 <div className="inline-flex items-center max-w-full px-2.5 py-1 rounded-lg bg-[var(--signal-best-bg)] text-[12px] font-semibold text-[var(--signal-best)] truncate">
                   <span className="truncate">{compactDiscountLabels(loyalty.labels, lang)}</span>
                 </div>
               )}
-            </>
+            </div>
           ) : (
             <div className="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2.5">
               <div>

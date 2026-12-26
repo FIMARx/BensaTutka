@@ -112,7 +112,11 @@ import {
   toggleStationPerk,
 } from './services/bensatutkaDb';
 import { STORAGE_KEYS, localStore } from './services/storage';
-import { estimateOneWayMinutes, getCleanStationTitle } from './engine/stationDisplay';
+import {
+  estimateOneWayMinutes,
+  getCleanStationTitle,
+  matchesStationQuery,
+} from './engine/stationDisplay';
 import { queryLocationPermission, startLocating } from './engine/locationFlow';
 import { stationLink } from './engine/appAddress';
 import { NOT_COVERED, type MapCover } from './engine/mapCover';
@@ -622,14 +626,11 @@ export function App() {
   }, [toast]);
 
   const stationsMatchingSearchAndBrand = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim();
     return stations.filter((s) => {
       if (fuelType === 'RE85' && !s.prices.RE85 && !s.supportsRe85) return false;
       if (selectedBrands.length > 0 && !selectedBrands.includes(s.brand)) return false;
-      if (q) {
-        const hay = `${s.name} ${s.brand} ${s.city} ${s.address}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (q && !matchesStationQuery(s, q)) return false;
       return true;
     });
   }, [stations, fuelType, searchQuery, selectedBrands]);

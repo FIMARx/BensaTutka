@@ -1,5 +1,5 @@
 import { haversineKm } from '../engine/fuelMath';
-import type { Station } from '../types/fuel';
+import type { Station, StationBrand, StationPerk } from '../types/fuel';
 
 /**
  * Known Finnish urban districts so stations missing a street tag in OSM
@@ -133,4 +133,47 @@ export function getPlainLoyaltyName(labels: string[]): string {
 export function estimateOneWayMinutes(roadKm: number): number {
   const avgSpeed = roadKm < 5 ? 36 : roadKm < 20 ? 52 : 76;
   return Math.max(1, Math.round((roadKm / avgSpeed) * 60));
+}
+
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[-/.,]+/g, ' ');
+}
+
+const PERK_SEARCH_TERMS: Record<StationPerk, string> = {
+  '24_7': '24 7 247 24h aina auki yo open night',
+  car_wash: 'autopesu pesu pesula wash carwash',
+  touchless_wash: 'harjaton autopesu pesu touchless brushless wash',
+  free_air: 'ilma ilmainen rengaspaine rengas air tire',
+  vacuum: 'imuri imurointi vacuum',
+  high_flow_diesel: 'raskas rekka kuorma auto tehodiesel high flow truck',
+  shop_cafe: 'kahvi kahvila kauppa lounas ravintola myymala wc cafe shop coffee',
+  ev_fast: 'lataus pikalataus sahkoauto ev charger fast charging',
+};
+
+const BRAND_SEARCH_TERMS: Partial<Record<StationBrand, string>> = {
+  ABC: 's bonus sbonus skortti setukortti sryhma',
+  Neste: 'plussa k plussa kplussa neste app',
+  St1: 'st 1 st1 way shell',
+  SEO: 'seo suomalainen',
+};
+
+/**
+ * Word-based, accent-insensitive station search matching displayed titles,
+ * raw OSM names, streets, cities, districts, and everyday driver search terms
+ * (e.g. "St1 Nupuri", "pesu espoo", "24/7", "harjaton", "s-bonus", "plussa", "e85").
+ */
+export function matchesStationQuery(station: Station, query: string): boolean {
+  const tokens = normalizeSearchText(query).trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const perkTerms = station.perks.map((p) => PERK_SEARCH_TERMS[p] ?? '').join(' ');
+  const brandTerms = BRAND_SEARCH_TERMS[station.brand] ?? '';
+  const re85Terms = station.supportsRe85 || station.prices.RE85 ? 're85 e85 etanoli ethanol' : '';
+  const hay = normalizeSearchText(
+    `${getCleanStationTitle(station)} ${station.name} ${station.brand} ${brandTerms} ${station.city} ${station.address} ${getReadableStationLocation(station)} ${perkTerms} ${re85Terms}`
+  );
+  return tokens.every((token) => hay.includes(token));
 }

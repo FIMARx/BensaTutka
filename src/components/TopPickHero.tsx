@@ -175,7 +175,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
                   : 'text-[var(--text-muted)]'
               }`}
             >
-              <Clock size={12} weight={freshness.tier === 'stale' ? 'bold' : 'regular'} />
+              <Clock size={12} weight={freshness.tier === 'stale' ? 'bold' : 'regular'} className="shrink-0" />
               <span>
                 {freshness.updatedLabel}
                 {freshness.staleNote ? ` · ${freshness.staleNote}` : ''}
