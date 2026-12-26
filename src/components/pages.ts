@@ -6,6 +6,7 @@ const page = <T>(ask: () => Promise<T>) => createLoadable(ask, isServerReachable
 /** Parts of the app that a phone loads when they are first opened, so that the start stays small. */
 export const PAGES = {
   route: page(() => import('./RouteFinderBar').then((m) => m.RouteFinderBar)),
+  check: page(() => import('./PriceCheckDialog').then((m) => m.PriceCheckDialog)),
   report: page(() => import('./ReportPriceDialog').then((m) => m.ReportPriceDialog)),
   signIn: page(() => import('./AuthDialog').then((m) => m.AuthDialog)),
   ranks: page(() => import('./CommunityView').then((m) => m.CommunityView)),
