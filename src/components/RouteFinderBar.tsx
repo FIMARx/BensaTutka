@@ -36,6 +36,7 @@ const ROUTE_QUICK_PERKS: StationPerk[] = [
 
 const POPULAR_CORRIDORS: Array<{
   highway: string;
+  roadCode: string;
   fromId: string;
   toId: string;
   approxKm: number;
@@ -43,7 +44,8 @@ const POPULAR_CORRIDORS: Array<{
   approxDurationFi: string;
 }> = [
   {
-    highway: 'E12',
+    highway: 'Vt 3 · E12',
+    roadCode: 'Vt 3',
     fromId: 'helsinki',
     toId: 'tampere',
     approxKm: 179,
@@ -51,7 +53,8 @@ const POPULAR_CORRIDORS: Array<{
     approxDurationFi: '2 t 10 min',
   },
   {
-    highway: 'E18',
+    highway: 'Vt 1 · E18',
+    roadCode: 'Vt 1',
     fromId: 'helsinki',
     toId: 'turku',
     approxKm: 168,
@@ -59,7 +62,8 @@ const POPULAR_CORRIDORS: Array<{
     approxDurationFi: '2 t 00 min',
   },
   {
-    highway: 'E75',
+    highway: 'Vt 4 · E75',
+    roadCode: 'Vt 4',
     fromId: 'helsinki',
     toId: 'jyvaskyla',
     approxKm: 270,
@@ -67,7 +71,8 @@ const POPULAR_CORRIDORS: Array<{
     approxDurationFi: '3 t 15 min',
   },
   {
-    highway: 'E75',
+    highway: 'Vt 4 · E75',
+    roadCode: 'Vt 4 pohj.',
     fromId: 'tampere',
     toId: 'oulu',
     approxKm: 476,
@@ -75,7 +80,62 @@ const POPULAR_CORRIDORS: Array<{
     approxDurationFi: '5 t 30 min',
   },
   {
-    highway: 'E75',
+    highway: 'Vt 5 · E63',
+    roadCode: 'Vt 5',
+    fromId: 'lahti',
+    toId: 'kuopio',
+    approxKm: 282,
+    approxDurationEn: '3h 20m',
+    approxDurationFi: '3 t 20 min',
+  },
+  {
+    highway: 'Vt 6',
+    roadCode: 'Vt 6',
+    fromId: 'lappeenranta',
+    toId: 'joensuu',
+    approxKm: 235,
+    approxDurationEn: '2h 55m',
+    approxDurationFi: '2 t 55 min',
+  },
+  {
+    highway: 'Vt 7 · E18',
+    roadCode: 'Vt 7',
+    fromId: 'helsinki',
+    toId: 'porvoo',
+    approxKm: 52,
+    approxDurationEn: '45m',
+    approxDurationFi: '45 min',
+  },
+  {
+    highway: 'Vt 8 · E8',
+    roadCode: 'Vt 8',
+    fromId: 'turku',
+    toId: 'vaasa',
+    approxKm: 332,
+    approxDurationEn: '4h 05m',
+    approxDurationFi: '4 t 05 min',
+  },
+  {
+    highway: 'Vt 9 · E63',
+    roadCode: 'Vt 9',
+    fromId: 'turku',
+    toId: 'tampere',
+    approxKm: 164,
+    approxDurationEn: '2h 00m',
+    approxDurationFi: '2 t 00 min',
+  },
+  {
+    highway: 'Kehä III',
+    roadCode: 'Kehä III',
+    fromId: 'espoo',
+    toId: 'vantaa',
+    approxKm: 32,
+    approxDurationEn: '30m',
+    approxDurationFi: '30 min',
+  },
+  {
+    highway: 'Vt 4 · Lappi',
+    roadCode: 'Lappi',
     fromId: 'oulu',
     toId: 'rovaniemi',
     approxKm: 222,
@@ -580,10 +640,29 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
 
           <section className="px-4 py-4 space-y-2.5">
             <h3 className="text-xs font-bold text-[var(--text-secondary)]">
-              {t.routePopularTitle}
+              {lang === 'fi' ? 'Valtatiet ja pääväylät' : 'Finnish highways'}
             </h3>
-            <div className="space-y-2">
+            <div className="flex flex-wrap gap-1.5">
               {POPULAR_CORRIDORS.map((corridor) => {
+                const from = FINLAND_HUBS.find((h) => h.id === corridor.fromId)!;
+                const to = FINLAND_HUBS.find((h) => h.id === corridor.toId)!;
+                return (
+                  <button
+                    key={`chip-${corridor.roadCode}`}
+                    type="button"
+                    onClick={() => onBuildRoute(from, to, maxDetourKm)}
+                    className="min-h-[36px] px-2.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] font-telemetry text-xs font-bold text-[var(--text-primary)] cursor-pointer transition-colors"
+                  >
+                    {corridor.roadCode}
+                  </button>
+                );
+              })}
+            </div>
+            <h4 className="text-xs font-semibold text-[var(--text-muted)] pt-1">
+              {t.routePopularTitle}
+            </h4>
+            <div className="space-y-2">
+              {POPULAR_CORRIDORS.slice(0, 6).map((corridor) => {
                 const from = FINLAND_HUBS.find((h) => h.id === corridor.fromId)!;
                 const to = FINLAND_HUBS.find((h) => h.id === corridor.toId)!;
                 return (

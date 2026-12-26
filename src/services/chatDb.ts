@@ -18,7 +18,7 @@ export type ChatServerAnswer<T = Record<string, never>> =
   | ({ ok: true } & T)
   | { ok: false; error: string; mutedUntil?: string | null };
 
-const ALLOWED_FUELS = new Set<FuelType>(['95E10', '98E5', 'diesel', 'RE85']);
+const ALLOWED_FUELS = new Set<FuelType>(['95E10', '98E5', 'diesel', 'RE85', 'CNG', 'LPO']);
 const ALLOWED_EMOJIS = new Set<string>(CHAT_EMOJIS);
 
 function db() {

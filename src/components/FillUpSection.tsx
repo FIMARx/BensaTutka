@@ -1,6 +1,11 @@
-import React, { useState } from 'react';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Download, Loader2, Plus, Trash2, Upload } from 'lucide-react';
 import { baseConsumption, lastOdometer, measureConsumption } from '../engine/consumption';
+import {
+  computeLogbookAnalytics,
+  exportFillUpsToCsv,
+  parseImportedFillUps,
+} from '../engine/fillupCsv';
 import { getEffectiveConsumption } from '../engine/fuelMath';
 import {
   carTitle,
@@ -43,8 +48,24 @@ const FillUpForm: React.FC<FillUpFormProps> = ({
     price: usualPrice > 0 ? formatPriceNum(usualPrice, lang) : '',
     odometer: '',
   });
+  const [totalDraft, setTotalDraft] = useState('');
   const [problem, setProblem] = useState<FillUpProblem | null>(null);
   const wrongField = problem === 'odometer-too-low' ? 'odometer' : problem;
+
+  const handleTotalChange = (raw: string) => {
+    setTotalDraft(raw);
+    const total = Number(raw.replace(',', '.'));
+    const unit = Number(form.price.replace(',', '.'));
+    if (Number.isFinite(total) && total > 0 && Number.isFinite(unit) && unit >= 0.5) {
+      const calcLiters = Number((total / unit).toFixed(2));
+      if (calcLiters > 0 && calcLiters <= 250) {
+        setForm((prev) => ({
+          ...prev,
+          liters: formatDecimal(calcLiters, 2, lang),
+        }));
+      }
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,6 +135,21 @@ const FillUpForm: React.FC<FillUpFormProps> = ({
           </div>
         ))}
       </div>
+      <div className="flex items-center gap-2">
+        <label htmlFor="fill-total-eur" className="text-[12px] text-[var(--text-muted)] shrink-0">
+          {fi ? 'Tai summa (€):' : 'Or total (€):'}
+        </label>
+        <input
+          id="fill-total-eur"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder={fi ? 'esim. 82,50 → laskee litrat' : 'e.g. 82.50 → auto-liters'}
+          value={totalDraft}
+          onChange={(e) => handleTotalChange(e.target.value)}
+          className="flex-1 min-w-0 px-2.5 h-9 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] font-telemetry text-xs"
+        />
+      </div>
       {problem ? (
         <p id="fill-problem" role="alert" className="text-[12px] text-[var(--signal-danger)]">
           {describeFillUpProblem(problem, lastOdometerKm, lang)}
@@ -167,9 +203,54 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
   const [showsAll, setShowsAll] = useState(false);
   const [tappedId, setTappedId] = useSecondTap();
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  const importRef = useRef<HTMLInputElement | null>(null);
 
-  const carLogs = logs.filter((log) => log.carId === car.id);
+  const carLogs = useMemo(() => logs.filter((log) => log.carId === car.id), [logs, car.id]);
+  const analytics = useMemo(() => computeLogbookAnalytics(carLogs, lang), [carLogs, lang]);
   const shownLogs = showsAll ? carLogs : carLogs.slice(0, SHOWN_AT_FIRST);
+
+  const handleExportCsv = () => {
+    if (carLogs.length === 0) return;
+    const csv = exportFillUpsToCsv(carLogs);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bensatutka-tankkaukset-${car.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'auto'}.csv`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+
+  const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseImportedFillUps(text, car.id, car.fuelType);
+      if (parsed.length === 0) {
+        setImportNotice(
+          fi
+            ? 'Tiedostosta ei löytynyt luettavia tankkauksia. Tarkista CSV-sarakkeet.'
+            : 'No valid fill-ups found in that file. Check the CSV columns.'
+        );
+        return;
+      }
+      for (const entry of parsed) {
+        const { loggedAt: _loggedAt, ...rest } = entry;
+        void _loggedAt;
+        onAdd(rest);
+      }
+      setImportNotice(
+        fi
+          ? `Tuotu ${parsed.length} tankkausta autolle ${carTitle(car, lang)}.`
+          : `Imported ${parsed.length} fill-ups for ${carTitle(car, lang)}.`
+      );
+    } catch {
+      setImportNotice(fi ? 'CSV-tiedoston luku epäonnistui.' : 'Could not read CSV file.');
+    }
+  };
   const monthlySpend = carLogs
     .filter((log) => Date.now() - Date.parse(log.loggedAt) <= MONTH_MS)
     .reduce((sum, log) => sum + log.totalEur, 0);
@@ -201,16 +282,51 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
               : `Log fills${isSignedIn ? ' (+5 / day)' : ''} and track real fuel economy`}
           </p>
         </div>
-        <button
-          type="button"
-          aria-expanded={isAdding}
-          onClick={() => setIsAdding((v) => !v)}
-          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-bold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] cursor-pointer shrink-0"
-        >
-          {!isAdding && <Plus className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
-          <span>{isAdding ? (fi ? 'Sulje' : 'Close') : fi ? 'Kirjaa' : 'Log fill'}</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <input
+            ref={importRef}
+            type="file"
+            accept=".csv,text/csv,text/plain"
+            onChange={(e) => void handleImportCsv(e)}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => importRef.current?.click()}
+            title={fi ? 'Tuo CSV (esim. Tankkaus.com)' : 'Import fill-up CSV'}
+            aria-label={fi ? 'Tuo tankkaukset CSV-tiedostosta' : 'Import fill-ups from CSV'}
+            className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+          </button>
+          {carLogs.length > 0 && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              title={fi ? 'Vie CSV-tiedostoon' : 'Export to CSV'}
+              aria-label={fi ? 'Vie tankkaukset CSV-tiedostoon' : 'Export fill-ups to CSV'}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            aria-expanded={isAdding}
+            onClick={() => setIsAdding((v) => !v)}
+            className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-bold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] cursor-pointer"
+          >
+            {!isAdding && <Plus className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
+            <span>{isAdding ? (fi ? 'Sulje' : 'Close') : fi ? 'Kirjaa' : 'Log fill'}</span>
+          </button>
+        </div>
       </div>
+
+      {importNotice && (
+        <p role="status" className="text-[12px] font-medium text-[var(--accent-text)]">
+          {importNotice}
+        </p>
+      )}
 
       <div className="grid grid-cols-3 divide-x divide-[var(--border-subtle)] pt-0.5">
         <div className="pr-3">
@@ -234,6 +350,71 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
           </div>
         </div>
       </div>
+
+      {carLogs.length >= 2 && (
+        <div className="p-3 rounded-xl bg-[var(--bg-elevated)]/60 border border-[var(--border-subtle)] space-y-2.5">
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div>
+              <div className="text-[12px] text-[var(--text-muted)]">
+                {fi ? 'Kulu / 100 km' : 'Cost / 100 km'}
+              </div>
+              <div className="font-telemetry text-xs font-bold text-[var(--text-primary)] mt-0.5">
+                {analytics.eurPer100Km !== null ? formatEur(analytics.eurPer100Km, lang) : '—'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[12px] text-[var(--text-muted)]">
+                {fi ? 'Paras tankki' : 'Best tank'}
+              </div>
+              <div className="font-telemetry text-xs font-bold text-[var(--signal-best)] mt-0.5">
+                {analytics.bestL100 !== null ? `${formatDecimal(analytics.bestL100, 1, lang)} L` : '—'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[12px] text-[var(--text-muted)]">
+                {fi ? 'Talvi / Kesä' : 'Winter / Summer'}
+              </div>
+              <div className="font-telemetry text-xs font-bold text-[var(--text-primary)] mt-0.5">
+                {analytics.winterL100 !== null || analytics.summerL100 !== null
+                  ? `${analytics.winterL100 !== null ? formatDecimal(analytics.winterL100, 1, lang) : '—'} / ${
+                      analytics.summerL100 !== null ? formatDecimal(analytics.summerL100, 1, lang) : '—'
+                    }`
+                  : `${formatDecimal(analytics.totalLiters, 0, lang)} L`}
+              </div>
+            </div>
+          </div>
+
+          {analytics.monthly.length >= 2 && (
+            <div className="space-y-1">
+              <div className="text-[12px] text-[var(--text-muted)]">
+                {fi ? 'Kuukausikulutus (€)' : 'Monthly fuel spend (€)'}
+              </div>
+              {(() => {
+                const maxEur = Math.max(1, ...analytics.monthly.map((m) => m.totalEur));
+                return (
+                  <div className="grid gap-1.5 items-end h-16" style={{ gridTemplateColumns: `repeat(${analytics.monthly.length}, minmax(0, 1fr))` }}>
+                    {analytics.monthly.map((m) => {
+                      const pct = Math.max(14, Math.round((m.totalEur / maxEur) * 100));
+                      return (
+                        <div key={m.monthKey} className="flex flex-col items-center gap-0.5 h-full justify-end">
+                          <span className="font-telemetry text-[12px] text-[var(--text-secondary)]">
+                            {Math.round(m.totalEur)}€
+                          </span>
+                          <div
+                            className="w-full rounded-t-md bg-[var(--accent-primary)]/75"
+                            style={{ height: `${Math.round(pct * 0.42)}px` }}
+                          />
+                          <span className="text-[12px] text-[var(--text-muted)]">{m.label}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+        </div>
+      )}
 
       {isOff && (
         <button

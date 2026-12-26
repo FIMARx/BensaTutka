@@ -514,9 +514,10 @@ export default {
           .join(' ');
         const noscriptHtml =
           `<h1>BensaTutka — Halvin bensa ja diesel Suomessa</h1>` +
-          `<p>Vertaa lähes 1 500 huoltoaseman 95E10-, 98E5-, Diesel- ja RE85-hintoja kiertotiekulut ja kanta-asiakasedut huomioiden.</p>` +
+          `<p>Vertaa yli 1 700 huoltoaseman 95E10-, 98E5-, Diesel-, RE85- ja biokaasuhintoja kiertotiekulut ja kanta-asiakasedut huomioiden.</p>` +
           avgLine +
           (rows.length > 0 ? `<h2>Halvimmat ilmoitetut asemat juuri nyt</h2>${buildStationTableHtml(rows)}` : '') +
+          `<p><a href="/halvimmat">Katso Suomen 20 halvinta asemaa →</a></p>` +
           (cityLinks ? `<h2>Polttoainehinnat paikkakunnittain</h2><nav>${cityLinks}</nav>` : '');
 
         const extraJsonLd =
@@ -537,13 +538,183 @@ export default {
         return serveHtmlWithMeta(env, request, {
           title: 'BensaTutka — Halvin bensa ja polttoaineen hintatutka Suomessa',
           description:
-            'BensaTutka — Löydä Suomen aidosti halvin bensa ja diesel (95E10, 98E5, Diesel, RE85). Laskee kiertotien polttoainekulut sekä kanta-asiakasedut lähes 1 500 asemalta.',
+            'BensaTutka — Löydä Suomen aidosti halvin bensa ja diesel (95E10, 98E5, Diesel, RE85, CNG). Laskee kiertotien polttoainekulut sekä kanta-asiakasedut yli 1 700 asemalta.',
           url: 'https://bensatutka.fi/',
           noscriptHtml,
           extraJsonLd,
           cacheControl: 'public, max-age=60, s-maxage=300',
         });
       });
+    }
+
+    // Dynamic XML sitemap covering homepage, /halvimmat, chains, highways, and top Finnish towns
+    if (request.method === 'GET' && pathname === '/sitemap.xml') {
+      const cache = caches.default;
+      const cacheKey = new Request(url.toString(), { method: 'GET' });
+      const hit = await cache.match(cacheKey);
+      if (hit) return hit;
+
+      const snap = await fetchSeoSnapshot(env, null);
+      const cities = snap?.cities ?? [];
+      const staticPaths = [
+        '/',
+        '/halvimmat',
+        '/reitti',
+        '/tutka',
+        '/edut',
+        '/ketju/neste',
+        '/ketju/abc',
+        '/ketju/st1',
+        '/ketju/seo',
+        '/tie/vt1',
+        '/tie/vt3',
+        '/tie/vt4',
+        '/tie/vt5',
+        '/tie/vt6',
+        '/tie/vt7',
+        '/tie/vt8',
+        '/tie/vt9',
+        '/tie/keha3',
+      ];
+      const urls = [
+        ...staticPaths.map((p) => `<url><loc>https://bensatutka.fi${p}</loc><changefreq>hourly</changefreq></url>`),
+        ...cities.map(
+          (c) =>
+            `<url><loc>https://bensatutka.fi/hinnat/${encodeURIComponent(c.slug)}</loc><changefreq>daily</changefreq></url>`
+        ),
+      ];
+      const xml =
+        `<?xml version="1.0" encoding="UTF-8"?>\n` +
+        `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>`;
+      const res = new Response(xml, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600, s-maxage=21600',
+        },
+      });
+      ctx.waitUntil(cache.put(cacheKey, res.clone()));
+      return res;
+    }
+
+    // National cheapest stations & best day to refuel SEO page (/halvimmat)
+    if (request.method === 'GET' && (pathname === '/halvimmat' || pathname === '/halvimmat/')) {
+      return cachedSsrHtml(request, ctx, async () => {
+        const snap = await fetchSeoSnapshot(env, null);
+        const rows = snap?.stations ?? [];
+        const avgLine =
+          snap?.avg95 || snap?.avgDiesel
+            ? `<p><strong>Keskiarvot Suomessa:</strong> ${
+                snap.avg95 ? `95E10 ${escapeXml(formatPriceFi(snap.avg95))}/L` : ''
+              }${snap.avg95 && snap.avgDiesel ? ' · ' : ''}${
+                snap.avgDiesel ? `Diesel ${escapeXml(formatPriceFi(snap.avgDiesel))}/L` : ''
+              }</p>`
+            : '';
+        const noscriptHtml =
+          `<h1>Suomen halvin bensa ja diesel tänään</h1>` +
+          `<p>Ajantasainen listaus Suomen edullisimmista ilmoitetuista huoltoasemista. BensaTutka laskee myös kiertotien polttoainekulut ja etukorttialennukset.</p>` +
+          avgLine +
+          buildStationTableHtml(rows) +
+          `<h2>Milloin polttoaine on yleensä halvinta Suomessa?</h2>` +
+          `<p>Suomessa pumppuhinnat nousevat tyypillisesti tiistai-iltaisin tai keskiviikkoaamuisin ja laskevat vähitellen loppuviikkoa kohti — halvimmat hinnat löytyvät usein maanantaisin ja tiistaiaamuisin. BensaTutkan Tutka-näkymä laskee tarkan viikkorytmin tuoreista ilmoituksista.</p>` +
+          `<p><a href="/">Avaa livekartta →</a></p>`;
+
+        const extraJsonLd =
+          rows.length > 0
+            ? {
+                '@context': 'https://schema.org',
+                '@type': 'ItemList',
+                name: 'Suomen halvimmat huoltoasemat tänään — BensaTutka',
+                itemListElement: rows.map((r, i) => ({
+                  '@type': 'ListItem',
+                  position: i + 1,
+                  url: `https://bensatutka.fi/asema/${encodeURIComponent(r.id)}`,
+                  name: `${r.name} (${r.city})${r.p95 ? ` — 95E10 ${formatPriceNumFi(r.p95)} €/L` : ''}`,
+                })),
+              }
+            : undefined;
+
+        return serveHtmlWithMeta(env, request, {
+          title: 'Halvin bensa ja diesel Suomessa tänään — BensaTutka',
+          description:
+            'Katso Suomen halvimmat bensa- ja dieselasemat tänään sekä paras päivä tankata. Laskee kiertotien ja kanta-asiakasedut.',
+          url: 'https://bensatutka.fi/halvimmat',
+          noscriptHtml,
+          extraJsonLd,
+          cacheControl: 'public, max-age=60, s-maxage=300',
+        });
+      });
+    }
+
+    // Chain landing pages (/ketju/<brand>)
+    const chainMatch = pathname.match(/^\/ketju\/([a-z0-9-]+)$/);
+    if (request.method === 'GET' && chainMatch) {
+      const slug = chainMatch[1].toLowerCase();
+      const CHAIN_MAP: Record<string, { label: string; match: (b: string) => boolean }> = {
+        neste: { label: 'Neste ja Neste Express', match: (b) => b.toLowerCase().includes('neste') },
+        abc: { label: 'ABC-asemat', match: (b) => b.toLowerCase() === 'abc' },
+        st1: { label: 'St1-asemat', match: (b) => b.toLowerCase() === 'st1' },
+        seo: { label: 'SEO-asemat', match: (b) => b.toLowerCase() === 'seo' },
+      };
+      const chain = CHAIN_MAP[slug];
+      if (chain) {
+        return cachedSsrHtml(request, ctx, async () => {
+          const snap = await fetchSeoSnapshot(env, null);
+          const rows = (snap?.stations ?? []).filter((r) => chain.match(r.brand));
+          const noscriptHtml =
+            `<h1>${escapeXml(chain.label)} — polttoaineiden hinnat Suomessa</h1>` +
+            `<p>Vertaa ketjun ${escapeXml(chain.label)} 95E10-, 98E5-, Diesel- ja RE85-hintoja BensaTutkassa etukortit huomioiden.</p>` +
+            buildStationTableHtml(rows) +
+            `<p><a href="/">Avaa kartta ja laske oma etuhintasi →</a></p>`;
+
+          return serveHtmlWithMeta(env, request, {
+            title: `${chain.label} — Polttoaineen hinnat · BensaTutka`,
+            description: `Katso ketjun ${chain.label} ajantasaiset 95E10-, 98E5- ja dieselhinnat Suomessa kanta-asiakasedut huomioiden.`,
+            url: `https://bensatutka.fi/ketju/${slug}`,
+            noscriptHtml,
+            cacheControl: 'public, max-age=60, s-maxage=300',
+          });
+        });
+      }
+    }
+
+    // Finnish highway landing pages (/tie/<slug>)
+    const highwayMatch = pathname.match(/^\/tie\/([a-z0-9-]+)$/);
+    if (request.method === 'GET' && highwayMatch) {
+      const slug = highwayMatch[1].toLowerCase();
+      const HIGHWAY_MAP: Record<string, { title: string; cities: string[] }> = {
+        vt1: { title: 'Valtatie 1 (Helsinki–Turku)', cities: ['Helsinki', 'Espoo', 'Lohja', 'Salo', 'Turku'] },
+        vt3: { title: 'Valtatie 3 (Helsinki–Tampere–Vaasa)', cities: ['Helsinki', 'Vantaa', 'Hyvinkää', 'Hämeenlinna', 'Tampere', 'Vaasa'] },
+        vt4: { title: 'Valtatie 4 (Helsinki–Lahti–Jyväskylä–Oulu–Rovaniemi)', cities: ['Helsinki', 'Lahti', 'Jyväskylä', 'Oulu', 'Rovaniemi'] },
+        vt5: { title: 'Valtatie 5 (Lahti–Mikkeli–Kuopio)', cities: ['Lahti', 'Mikkeli', 'Kuopio'] },
+        vt6: { title: 'Valtatie 6 (Kouvola–Lappeenranta–Joensuu)', cities: ['Kouvola', 'Lappeenranta', 'Imatra', 'Joensuu'] },
+        vt7: { title: 'Valtatie 7 (Helsinki–Porvoo–Kotka)', cities: ['Helsinki', 'Porvoo', 'Kotka'] },
+        vt8: { title: 'Valtatie 8 (Turku–Pori–Vaasa)', cities: ['Turku', 'Rauma', 'Pori', 'Vaasa'] },
+        vt9: { title: 'Valtatie 9 (Turku–Tampere–Jyväskylä)', cities: ['Turku', 'Loimaa', 'Tampere', 'Jyväskylä'] },
+        keha1: { title: 'Kehä I (Espoo–Helsinki)', cities: ['Espoo', 'Helsinki'] },
+        keha3: { title: 'Kehä III (Espoo–Vantaa–Helsinki)', cities: ['Espoo', 'Vantaa', 'Helsinki'] },
+      };
+      const hw = HIGHWAY_MAP[slug];
+      if (hw) {
+        return cachedSsrHtml(request, ctx, async () => {
+          const snap = await fetchSeoSnapshot(env, null);
+          const citySet = new Set(hw.cities.map((c) => c.toLowerCase()));
+          const rows = (snap?.stations ?? []).filter((r) => citySet.has(r.city.toLowerCase()));
+          const noscriptHtml =
+            `<h1>Halvin bensa ja diesel: ${escapeXml(hw.title)}</h1>` +
+            `<p>Vertaa reitin ${escapeXml(hw.title)} varrella olevien asemien 95E10-, 98E5- ja dieselhintoja kiertotiekulut huomioiden.</p>` +
+            buildStationTableHtml(rows) +
+            `<p><a href="/reitti">Avaa reittihaku ja etsi halvin pysähdys matkan varrelta →</a></p>`;
+
+          return serveHtmlWithMeta(env, request, {
+            title: `Halvin bensa: ${hw.title} — BensaTutka`,
+            description: `Löydä halvin bensa ja diesel reitiltä ${hw.title}. Kiertotien kulut ja kanta-asiakasedut lasketaan automaattisesti.`,
+            url: `https://bensatutka.fi/tie/${slug}`,
+            noscriptHtml,
+            cacheControl: 'public, max-age=60, s-maxage=300',
+          });
+        });
+      }
     }
 
     // Station page (/asema/<id>) with edge-cached live prices + GasStation JSON-LD

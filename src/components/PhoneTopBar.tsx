@@ -3,47 +3,75 @@ import { LocateFixed, Loader2, MapPin, Search, X } from 'lucide-react';
 import { getCleanStationTitle } from '../engine/stationDisplay';
 import { topSearch } from '../engine/topSearch';
 import type { Language } from '../i18n/translations';
-import { FUEL_LABELS, type CityHub, type FuelType, type Station } from '../types/fuel';
+import {
+  EXTRA_FUELS,
+  FUEL_LABELS,
+  PRIMARY_FUELS,
+  type CityHub,
+  type FuelType,
+  type Station,
+} from '../types/fuel';
 import { ChainBadge } from './BrandIcons';
 
 interface FuelTabsProps {
   fuelType: FuelType;
+  showExtraFuels?: boolean;
   lang: Language;
   onChange: (fuel: FuelType) => void;
   className?: string;
 }
 
-/** The four fuels, each a quarter of the width. */
-export const FuelTabs: React.FC<FuelTabsProps> = ({ fuelType, lang, onChange, className = '' }) => (
-  <div
-    role="group"
-    aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
-    className={`grid grid-cols-4 bg-[var(--bg-surface)] ${className}`}
-  >
-    {(Object.keys(FUEL_LABELS) as FuelType[]).map((fuel) => {
-      const isActive = fuel === fuelType;
-      return (
-        <button
-          key={fuel}
-          type="button"
-          onClick={() => onChange(fuel)}
-          aria-pressed={isActive}
-          className={`relative h-11 text-[13px] cursor-pointer ${
-            isActive ? 'font-bold text-[var(--text-primary)]' : 'font-medium text-[var(--text-secondary)]'
-          }`}
-        >
-          {FUEL_LABELS[fuel].short}
-          {isActive && (
-            <span
-              aria-hidden="true"
-              className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[var(--accent-primary)]"
-            />
-          )}
-        </button>
-      );
-    })}
-  </div>
-);
+/** The four main fuels (or six when Biokaasu/Polttoöljy are enabled). */
+export const FuelTabs: React.FC<FuelTabsProps> = ({
+  fuelType,
+  showExtraFuels = false,
+  lang,
+  onChange,
+  className = '',
+}) => {
+  const fuels =
+    showExtraFuels || EXTRA_FUELS.includes(fuelType)
+      ? [...PRIMARY_FUELS, ...EXTRA_FUELS]
+      : PRIMARY_FUELS;
+  return (
+    <div
+      role="group"
+      aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
+      className={`${
+        fuels.length > 4
+          ? 'flex overflow-x-auto no-scrollbar'
+          : 'grid grid-cols-4'
+      } bg-[var(--bg-surface)] ${className}`}
+    >
+      {fuels.map((fuel) => {
+        const isActive = fuel === fuelType;
+        return (
+          <button
+            key={fuel}
+            type="button"
+            onClick={() => onChange(fuel)}
+            aria-pressed={isActive}
+            className={`relative h-11 text-[13px] cursor-pointer ${
+              fuels.length > 4 ? 'px-3 shrink-0' : ''
+            } ${
+              isActive
+                ? 'font-bold text-[var(--text-primary)]'
+                : 'font-medium text-[var(--text-secondary)]'
+            }`}
+          >
+            {FUEL_LABELS[fuel].short}
+            {isActive && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[var(--accent-primary)]"
+              />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+};
 
 interface PhoneTopBarProps {
   stations: Station[];

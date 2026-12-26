@@ -2,8 +2,13 @@ import { useSyncExternalStore } from 'react';
 import { readAddress } from '../engine/appAddress';
 import { createPlaceStore } from '../engine/placeStore';
 
+const initialAddress = readAddress(new URL(window.location.href));
+
 /** The fuel in a shared link, read before the address changes. */
-export const linkedFuel = readAddress(new URL(window.location.href)).fuel;
+export const linkedFuel = initialAddress.fuel;
+
+/** True when opened from the /ilmoita home-screen quick-report shortcut. */
+export const linkedOpenReport = Boolean(initialAddress.openReport);
 
 export const placeStore = createPlaceStore({
   href: () => window.location.href,

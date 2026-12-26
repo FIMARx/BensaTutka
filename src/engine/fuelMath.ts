@@ -22,7 +22,14 @@ const GRID_CELL_DEG = 0.35; // ~38 km spatial bucket for O(1) nationwide peer lo
 export const WINTER_CONSUMPTION_MULTIPLIER = 1.12;
 
 /** The server refuses prices outside these limits and gives the driver a warning for them. */
-export const LOWEST_PRICE: Record<FuelType, number> = { '95E10': 1.5, '98E5': 1.5, diesel: 1.5, RE85: 1.05 };
+export const LOWEST_PRICE: Record<FuelType, number> = {
+  '95E10': 1.5,
+  '98E5': 1.5,
+  diesel: 1.5,
+  RE85: 1.05,
+  CNG: 0.8,
+  LPO: 0.8,
+};
 export const HIGHEST_PRICE = 2.95;
 
 export function getEffectiveConsumption(car: CarProfile): number {
@@ -454,6 +461,10 @@ export function evaluateStations(params: {
   const eligible =
     fuelType === 'RE85'
       ? stations.filter((s) => Boolean(s.prices.RE85 || s.supportsRe85))
+      : fuelType === 'CNG'
+      ? stations.filter((s) => Boolean(s.prices.CNG || s.supportsCng))
+      : fuelType === 'LPO'
+      ? stations.filter((s) => Boolean(s.prices.LPO || s.supportsLpo))
       : stations;
   if (eligible.length === 0) return [];
 

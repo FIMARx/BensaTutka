@@ -6,9 +6,12 @@ import {
   Check,
   Loader2,
   MapPin,
+  Mic,
+  MicOff,
   Plus,
   RotateCcw,
   ShieldAlert,
+  UserPlus,
   X,
 } from 'lucide-react';
 import type { AtStationResult } from '../engine/atStation';
@@ -24,6 +27,12 @@ import { ALL_FUELS, isReadFromPhoto } from '../engine/priceReport';
 import { evaluateInlinePrice, validateInlinePrice } from '../engine/pylonInput';
 import type { OcrProgressUpdate } from '../engine/pylonOcr';
 import { getCleanStationTitle } from '../engine/stationDisplay';
+import {
+  getSpeechRecognitionCtor,
+  isVoiceRecognitionSupported,
+  parseVoicePrices,
+  type BrowserSpeechRecognition,
+} from '../engine/voicePrice';
 import { useModalDialog } from '../hooks/useModalDialog';
 import {
   formatDecimal,
@@ -52,6 +61,8 @@ export interface PriceCheckDialogProps {
   initialFuelType: FuelType;
   ownReportIds: ReadonlyArray<number>;
   reporterStanding: ReporterStandingSummary;
+  guestMode?: boolean;
+  onSignIn?: () => void;
   lang: Language;
   onSubmitCheck: (
     req: PriceCheckRequest,
@@ -87,6 +98,8 @@ const DEFAULT_START_PRICE: Record<FuelType, number> = {
   '98E5': 1.949,
   diesel: 1.749,
   RE85: 1.399,
+  CNG: 1.65,
+  LPO: 1.35,
 };
 
 export const PriceCheckDialog: React.FC<PriceCheckDialogProps> = ({ open, onClose, ...props }) => {
@@ -116,6 +129,8 @@ const PriceCheckFlow: React.FC<
   initialFuelType,
   ownReportIds,
   reporterStanding,
+  guestMode = false,
+  onSignIn,
   lang,
   onSubmitCheck,
   onCancel,
@@ -139,11 +154,28 @@ const PriceCheckFlow: React.FC<
   const [showScanner, setShowScanner] = useState(false);
   const [scanProgress, setScanProgress] = useState<OcrProgressUpdate | null>(null);
 
+  const [listening, setListening] = useState(false);
+  const [voiceTranscript, setVoiceTranscript] = useState<string>('');
+  const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+  const voiceSupported = useMemo(() => isVoiceRecognitionSupported(), []);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [changedHighlight, setChangedHighlight] = useState<FuelType[]>([]);
 
   const inputRefs = useRef<Partial<Record<FuelType, HTMLInputElement | null>>>({});
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.abort();
+      } catch {
+        // ignore cleanup error
+      }
+      recognitionRef.current = null;
+    };
+  }, []);
 
   const options = useMemo(
     () =>
@@ -186,14 +218,49 @@ const PriceCheckFlow: React.FC<
   const ownSet = useMemo(() => new Set(ownReportIds), [ownReportIds]);
 
   const visibleFuels: FuelType[] = useMemo(() => {
+    const fuels: FuelType[] = [...MAIN_FUELS];
     const hasRe85 =
       showRe85 ||
       Boolean(station?.supportsRe85) ||
       snapshot.RE85 !== undefined ||
       changes.RE85 !== undefined ||
       drafts.RE85 !== undefined;
-    return hasRe85 ? ALL_FUELS : MAIN_FUELS;
-  }, [showRe85, station?.supportsRe85, snapshot.RE85, changes.RE85, drafts.RE85]);
+    if (hasRe85) fuels.push('RE85');
+    if (
+      initialFuelType === 'CNG' ||
+      Boolean(station?.supportsCng) ||
+      snapshot.CNG !== undefined ||
+      changes.CNG !== undefined ||
+      drafts.CNG !== undefined
+    ) {
+      fuels.push('CNG');
+    }
+    if (
+      initialFuelType === 'LPO' ||
+      Boolean(station?.supportsLpo) ||
+      snapshot.LPO !== undefined ||
+      changes.LPO !== undefined ||
+      drafts.LPO !== undefined
+    ) {
+      fuels.push('LPO');
+    }
+    return fuels;
+  }, [
+    showRe85,
+    initialFuelType,
+    station?.supportsRe85,
+    station?.supportsCng,
+    station?.supportsLpo,
+    snapshot.RE85,
+    snapshot.CNG,
+    snapshot.LPO,
+    changes.RE85,
+    changes.CNG,
+    changes.LPO,
+    drafts.RE85,
+    drafts.CNG,
+    drafts.LPO,
+  ]);
 
   const pricedFuels = useMemo(
     () => ALL_FUELS.filter((fuel) => snapshot[fuel] !== undefined),
@@ -340,6 +407,98 @@ const PriceCheckFlow: React.FC<
     setChangedHighlight([]);
   };
 
+  const toggleVoiceInput = () => {
+    if (listening) {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore stop error
+      }
+      setListening(false);
+      return;
+    }
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+    try {
+      const rec = new Ctor();
+      rec.lang = fi ? 'fi-FI' : 'en-US';
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      setVoiceTranscript('');
+      setVoiceFeedback(null);
+      setNotice(null);
+
+      let latestFinal = '';
+      rec.onresult = (event) => {
+        let combined = '';
+        for (let i = 0; i < event.results.length; i++) {
+          combined += event.results[i][0].transcript + ' ';
+        }
+        const trimmed = combined.trim();
+        setVoiceTranscript(trimmed);
+        const parsed = parseVoicePrices(trimmed, focusedFuel ?? initialFuelType);
+        if (parsed.matchedFuels.length > 0) {
+          latestFinal = trimmed;
+          setChanges((prev) => ({ ...prev, ...parsed.prices }));
+          setDrafts((prev) => {
+            const next = { ...prev };
+            for (const f of parsed.matchedFuels) {
+              if (parsed.prices[f] !== undefined) {
+                next[f] = formatPriceNum(parsed.prices[f]!, lang);
+              }
+            }
+            return next;
+          });
+          setProblems({});
+          if (parsed.prices.RE85 !== undefined) setShowRe85(true);
+          const labels = parsed.matchedFuels.map((f) => FUEL_LABELS[f].short).join(', ');
+          setVoiceFeedback(
+            fi ? `Luettu puheesta: ${labels}` : `Heard from voice: ${labels}`
+          );
+        }
+      };
+
+      rec.onerror = (ev) => {
+        setListening(false);
+        if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
+          setVoiceFeedback(
+            fi
+              ? 'Mikrofonin käyttö estettiin. Salli mikrofoni selaimen asetuksista.'
+              : 'Microphone access was blocked. Allow the microphone in browser settings.'
+          );
+        } else if (ev?.error !== 'aborted') {
+          setVoiceFeedback(
+            fi
+              ? 'Puhetta ei tunnistettu. Sano esim. «ysiviis 1,899, diesel 2,049».'
+              : 'Could not recognize speech. Try saying e.g. “95 1.899, diesel 2.049”.'
+          );
+        }
+      };
+
+      rec.onend = () => {
+        setListening(false);
+        if (!latestFinal) {
+          setVoiceFeedback((prev) =>
+            prev ??
+            (fi
+              ? 'Hintoja ei tunnistettu puheesta. Kokeile uudelleen, esim. «ysiviis 1,899».'
+              : 'No prices recognized. Try again, e.g. “95 1.899”.')
+          );
+        }
+      };
+
+      recognitionRef.current = rec;
+      setListening(true);
+      rec.start();
+    } catch {
+      setListening(false);
+      setVoiceFeedback(
+        fi ? 'Puheentunnistusta ei voitu käynnistää.' : 'Could not start voice recognition.'
+      );
+    }
+  };
+
   const sendCheck = async (
     mode: 'allRight' | 'changes' | 'wrong',
     nextChanges: Partial<Record<FuelType, number>> = changes,
@@ -457,7 +616,7 @@ const PriceCheckFlow: React.FC<
     !isBlocked &&
     !sending &&
     scanProgress === null &&
-    (hasAnyDraftOrChange || (standingHere && pricedFuels.length > 0));
+    (hasAnyDraftOrChange || (!guestMode && standingHere && pricedFuels.length > 0));
 
   const untouchedPricedCount = pricedFuels.filter((f) => changes[f] === undefined).length;
 
@@ -581,6 +740,26 @@ const PriceCheckFlow: React.FC<
 
               {station && (
                 <>
+                  {guestMode && (
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs">
+                      <span className="text-[var(--text-secondary)] leading-snug">
+                        {fi
+                          ? 'Ilmoitat vierailijana ilman kirjautumista. Kirjautuneena keräät myös XP:tä.'
+                          : 'Reporting as a guest — no account needed. Sign in to also earn XP.'}
+                      </span>
+                      {onSignIn && (
+                        <button
+                          type="button"
+                          onClick={onSignIn}
+                          className="shrink-0 inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg font-semibold text-[var(--accent-text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                        >
+                          <UserPlus className="w-3.5 h-3.5" />
+                          <span>{fi ? 'Kirjaudu' : 'Sign in'}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   <div className="space-y-1">
                     {standingHere ? (
                       <p className="text-sm text-[var(--text-secondary)]">
@@ -798,7 +977,7 @@ const PriceCheckFlow: React.FC<
                     </button>
                   )}
 
-                  {/* Photo scanner toggle & inline scanner */}
+                  {/* Photo scanner & voice entry actions */}
                   {showScanner ? (
                     <PhotoScanner
                       lang={lang}
@@ -807,18 +986,68 @@ const PriceCheckFlow: React.FC<
                       onRead={handleScanned}
                     />
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => setShowScanner(true)}
-                      className="w-full min-h-[44px] px-4 rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-[var(--text-primary)] cursor-pointer transition-colors"
-                    >
-                      <Camera className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
-                      <span>{fi ? 'Kuvaa hintataulu' : 'Photograph the sign'}</span>
-                    </button>
+                    <div className={`grid gap-2 ${voiceSupported ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                      <button
+                        type="button"
+                        onClick={() => setShowScanner(true)}
+                        className="w-full min-h-[44px] px-3 rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-[var(--text-primary)] cursor-pointer transition-colors"
+                      >
+                        <Camera className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                        <span>{fi ? 'Kuvaa taulu' : 'Scan sign'}</span>
+                      </button>
+                      {voiceSupported && (
+                        <button
+                          type="button"
+                          onClick={toggleVoiceInput}
+                          aria-pressed={listening}
+                          className={`w-full min-h-[44px] px-3 rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold border cursor-pointer transition-colors ${
+                            listening
+                              ? 'bg-[var(--signal-danger-bg)] border-[var(--signal-danger)] text-[var(--signal-danger)] animate-pulse'
+                              : 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border-[var(--border-strong)] text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {listening ? (
+                            <MicOff className="w-4 h-4 shrink-0" />
+                          ) : (
+                            <Mic className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                          )}
+                          <span>
+                            {listening
+                              ? fi
+                                ? 'Lopeta sanelu'
+                                : 'Stop voice'
+                              : fi
+                              ? 'Sanele hinnat'
+                              : 'Speak prices'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
                   )}
 
-                  {/* Secondary: wrong without knowing new price */}
-                  {wrongCandidates.length > 0 && (
+                  {(listening || voiceTranscript || voiceFeedback) && (
+                    <div
+                      role="status"
+                      className="px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs space-y-1"
+                    >
+                      {listening && (
+                        <p className="font-semibold text-[var(--accent-text)]">
+                          {fi
+                            ? 'Kuunnellaan… sano esim. «ysiviis 1,899, diesel 2,049»'
+                            : 'Listening… say e.g. “95 1.899, diesel 2.049”'}
+                        </p>
+                      )}
+                      {voiceTranscript && (
+                        <p className="text-[var(--text-secondary)] italic">“{voiceTranscript}”</p>
+                      )}
+                      {voiceFeedback && (
+                        <p className="font-medium text-[var(--text-primary)]">{voiceFeedback}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Secondary: wrong without knowing new price (signed-in drivers only) */}
+                  {!guestMode && wrongCandidates.length > 0 && (
                     <div className="text-center">
                       <button
                         type="button"

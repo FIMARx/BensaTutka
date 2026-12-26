@@ -38,7 +38,8 @@ describe('the installed app', () => {
   });
 
   it('has shortcuts to pages that exist', () => {
-    const tabs = manifest.shortcuts.map((s) => readAddress(new URL(s.url, 'https://bensatutka.fi')).place.tab);
-    expect(tabs).toEqual(['route', 'ranks']);
+    const parsed = manifest.shortcuts.map((s) => readAddress(new URL(s.url, 'https://bensatutka.fi')));
+    expect(parsed.map((p) => p.place.tab)).toEqual(['map', 'route', 'ranks']);
+    expect(parsed[0].openReport).toBe(true);
   });
 });

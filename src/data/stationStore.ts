@@ -12,6 +12,8 @@ interface CompactRawStation {
   ln: number;
   p: StationPerk[];
   e85: number;
+  cng?: number;
+  lpo?: number;
 }
 
 const expand = (s: CompactRawStation): Station => ({
@@ -26,6 +28,8 @@ const expand = (s: CompactRawStation): Station => ({
   perks: [...s.p],
   prices: {},
   supportsRe85: s.e85 === 1,
+  supportsCng: s.cng === 1,
+  supportsLpo: s.lpo === 1,
 });
 
 /** All stations of the country, without prices. A file of its own, loaded beside the app. */

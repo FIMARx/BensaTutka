@@ -63,6 +63,8 @@ export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
     '98E5': 1.79,
     diesel: 1.68,
     RE85: 1.32,
+    CNG: 1.55,
+    LPO: 1.35,
   },
   targetRadiusKm: 15,
   localLowAlertEnabled: true,

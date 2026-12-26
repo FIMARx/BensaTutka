@@ -25,6 +25,7 @@ import {
   type Language,
 } from '../i18n/translations';
 import { getCleanStationTitle } from '../engine/stationDisplay';
+import { getEffectiveConsumption } from '../engine/fuelMath';
 import { finnishWeekday } from '../engine/finnishTime';
 import { targetPrice } from '../engine/priceAlerts';
 import { computeWeeklyRhythm, labelledDays, type PriceHistory } from '../engine/priceHistory';
@@ -83,6 +84,9 @@ export const RadarView: React.FC<RadarViewProps> = ({
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMsg, setPushMsg] = useState<string | null>(null);
   const [leaguePushOn, setLeaguePushOn] = useState(false);
+  const [tripKm, setTripKm] = useState<number>(180);
+  const [tripRoundTrip, setTripRoundTrip] = useState<boolean>(false);
+  const [tripPeople, setTripPeople] = useState<number>(1);
   const pushSupported = isWebPushSupported();
   const iosNeedsInstall = isIosNeedsHomeScreen();
   const nearestTown = nearbyEvaluated[0]?.station.city ?? '';
@@ -1165,6 +1169,154 @@ export const RadarView: React.FC<RadarViewProps> = ({
             )}
           </div>
         </form>
+      </section>
+
+      {/* Standalone Trip Fuel Cost & Passenger Split Calculator */}
+      <section className="px-4 py-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xs font-bold text-[var(--text-primary)]">
+              {isFi ? 'Matkalaskuri' : 'Trip cost calculator'}
+            </h2>
+            <p className="text-[12px] text-[var(--text-secondary)]">
+              {isFi
+                ? `${car.name} · ${formatDecimal(getEffectiveConsumption(car), 1, lang)} L/100 km${
+                    car.winterMode ? ' (talvikulutus)' : ''
+                  }`
+                : `${car.name} · ${formatDecimal(getEffectiveConsumption(car), 1, lang)} L/100 km${
+                    car.winterMode ? ' (winter)' : ''
+                  }`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTripRoundTrip((v) => !v)}
+            aria-pressed={tripRoundTrip}
+            className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+              tripRoundTrip
+                ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)]/40 text-[var(--accent-text)]'
+                : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+            }`}
+          >
+            {isFi ? 'Edestakaisin ×2' : 'Round trip ×2'}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {[50, 100, 180, 300, 600].map((km) => (
+            <button
+              key={km}
+              type="button"
+              onClick={() => setTripKm(km)}
+              aria-pressed={tripKm === km}
+              className={`min-h-[36px] px-2.5 rounded-lg text-xs font-telemetry font-bold border cursor-pointer transition-colors ${
+                tripKm === km
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)]/40 text-[var(--accent-text)]'
+                  : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {km} km
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label
+              htmlFor="bt-trip-km"
+              className="block text-[12px] text-[var(--text-muted)] mb-1"
+            >
+              {isFi ? 'Matka (km)' : 'Distance (km)'}
+            </label>
+            <input
+              id="bt-trip-km"
+              type="number"
+              min={1}
+              max={5000}
+              inputMode="numeric"
+              value={tripKm}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                if (Number.isFinite(n) && n >= 0 && n <= 5000) setTripKm(n);
+              }}
+              className="w-full h-11 px-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] font-telemetry text-base font-bold text-[var(--text-primary)]"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="bt-trip-people"
+              className="block text-[12px] text-[var(--text-muted)] mb-1"
+            >
+              {isFi ? 'Jakajat (hlö)' : 'Split (people)'}
+            </label>
+            <div className="grid grid-cols-5 gap-1">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  id={n === 1 ? 'bt-trip-people' : undefined}
+                  type="button"
+                  onClick={() => setTripPeople(n)}
+                  aria-pressed={tripPeople === n}
+                  className={`h-11 rounded-xl font-telemetry text-xs font-bold border cursor-pointer transition-colors ${
+                    tripPeople === n
+                      ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-[var(--on-accent)]'
+                      : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {(() => {
+          const totalKm = Math.max(0, tripKm) * (tripRoundTrip ? 2 : 1);
+          const effL100 = getEffectiveConsumption(car);
+          const liters = (totalKm / 100) * effL100;
+          const unitPrice =
+            nearbyEvaluated.find((e) => e.hasPrice)?.effectivePrice ??
+            currentFuelTarget ??
+            1.899;
+          const totalCost = liters * unitPrice;
+          const perPerson = totalCost / Math.max(1, tripPeople);
+          return (
+            <div className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] grid grid-cols-3 gap-2 text-center">
+              <div>
+                <div className="text-[12px] text-[var(--text-muted)]">
+                  {isFi ? 'Kulutus' : 'Fuel'}
+                </div>
+                <div className="font-telemetry text-sm font-bold text-[var(--text-primary)]">
+                  {formatDecimal(liters, 1, lang)} L
+                </div>
+              </div>
+              <div>
+                <div className="text-[12px] text-[var(--text-muted)]">
+                  {isFi ? 'Yhteensä' : 'Total'}
+                </div>
+                <div className="font-telemetry text-sm font-extrabold text-[var(--accent-text)]">
+                  {formatEur(totalCost, lang)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[12px] text-[var(--text-muted)]">
+                  {tripPeople > 1
+                    ? isFi
+                      ? 'Per hlö'
+                      : 'Per person'
+                    : isFi
+                    ? 'Hinta / L'
+                    : 'Price / L'}
+                </div>
+                <div className="font-telemetry text-sm font-bold text-[var(--text-primary)]">
+                  {tripPeople > 1
+                    ? formatEur(perPerson, lang)
+                    : `${formatPriceNum(unitPrice, lang)} €`}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </section>
     </div>
   );

@@ -172,8 +172,14 @@ export function matchesStationQuery(station: Station, query: string): boolean {
   const perkTerms = station.perks.map((p) => PERK_SEARCH_TERMS[p] ?? '').join(' ');
   const brandTerms = BRAND_SEARCH_TERMS[station.brand] ?? '';
   const re85Terms = station.supportsRe85 || station.prices.RE85 ? 're85 e85 etanoli ethanol' : '';
+  const extraFuelTerms = [
+    station.supportsCng || station.prices.CNG ? 'cng cbg kaasu biokaasu maakaasu gasum' : '',
+    station.supportsLpo || station.prices.LPO ? 'lpo polttoöljy polttooljy moottoripolttoöljy' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   const hay = normalizeSearchText(
-    `${getCleanStationTitle(station)} ${station.name} ${station.brand} ${brandTerms} ${station.city} ${station.address} ${getReadableStationLocation(station)} ${perkTerms} ${re85Terms}`
+    `${getCleanStationTitle(station)} ${station.name} ${station.brand} ${brandTerms} ${station.city} ${station.address} ${getReadableStationLocation(station)} ${perkTerms} ${re85Terms} ${extraFuelTerms}`
   );
   return tokens.every((token) => hay.includes(token));
 }

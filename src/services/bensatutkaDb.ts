@@ -633,6 +633,40 @@ export const checkPrices = (req: PriceCheckRequest) =>
     ...(req.seenAt ? { p_seen_at: req.seenAt } : {}),
   });
 
+/** Zero-login guest price submission via rate-limited Edge Function. */
+export async function submitGuestPrices(
+  req: PriceCheckRequest
+): Promise<ServerAnswer<{ saved: number }>> {
+  if (!supabase) return { ok: false, error: 'no_answer' };
+  try {
+    const { data, error } = await supabase.functions.invoke('submit-guest-price', {
+      body: {
+        stationId: req.stationId,
+        checks: req.checks,
+        atStation: req.atStation,
+        photo: req.photo,
+      },
+    });
+    if (error) {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx) {
+        try {
+          const parsed = (await ctx.json()) as { ok?: boolean; error?: string };
+          if (parsed?.error) return { ok: false, error: parsed.error };
+        } catch {
+          // fall through
+        }
+      }
+      return { ok: false, error: 'no_answer' };
+    }
+    const payload = data as { ok?: boolean; saved?: number; error?: string } | null;
+    if (payload?.ok) return { ok: true, saved: Number(payload.saved ?? 1) };
+    return { ok: false, error: payload?.error ?? 'server_error' };
+  } catch {
+    return { ok: false, error: 'no_answer' };
+  }
+}
+
 /** The driver's own latest point events. Returns [] safely if unavailable or before migration. */
 export async function fetchXpEvents(limit = 50): Promise<XpEventRow[]> {
   if (!supabase) return [];

@@ -70,6 +70,8 @@ interface SettingsViewProps {
   hideSuspectedTrolls: boolean;
   trollCount: number;
   onChangeHideSuspectedTrolls: (v: boolean) => void;
+  showExtraFuels?: boolean;
+  onChangeShowExtraFuels?: (v: boolean) => void;
   stationCount: number;
   liveDbStatus: 'connecting' | 'connected' | 'offline';
   livePriceCount: number;
@@ -120,6 +122,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   hideSuspectedTrolls,
   trollCount,
   onChangeHideSuspectedTrolls,
+  showExtraFuels = false,
+  onChangeShowExtraFuels,
   stationCount,
   liveDbStatus,
   livePriceCount,
@@ -765,6 +769,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <CaretRight size={13} />
             </span>
           </button>
+        )}
+
+        {onChangeShowExtraFuels && (
+          <div className="flex items-center justify-between gap-3 py-1">
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-[var(--text-primary)]">
+                {fi ? 'Biokaasu (CNG) ja polttoöljy' : 'Biogas (CNG) & heating oil'}
+              </div>
+              <div className="text-[12px] text-[var(--text-secondary)] leading-snug">
+                {fi
+                  ? 'Näytä lisäpolttoaineet yläpalkissa ja kartalla (yli 80 kaasuasemaa)'
+                  : 'Show extra fuels in the top bar and map (80+ biogas stations)'}
+              </div>
+            </div>
+            <ToggleSwitch
+              checked={showExtraFuels}
+              onChange={onChangeShowExtraFuels}
+              ariaLabel={fi ? 'Näytä biokaasu ja polttoöljy' : 'Show biogas and heating oil'}
+            />
+          </div>
         )}
 
         <div className="space-y-1.5">

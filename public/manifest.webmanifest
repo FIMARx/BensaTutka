@@ -20,6 +20,7 @@
     { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
+    { "name": "Ilmoita hinta", "short_name": "Ilmoita", "url": "/ilmoita" },
     { "name": "Reitti", "url": "/reitti" },
     { "name": "Kuskit", "url": "/liiga" }
   ]

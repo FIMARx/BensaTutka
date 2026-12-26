@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { parseVoicePrices } from './voicePrice';
+
+describe('parseVoicePrices', () => {
+  it('parses natural Finnish multi-fuel dictation with commas', () => {
+    const res = parseVoicePrices('ysiviis 1,899 ysikasi 2,019 diesel 2,149');
+    expect(res.prices).toEqual({
+      '95E10': 1.899,
+      '98E5': 2.019,
+      diesel: 2.149,
+    });
+    expect(res.matchedFuels).toEqual(['95E10', '98E5', 'diesel']);
+  });
+
+  it('parses spoken Finnish digit words', () => {
+    const res = parseVoicePrices(
+      'ysiviis yks pilkku kasi ysi ysi, diiseli kaks pilkku nolla neljä ysi'
+    );
+    expect(res.prices).toEqual({
+      '95E10': 1.899,
+      diesel: 2.049,
+    });
+  });
+
+  it('parses 4-digit prices without decimal separators', () => {
+    const res = parseVoicePrices('95 1899 98 1999 re85 1399');
+    expect(res.prices).toEqual({
+      '95E10': 1.899,
+      '98E5': 1.999,
+      RE85: 1.399,
+    });
+  });
+
+  it('parses English voice input', () => {
+    const res = parseVoicePrices('95 one point eight nine nine diesel two point zero five');
+    expect(res.prices).toEqual({
+      '95E10': 1.899,
+      diesel: 2.05,
+    });
+  });
+
+  it('fills fallback fuel when no fuel keyword is spoken', () => {
+    const res = parseVoicePrices('yks pilkku ysi kaks neljä', '95E10');
+    expect(res.prices).toEqual({ '95E10': 1.924 });
+    expect(res.matchedFuels).toEqual(['95E10']);
+  });
+
+  it('rejects out-of-range bogus numbers', () => {
+    const res = parseVoicePrices('95 0,25 diesel 9,99');
+    expect(res.prices).toEqual({});
+    expect(res.matchedFuels).toEqual([]);
+  });
+});

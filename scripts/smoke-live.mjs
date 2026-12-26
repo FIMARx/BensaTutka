@@ -50,5 +50,21 @@ const weatherRes = await fetch(`${base}/api/weather?lat=60.2&lng=24.9`).catch(()
 const weatherJson = weatherRes?.ok ? await weatherRes.json().catch(() => null) : null;
 check('Worker /api/weather returns live driving weather', Boolean(weatherRes?.ok && weatherJson?.ok === true && typeof weatherJson?.temp === 'number'), `status ${weatherRes?.status}`);
 
+const cheapestRes = await fetch(`${base}/halvimmat`).catch(() => null);
+const cheapestHtml = cheapestRes?.ok ? await cheapestRes.text() : '';
+check('SSR /halvimmat renders national cheapest page', Boolean(cheapestRes?.ok && /Suomen halvin bensa/i.test(cheapestHtml)), `status ${cheapestRes?.status}`);
+
+const chainRes = await fetch(`${base}/ketju/neste`).catch(() => null);
+const chainHtml = chainRes?.ok ? await chainRes.text() : '';
+check('SSR /ketju/neste renders Neste chain page', Boolean(chainRes?.ok && /Neste/i.test(chainHtml)), `status ${chainRes?.status}`);
+
+const hwRes = await fetch(`${base}/tie/vt4`).catch(() => null);
+const hwHtml = hwRes?.ok ? await hwRes.text() : '';
+check('SSR /tie/vt4 renders Valtatie 4 page', Boolean(hwRes?.ok && /Valtatie 4/i.test(hwHtml)), `status ${hwRes?.status}`);
+
+const smRes = await fetch(`${base}/sitemap.xml`).catch(() => null);
+const smXml = smRes?.ok ? await smRes.text() : '';
+check('Dynamic /sitemap.xml includes /halvimmat and /tie/vt4', Boolean(smRes?.ok && smXml.includes('/halvimmat') && smXml.includes('/tie/vt4')), `status ${smRes?.status}`);
+
 console.log(failed ? `\n${failed} smoke check(s) failed.` : '\nAll live BensaTutka smoke checks passed.');
 process.exit(failed ? 1 : 0);

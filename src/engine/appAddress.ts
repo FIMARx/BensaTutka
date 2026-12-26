@@ -35,10 +35,17 @@ export const isTab = (value: unknown): value is ActiveTab =>
 const isFuel = (value: string | null): value is FuelType =>
   value !== null && Object.keys(FUEL_LABELS).includes(value);
 
-/** Reads /asema/<id>, /kuski/<handle>, the pages, and the older links /?station=<id>&fuel=<fuel>. */
-export function readAddress(url: URL): { place: AppPlace; fuel: FuelType | null } {
+/** Reads /asema/<id>, /kuski/<handle>, /ilmoita, the pages, and the older links /?station=<id>&fuel=<fuel>. */
+export function readAddress(url: URL): {
+  place: AppPlace;
+  fuel: FuelType | null;
+  openReport?: boolean;
+} {
   const wanted = url.searchParams.get('fuel');
   const fuel = isFuel(wanted) ? wanted : null;
+  if (url.pathname === '/ilmoita' || url.pathname === '/ilmoita/') {
+    return { place: { tab: 'map', stationId: null }, fuel, openReport: true };
+  }
   const stationId =
     url.pathname === '/'
       ? url.searchParams.get('station')

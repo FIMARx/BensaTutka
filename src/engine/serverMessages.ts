@@ -91,6 +91,41 @@ const MESSAGES = new Map<string, { fi: string; en: string }>([
     },
   ],
   [
+    'protected_by_verified',
+    {
+      fi: 'Kirjautunut kuski vahvisti tämän hinnan juuri äsken. Kirjaudu sisään päivittääksesi sen heti.',
+      en: 'A signed-in driver just verified this price. Sign in to update it right away.',
+    },
+  ],
+  [
+    'outlier_blocked',
+    {
+      fi: 'Hinta poikkeaa liikaa aseman edellisestä hinnasta. Tarkista luku tai kirjaudu sisään.',
+      en: 'This price differs too much from the station’s previous price. Double-check or sign in.',
+    },
+  ],
+  [
+    'captcha_required',
+    {
+      fi: 'Vahvista ensin, ettet ole robotti.',
+      en: 'Please complete the verification check first.',
+    },
+  ],
+  [
+    'captcha_failed',
+    {
+      fi: 'Vahvistus epäonnistui. Yritä uudelleen.',
+      en: 'Verification failed. Please try again.',
+    },
+  ],
+  [
+    'no_valid_prices',
+    {
+      fi: 'Syötä vähintään yksi kelvollinen uusi hinta.',
+      en: 'Enter at least one valid new price.',
+    },
+  ],
+  [
     'server_error',
     { fi: 'Palvelimella meni jotain vikaan. Yritä hetken kuluttua uudelleen.', en: 'Something went wrong on the server. Try again in a moment.' },
   ],

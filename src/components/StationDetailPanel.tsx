@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -6,9 +6,12 @@ import {
   ChevronDown,
   Clock,
   Copy,
+  ImagePlus,
+  Loader2,
   PencilLine,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -43,6 +46,12 @@ import {
 import { Crown, GasPump, NavigationArrow, ShareNetwork, Star } from '@phosphor-icons/react';
 import type { StationMayorStatus } from '../engine/gamification';
 import { AppleMapsIcon, ChainBadge, GoogleMapsIcon, WazeIcon } from './BrandIcons';
+import {
+  fetchStationPhoto,
+  removeStationPhoto,
+  uploadStationPhoto,
+  type StationPhotoRecord,
+} from '../services/stationPhotosDb';
 import { LazyTab } from './LazyTab';
 import { PAGES } from './pages';
 import { RankCrest } from './RankBadges';
@@ -116,6 +125,52 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [copiedAddr, setCopiedAddr] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [stationPhoto, setStationPhoto] = useState<StationPhotoRecord | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setStationPhoto(null);
+    setPhotoNotice(null);
+    void fetchStationPhoto(station.id).then((rec) => {
+      if (!cancelled) setStationPhoto(rec);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [station.id]);
+
+  const handleUploadPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPhotoBusy(true);
+    setPhotoNotice(null);
+    const res = await uploadStationPhoto(station.id, file);
+    setPhotoBusy(false);
+    if (res.ok) {
+      setStationPhoto(res.photo);
+      setPhotoNotice(lang === 'fi' ? 'Asemakuva tallennettu!' : 'Station photo saved!');
+    } else {
+      setPhotoNotice(
+        lang === 'fi'
+          ? 'Kuvan tallennus epäonnistui. Vahvista sähköposti ja yritä uudelleen.'
+          : 'Could not upload photo. Verify your email and try again.'
+      );
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setPhotoBusy(true);
+    const ok = await removeStationPhoto(station.id);
+    setPhotoBusy(false);
+    if (ok) {
+      setStationPhoto(null);
+      setPhotoNotice(lang === 'fi' ? 'Asemakuva poistettu.' : 'Station photo removed.');
+    }
+  };
 
   /** One request at a time: a second tap while waiting would vote or log twice. */
   const run = async (action: Promise<void>) => {
@@ -768,6 +823,90 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                   </div>
                 )}
               </div>
+            )}
+          </section>
+        )}
+
+        {/* 5b. Community Station Photo */}
+        {(stationPhoto || isSignedIn) && (
+          <section className="px-4 py-3 space-y-2 border-b border-[var(--border-subtle)]">
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => void handleUploadPhoto(e)}
+              className="hidden"
+            />
+            {stationPhoto ? (
+              <div className="space-y-1.5">
+                <div className="relative rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-elevated)] aspect-[16/9]">
+                  <img
+                    src={stationPhoto.photoUrl}
+                    alt={`${station.name}`}
+                    loading="lazy"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+                  <span className="truncate">
+                    {lang === 'fi'
+                      ? `Kuva: ${stationPhoto.uploadedByHandle}`
+                      : `Photo by ${stationPhoto.uploadedByHandle}`}
+                  </span>
+                  {isSignedIn && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={photoBusy}
+                        onClick={() => photoInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 min-h-[36px] px-2 rounded-lg text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-50"
+                      >
+                        <ImagePlus className="w-3.5 h-3.5" />
+                        <span>{lang === 'fi' ? 'Päivitä' : 'Update'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={photoBusy}
+                        onClick={() => void handleRemovePhoto()}
+                        aria-label={lang === 'fi' ? 'Poista asemakuva' : 'Remove station photo'}
+                        className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-[var(--text-muted)] hover:text-[var(--signal-danger)] hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              isSignedIn && (
+                <button
+                  type="button"
+                  disabled={photoBusy}
+                  onClick={() => photoInputRef.current?.click()}
+                  className="w-full min-h-[44px] px-3 rounded-xl inline-flex items-center justify-center gap-2 text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors disabled:opacity-50"
+                >
+                  {photoBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <ImagePlus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                  )}
+                  <span>
+                    {photoBusy
+                      ? lang === 'fi'
+                        ? 'Tallennetaan kuvaa…'
+                        : 'Uploading photo…'
+                      : lang === 'fi'
+                      ? 'Lisää kuva asemasta'
+                      : 'Add station photo'}
+                  </span>
+                </button>
+              )
+            )}
+            {photoNotice && (
+              <p role="status" className="text-xs font-medium text-[var(--accent-text)]">
+                {photoNotice}
+              </p>
             )}
           </section>
         )}

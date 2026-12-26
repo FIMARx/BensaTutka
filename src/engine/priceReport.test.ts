@@ -13,6 +13,8 @@ const texts = (filled: Partial<Record<FuelType, string>>): Record<FuelType, stri
   '98E5': '',
   diesel: '',
   RE85: '',
+  CNG: '',
+  LPO: '',
   ...filled,
 });
 

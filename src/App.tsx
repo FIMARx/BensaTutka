@@ -33,8 +33,10 @@ import {
 import { FINLAND_HUBS } from './data/finlandStations';
 import { stationList } from './data/stationStore';
 import {
+  EXTRA_FUELS,
   FUEL_LABELS,
   PERK_META,
+  PRIMARY_FUELS,
   type ActiveRoute,
   type ActiveTab,
   type AlertSettings,
@@ -94,7 +96,7 @@ import { describeServerError } from './engine/serverMessages';
 import { playCelebrationFeedback } from './engine/soundFx';
 import { withTimeout } from './engine/withTimeout';
 import { driverStore, useDriver } from './hooks/useDriver';
-import { linkedFuel, placeStore, useAppPlace } from './hooks/useAppPlace';
+import { linkedFuel, linkedOpenReport, placeStore, useAppPlace } from './hooks/useAppPlace';
 import { useAtStation } from './hooks/useAtStation';
 import { useHeight } from './hooks/useHeight';
 import { useLayout } from './hooks/useLayout';
@@ -110,6 +112,7 @@ import {
   fetchXpEvents,
   saveAvatar,
   saveHandle,
+  submitGuestPrices,
   toggleStationPerk,
 } from './services/bensatutkaDb';
 import { STORAGE_KEYS, localStore } from './services/storage';
@@ -356,6 +359,24 @@ export function App() {
   );
 
   const [fuelType, setFuelType] = useState<FuelType>(activeCar.fuelType);
+  const [showExtraFuels, setShowExtraFuels] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('bt:extraFuels') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const handleToggleExtraFuels = useCallback((v: boolean) => {
+    setShowExtraFuels(v);
+    try {
+      window.localStorage.setItem('bt:extraFuels', v ? '1' : '0');
+    } catch {
+      // ignore storage failure
+    }
+    if (!v) {
+      setFuelType((cur) => (EXTRA_FUELS.includes(cur) ? '95E10' : cur));
+    }
+  }, []);
   // The fuel follows the car, also when the garage arrives from the account a moment later
   useEffect(() => setFuelType(activeCar.fuelType), [activeCar.id, activeCar.fuelType]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -495,6 +516,18 @@ export function App() {
   useEffect(() => {
     if (linkedFuel) setFuelType(linkedFuel);
   }, []);
+
+  // Opened from the /ilmoita PWA home-screen quick-report shortcut
+  const handledQuickReportRef = useRef(false);
+  useEffect(() => {
+    if (!linkedOpenReport || handledQuickReportRef.current) return;
+    handledQuickReportRef.current = true;
+    setReportStationId(atStationResult?.stationId ?? null);
+    setReportOpen(true);
+    if (window.location.pathname.startsWith('/ilmoita')) {
+      window.history.replaceState(window.history.state, '', '/');
+    }
+  }, [atStationResult?.stationId]);
 
   // The app was opened with a link to a station
   const linkIsReadRef = useRef(false);
@@ -1296,7 +1329,6 @@ export function App() {
 
   const openReportFlow = useCallback(
     (stationId: string | null) => {
-      if (!requireVerifiedAuth('report', stationId)) return;
       if (stationId && extraOsmStations.some((s) => s.id === stationId)) {
         sayServerError('station_not_found');
         return;
@@ -1621,10 +1653,31 @@ export function App() {
     };
   }, [account?.id, live, loadLeaderboard, say]);
 
+  const isGuestReporter = !account || !account.emailVerified;
+
   const handleCheck = async (
     req: PriceCheckRequest,
     meta: { primaryFuelType: FuelType; station: Station }
   ): Promise<{ message: string | null; changedFuels?: FuelType[] }> => {
+    if (isGuestReporter) {
+      const guestAnswer = await submitGuestPrices(req);
+      void live.refreshStation(req.stationId);
+      if (!guestAnswer.ok) {
+        const problem = describeServerError(guestAnswer.error, lang);
+        if (!reportOpenRef.current) showToast(problem);
+        return { message: problem };
+      }
+      setReportOpen(false);
+      setDismissedPrompt({ stationId: req.stationId, at: Date.now() });
+      setFuelType(meta.primaryFuelType);
+      handleSelectStation(req.stationId);
+      say(
+        'Kiitos! Hinta päivitetty. Luo ilmainen tili, niin keräät myös pisteitä ja asemakruunuja.',
+        'Thanks! Price updated. Create a free account to also earn XP and station crowns.'
+      );
+      return { message: null };
+    }
+
     const seenAt = new Date().toISOString();
     const answer = await checkPrices(req);
     void live.refreshStation(req.stationId);
@@ -1889,7 +1942,10 @@ export function App() {
           aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
           className="flex items-center gap-1 h-full"
         >
-          {(Object.keys(FUEL_LABELS) as FuelType[]).map((f) => {
+          {(showExtraFuels || EXTRA_FUELS.includes(fuelType)
+            ? [...PRIMARY_FUELS, ...EXTRA_FUELS]
+            : PRIMARY_FUELS
+          ).map((f) => {
             const active = fuelType === f;
             return (
               <button
@@ -2147,6 +2203,7 @@ export function App() {
           {layout === 'sideways' && showsMap && (
             <FuelTabs
               fuelType={fuelType}
+              showExtraFuels={showExtraFuels}
               lang={lang}
               onChange={setFuelType}
               className="shrink-0 border-b border-[var(--border-subtle)]"
@@ -3150,6 +3207,8 @@ export function App() {
                   hideSuspectedTrolls,
                   trollCount,
                   onChangeHideSuspectedTrolls: setHideSuspectedTrolls,
+                  showExtraFuels,
+                  onChangeShowExtraFuels: handleToggleExtraFuels,
                   stationCount: stations.length,
                   liveDbStatus: live.status,
                   livePriceCount,
@@ -3404,6 +3463,7 @@ export function App() {
             {layout === 'phone' && (
               <FuelTabs
                 fuelType={fuelType}
+                showExtraFuels={showExtraFuels}
                 lang={lang}
                 onChange={setFuelType}
                 className="mt-1.5 rounded-xl overflow-hidden border border-[var(--border-strong)] shadow-[var(--shadow-md)]"
@@ -3441,6 +3501,11 @@ export function App() {
           initialFuelType: fuelType,
           ownReportIds: driverStats.ownReportIds,
           reporterStanding: currentUserStanding,
+          guestMode: isGuestReporter,
+          onSignIn: () => {
+            setReportOpen(false);
+            askToSignIn('report', reportStationId ?? undefined);
+          },
           lang,
           onClose: () => setReportOpen(false),
           onSubmitCheck: handleCheck,
