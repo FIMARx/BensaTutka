@@ -94,6 +94,20 @@ database on 25 December 2026, before the app.
 | Prices are read with `select('*')` | A column that is missing must not cost all prices. | `services/bensatutkaDb.ts` |
 | Leagues have the same limits in the app and in the database | Change `RANK_TIERS` and both functions together; a test watches the numbers. | `engine/gamification.test.ts` |
 
+### 26 December 2026: whole-sign checks and points you can understand (part 2b and 2c)
+
+This version needs the database file `docs/database/2026-12-26-phase-2b.sql`. It is built and tested on
+the branch `phase-2b` and goes live together with that database file after the owner says yes.
+
+| Change | Why | Where |
+|---|---|---|
+| Quiet at-station detection | Knows when the driver stands within 150 m under 15 km/h (plus a 30-minute stop grace in memory only) without opening anything while driving. | `engine/atStation.ts`, `hooks/useAtStation.ts`, `App.tsx` |
+| One question for the whole price sign | Replaces thumbs and the old report dialog with `check_prices`: "All are right" in one tap at the station, per-fuel −5/−1/+1/+5 cent steppers, photo OCR review, and "wrong" reporting. | `engine/priceCheck.ts`, `components/PriceCheckDialog.tsx`, `StationDetailPanel.tsx` |
+| Offline queue for checks | Saves answers only on `no_answer` (max 10, up to 30 min old) and sends them sequentially with `p_seen_at` once back online; clears on sign-out. | `engine/checkQueue.ts`, `services/storage.ts`, `App.tsx` |
+| Explainable points & `/pisteet` history | Celebration lists every earned line and waiting/daily-limit notes (never "+0 XP"). New lazy `/pisteet` page under "Me" shows the last 50 `xp_events` (counted, waiting, lapsed, taken back). | `engine/points.ts`, `components/PointsView.tsx`, `ConfettiBurst.tsx`, `MeView.tsx`, `engine/appAddress.ts` |
+| Weekly tasks & new level curve | Replaces unpaid daily quests with the 3 server tasks from `my_weekly_tasks`. `xpRequiredForLevel` is `round(50 × (level − 1)^1.6)`; `RANK_TIERS` unchanged. | `CommunityView.tsx`, `engine/gamification.ts`, `services/bensatutkaDb.ts` |
+| Doubtful prices, `checkedAt` ages & simplified pauses | `status === 'disputed'` prices are grey with "Check the sign", excluded from best deal and price comparisons. Ages read `checkedAt`. Reporting pauses depend only on `restricted_until`. All old fixed XP promises removed. | `engine/fuelMath.ts`, `engine/priceLevel.ts`, `engine/moderation.ts`, `StationCard.tsx`, `StationDetailPanel.tsx`, `mapPins.ts` |
+
 ## What comes next
 
 The owner approved a plan in several phases: phones first, then voting and points, leagues, driver
@@ -105,8 +119,8 @@ phones yet.
 - Phase 1, task by task, with ticks for what is done:
   `docs/superpowers/plans/2026-12-25-phase-1-phones.md`
 - Phase 2, task by task: `docs/superpowers/plans/2026-12-25-phase-2-votes-and-points.md`. Part 2a is
-  live. The new rules for points (2b) are built and tested as `docs/database/2026-12-26-phase-2b.sql`,
-  but **not applied**: they go live together with the new question at the station (2c), which comes next.
+  live. Parts 2b (`docs/database/2026-12-26-phase-2b.sql`) and 2c (branch `phase-2b`) are built and
+  verified, ready to apply and push together once the owner says yes.
 - Sketches of the new phone screens: `docs/superpowers/specs/2026-12-25-phone-screens.html`
 - The first round of fixes: `docs/superpowers/plans/2026-12-24-firefox-librewolf-and-bug-fixes.md`
 - Database changes: `docs/database/`. The first line of each file says whether it was applied. Their
