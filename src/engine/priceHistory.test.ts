@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { historyFor, labelledDays, summarizeDailyPrices } from './priceHistory';
+import {
+  computeWeeklyRhythm,
+  historyFor,
+  labelledDays,
+  summarizeDailyPrices,
+} from './priceHistory';
 
 const today = '2026-12-24';
 
@@ -82,5 +87,61 @@ describe('labelledDays', () => {
     expect(labelledDays(3)).toEqual([0, 1, 2]);
     expect(labelledDays(2)).toEqual([0, 1]);
     expect(labelledDays(1)).toEqual([0]);
+  });
+});
+
+describe('computeWeeklyRhythm', () => {
+  const day = (dateIso: string, dayOfWeek: number, avgPrice: number) => ({
+    dayLabel: dateIso.slice(5),
+    weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dayOfWeek],
+    dayOfWeek,
+    dateIso,
+    avgPrice,
+    minPrice: avgPrice,
+    maxPrice: avgPrice,
+    isHikeDay: false,
+  });
+
+  it('falls back to the typical Finnish rhythm when fewer than 3 weekdays have reports', () => {
+    const res = computeWeeklyRhythm([day('2026-12-21', 1, 1.75), day('2026-12-22', 2, 1.76)]);
+    expect(res.isLive).toBe(false);
+    expect(res.bars).toHaveLength(7);
+    expect(res.bars.map((b) => b.dow)).toEqual([1, 2, 3, 4, 5, 6, 0]);
+    expect(res.cheapestDow).toBe(2);
+    expect(res.peakDow).toBe(3);
+  });
+
+  it('calculates real weekday averages, cheapest day, peak day and empty bars from user reports', () => {
+    const res = computeWeeklyRhythm([
+      day('2026-12-14', 1, 1.72),
+      day('2026-12-21', 1, 1.74), // Mon avg = 1.730
+      day('2026-12-22', 2, 1.70), // Tue avg = 1.700 (cheapest)
+      day('2026-12-24', 4, 1.88), // Thu avg = 1.880 (peak)
+      day('2026-12-25', 5, 1.82), // Fri avg = 1.820 (high)
+    ]);
+    expect(res.isLive).toBe(true);
+    expect(res.cheapestDow).toBe(2);
+    expect(res.peakDow).toBe(4);
+    const mon = res.bars.find((b) => b.dow === 1)!;
+    const tue = res.bars.find((b) => b.dow === 2)!;
+    const wed = res.bars.find((b) => b.dow === 3)!;
+    const thu = res.bars.find((b) => b.dow === 4)!;
+    expect(mon.avgPrice).toBe(1.73);
+    expect(tue.tone).toBe('low');
+    expect(thu.tone).toBe('peak');
+    expect(wed.avgPrice).toBeNull();
+    expect(wed.tone).toBe('empty');
+  });
+
+  it('shows steady mid bars when all reported weekdays have nearly identical prices', () => {
+    const res = computeWeeklyRhythm([
+      day('2026-12-21', 1, 1.8),
+      day('2026-12-22', 2, 1.801),
+      day('2026-12-23', 3, 1.802),
+    ]);
+    expect(res.isLive).toBe(true);
+    expect(res.cheapestDow).toBeNull();
+    expect(res.peakDow).toBeNull();
+    expect(res.bars.filter((b) => b.avgPrice !== null).every((b) => b.tone === 'mid')).toBe(true);
   });
 });

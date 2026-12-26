@@ -72,3 +72,105 @@ export function labelledDays(count: number, most = 4): number[] {
   if (steps <= 0) return [0];
   return Array.from({ length: steps + 1 }, (_, i) => Math.round((i * (count - 1)) / steps));
 }
+
+export interface WeekdayRhythmBar {
+  dow: number;
+  en: string;
+  fi: string;
+  level: number;
+  tone: 'low' | 'mid' | 'high' | 'peak' | 'empty';
+  avgPrice: number | null;
+}
+
+export interface WeeklyRhythmSummary {
+  isLive: boolean;
+  bars: WeekdayRhythmBar[];
+  cheapestDow: number | null;
+  peakDow: number | null;
+}
+
+const WEEKDAY_ORDER: Array<{ dow: number; en: string; fi: string; defaultLevel: number; defaultTone: 'low' | 'mid' | 'high' | 'peak' }> = [
+  { dow: 1, en: 'Mon', fi: 'Ma', defaultLevel: 28, defaultTone: 'low' },
+  { dow: 2, en: 'Tue', fi: 'Ti', defaultLevel: 20, defaultTone: 'low' },
+  { dow: 3, en: 'Wed', fi: 'Ke', defaultLevel: 96, defaultTone: 'peak' },
+  { dow: 4, en: 'Thu', fi: 'To', defaultLevel: 74, defaultTone: 'high' },
+  { dow: 5, en: 'Fri', fi: 'Pe', defaultLevel: 56, defaultTone: 'mid' },
+  { dow: 6, en: 'Sat', fi: 'La', defaultLevel: 44, defaultTone: 'mid' },
+  { dow: 0, en: 'Sun', fi: 'Su', defaultLevel: 36, defaultTone: 'low' },
+];
+
+const MIN_WEEKDAYS_FOR_LIVE_RHYTHM = 3;
+
+/**
+ * Calculates real weekday price averages from driver reports.
+ * Falls back to the typical Finnish cycle (clearly marked `isLive: false`) until at least 3
+ * distinct weekdays have reported prices.
+ */
+export function computeWeeklyRhythm(days: CycleDayPoint[]): WeeklyRhythmSummary {
+  const buckets = new Map<number, number[]>();
+  for (const pt of days) {
+    if (!(pt.avgPrice > 0.5 && pt.avgPrice < 4)) continue;
+    buckets.set(pt.dayOfWeek, [...(buckets.get(pt.dayOfWeek) ?? []), pt.avgPrice]);
+  }
+
+  if (buckets.size < MIN_WEEKDAYS_FOR_LIVE_RHYTHM) {
+    return {
+      isLive: false,
+      bars: WEEKDAY_ORDER.map((d) => ({
+        dow: d.dow,
+        en: d.en,
+        fi: d.fi,
+        level: d.defaultLevel,
+        tone: d.defaultTone,
+        avgPrice: null,
+      })),
+      cheapestDow: 2,
+      peakDow: 3,
+    };
+  }
+
+  const avgs = new Map<number, number>();
+  for (const [dow, list] of buckets) {
+    avgs.set(dow, to3(list.reduce((sum, v) => sum + v, 0) / list.length));
+  }
+
+  const values = [...avgs.values()];
+  const minAvg = Math.min(...values);
+  const maxAvg = Math.max(...values);
+  const spread = maxAvg - minAvg;
+  const isFlat = spread < 0.005;
+
+  let cheapestDow: number | null = null;
+  let peakDow: number | null = null;
+  if (!isFlat) {
+    for (const d of WEEKDAY_ORDER) {
+      const val = avgs.get(d.dow);
+      if (val === undefined) continue;
+      if (cheapestDow === null || val < avgs.get(cheapestDow)!) cheapestDow = d.dow;
+      if (peakDow === null || val > avgs.get(peakDow)!) peakDow = d.dow;
+    }
+  }
+
+  const bars: WeekdayRhythmBar[] = WEEKDAY_ORDER.map((d) => {
+    const avg = avgs.get(d.dow) ?? null;
+    if (avg === null) {
+      return { dow: d.dow, en: d.en, fi: d.fi, level: 16, tone: 'empty', avgPrice: null };
+    }
+    if (isFlat) {
+      return { dow: d.dow, en: d.en, fi: d.fi, level: 50, tone: 'mid', avgPrice: avg };
+    }
+    const ratio = (avg - minAvg) / spread;
+    const tone: WeekdayRhythmBar['tone'] =
+      ratio >= 0.85 ? 'peak' : ratio >= 0.6 ? 'high' : ratio <= 0.25 ? 'low' : 'mid';
+    return {
+      dow: d.dow,
+      en: d.en,
+      fi: d.fi,
+      level: Math.round(20 + ratio * 76),
+      tone,
+      avgPrice: avg,
+    };
+  });
+
+  return { isLive: true, bars, cheapestDow, peakDow };
+}

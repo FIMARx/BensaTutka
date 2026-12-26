@@ -27,7 +27,7 @@ import {
 import { getCleanStationTitle } from '../engine/stationDisplay';
 import { finnishWeekday } from '../engine/finnishTime';
 import { targetPrice } from '../engine/priceAlerts';
-import { labelledDays, type PriceHistory } from '../engine/priceHistory';
+import { computeWeeklyRhythm, labelledDays, type PriceHistory } from '../engine/priceHistory';
 import { ChainBadge } from './BrandIcons';
 import { ToggleSwitch } from './ToggleSwitch';
 
@@ -48,22 +48,6 @@ const WEEKDAY_SHORT: Record<Language, string[]> = {
   en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
   fi: ['Su', 'Ma', 'Ti', 'Ke', 'To', 'Pe', 'La'],
 };
-
-const FINLAND_WEEKLY_PATTERN: Array<{
-  dow: number;
-  en: string;
-  fi: string;
-  level: number;
-  tone: 'low' | 'mid' | 'high' | 'peak';
-}> = [
-  { dow: 1, en: 'Mon', fi: 'Ma', level: 28, tone: 'low' },
-  { dow: 2, en: 'Tue', fi: 'Ti', level: 20, tone: 'low' },
-  { dow: 3, en: 'Wed', fi: 'Ke', level: 96, tone: 'peak' },
-  { dow: 4, en: 'Thu', fi: 'To', level: 74, tone: 'high' },
-  { dow: 5, en: 'Fri', fi: 'Pe', level: 56, tone: 'mid' },
-  { dow: 6, en: 'Sat', fi: 'La', level: 44, tone: 'mid' },
-  { dow: 0, en: 'Sun', fi: 'Su', level: 36, tone: 'low' },
-];
 
 const RADIUS_PRESETS = [5, 15, 30, 50] as const;
 
@@ -673,57 +657,81 @@ export const RadarView: React.FC<RadarViewProps> = ({
           </div>
         </div>
 
-        {/* 7-Day Finland Pump Pattern Cheat-Sheet */}
-        <div className="pt-2.5 border-t border-[var(--border-subtle)] space-y-2">
-          <div className="flex items-center justify-between gap-2 text-[12px]">
-            <span className="font-semibold text-[var(--text-secondary)]">
-              {isFi ? 'Suomen viikkorytmi' : 'Finland weekly rhythm'}
-            </span>
-            <span className="text-[var(--text-muted)]">
-              {isFi ? 'Halvin ma–ti · Piikki ke' : 'Cheapest Mon–Tue · Peak Wed'}
-            </span>
-          </div>
+        {/* 7-Day Pump Rhythm (calculated from real reports once >= 3 weekdays exist) */}
+        {(() => {
+          const rhythm = computeWeeklyRhythm(days);
+          const dayName = (dow: number) =>
+            (isFi ? WEEKDAY_SHORT.fi[dow] : WEEKDAY_SHORT.en[dow]).toLowerCase();
+          const subtitle = !rhythm.isLive
+            ? isFi
+              ? 'Tyypillinen rytmi · ma–ti halvin'
+              : 'Typical pattern · Mon–Tue low'
+            : rhythm.cheapestDow !== null && rhythm.peakDow !== null
+            ? isFi
+              ? `Halvin ${dayName(rhythm.cheapestDow)} · Piikki ${dayName(rhythm.peakDow)}`
+              : `Low ${WEEKDAY_SHORT.en[rhythm.cheapestDow]} · Peak ${WEEKDAY_SHORT.en[rhythm.peakDow]}`
+            : isFi
+            ? 'Tasainen hintataso'
+            : 'Steady prices';
 
-          <div className="grid grid-cols-7 gap-1.5">
-            {FINLAND_WEEKLY_PATTERN.map((day) => {
-              const isToday = day.dow === todayDow;
-              const barColor =
-                day.tone === 'peak'
-                  ? 'bg-[var(--signal-danger)]'
-                  : day.tone === 'high'
-                  ? 'bg-[var(--accent-primary)]/75'
-                  : day.tone === 'mid'
-                  ? 'bg-[var(--text-muted)]/45'
-                  : 'bg-[var(--signal-best)]';
-              return (
-                <div
-                  key={day.dow}
-                  className={`flex flex-col items-center gap-1 py-1.5 rounded-lg border transition-colors ${
-                    isToday
-                      ? 'bg-[var(--bg-elevated)] border-[var(--accent-primary)]/60'
-                      : 'border-transparent'
-                  }`}
-                >
-                  <div className="w-full h-7 flex items-end justify-center px-2">
+          return (
+            <div className="pt-2.5 border-t border-[var(--border-subtle)] space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[12px]">
+                <span className="font-semibold text-[var(--text-secondary)]">
+                  {isFi ? 'Suomen viikkorytmi' : 'Finland weekly rhythm'}
+                </span>
+                <span className="text-[var(--text-muted)] text-right">{subtitle}</span>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1.5">
+                {rhythm.bars.map((day) => {
+                  const isToday = day.dow === todayDow;
+                  const barColor =
+                    day.tone === 'empty'
+                      ? 'bg-[var(--border-subtle)]'
+                      : day.tone === 'peak'
+                      ? 'bg-[var(--signal-danger)]'
+                      : day.tone === 'high'
+                      ? 'bg-[var(--accent-primary)]/75'
+                      : day.tone === 'mid'
+                      ? 'bg-[var(--text-muted)]/45'
+                      : 'bg-[var(--signal-best)]';
+                  const barTitle =
+                    day.avgPrice !== null
+                      ? `${isFi ? day.fi : day.en}: ${formatPriceNum(day.avgPrice, lang)} €/L`
+                      : undefined;
+                  return (
                     <div
-                      className={`w-full max-w-[14px] rounded-t-sm ${barColor}`}
-                      style={{ height: `${Math.max(20, day.level)}%` }}
-                    />
-                  </div>
-                  <span
-                    className={`text-[12px] leading-none ${
-                      isToday
-                        ? 'font-bold text-[var(--text-primary)]'
-                        : 'font-medium text-[var(--text-muted)]'
-                    }`}
-                  >
-                    {isFi ? day.fi : day.en}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+                      key={day.dow}
+                      title={barTitle}
+                      className={`flex flex-col items-center gap-1 py-1.5 rounded-lg border transition-colors ${
+                        isToday
+                          ? 'bg-[var(--bg-elevated)] border-[var(--accent-primary)]/60'
+                          : 'border-transparent'
+                      }`}
+                    >
+                      <div className="w-full h-7 flex items-end justify-center px-2">
+                        <div
+                          className={`w-full max-w-[14px] rounded-t-sm ${barColor}`}
+                          style={{ height: `${Math.max(16, day.level)}%` }}
+                        />
+                      </div>
+                      <span
+                        className={`text-[12px] leading-none ${
+                          isToday
+                            ? 'font-bold text-[var(--text-primary)]'
+                            : 'font-medium text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {isFi ? day.fi : day.en}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
       </section>
 
       {/* Section 3: Live Smart Alerts */}

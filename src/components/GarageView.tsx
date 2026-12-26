@@ -5,6 +5,7 @@ import { getEffectiveConsumption } from '../engine/fuelMath';
 import { CAR_LIMITS, carTitle } from '../engine/garageForms';
 import { useSecondTap } from '../hooks/useSecondTap';
 import { formatDecimal, formatEur, type Language } from '../i18n/translations';
+import { CarBrandBadge } from './CarBrandBadge';
 import { CarDialog, type CarDetails } from './CarDialog';
 import { FillUpSection } from './FillUpSection';
 
@@ -138,7 +139,8 @@ export const GarageView: React.FC<GarageViewProps> = ({
                   </div>
                 </button>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <CarBrandBadge make={car.make} size="sm" />
                   <button
                     type="button"
                     onClick={() => setDialogFor(car.id)}

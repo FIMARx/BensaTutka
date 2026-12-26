@@ -648,7 +648,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Quiet Native Footer */}
         <div className="pt-3 border-t border-[var(--border-subtle)] space-y-1.5 text-[12px] text-[var(--text-muted)]">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span>BensaTutka · OpenStreetMap · OpenFreeMap</span>
+            <span>
+              BensaTutka ·{' '}
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-[var(--text-secondary)] hover:underline"
+              >
+                © OpenStreetMap
+              </a>{' '}
+              ·{' '}
+              <a
+                href="https://openfreemap.org/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-[var(--text-secondary)] hover:underline"
+              >
+                OpenFreeMap
+              </a>{' '}
+              · OpenMapTiles
+            </span>
             <a
               href={buildBugReportUrl({
                 lang,

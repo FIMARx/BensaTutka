@@ -823,7 +823,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
         zoom: start?.zoom ?? 11.4,
         minZoom: 4.5,
         maxZoom: 18,
-        attributionControl: { compact: true },
+        attributionControl: false,
         locale: fi ? FINNISH_CONTROL_TEXTS : undefined,
       });
     } catch {

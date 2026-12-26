@@ -11,6 +11,7 @@ import {
 import { useModalDialog } from '../hooks/useModalDialog';
 import type { Language } from '../i18n/translations';
 import { FUEL_LABELS, type CarProfile, type FuelType } from '../types/fuel';
+import { CarBrandBadge } from './CarBrandBadge';
 
 export type CarDetails = Pick<
   CarProfile,
@@ -113,9 +114,12 @@ export const CarDialog: React.FC<CarDialogProps> = ({ car, lang, onSave, onClose
       {...({ closedby: 'any' } as Record<string, string>)}
     >
       <div className="flex items-center justify-between px-4 py-3.5 border-b border-[var(--border-subtle)]">
-        <h1 id="car-dialog-title" className="text-base font-bold">
-          {car ? (fi ? 'Muokkaa autoa' : 'Edit car') : fi ? 'Lisää auto' : 'Add a car'}
-        </h1>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <CarBrandBadge make={form.make} size="sm" />
+          <h1 id="car-dialog-title" className="text-base font-bold truncate">
+            {car ? (fi ? 'Muokkaa autoa' : 'Edit car') : fi ? 'Lisää auto' : 'Add a car'}
+          </h1>
+        </div>
         <button
           type="button"
           onClick={() => dialogRef.current?.close()}
