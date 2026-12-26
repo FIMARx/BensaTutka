@@ -28,6 +28,14 @@ import { getCleanStationTitle } from '../engine/stationDisplay';
 import { finnishWeekday } from '../engine/finnishTime';
 import { targetPrice } from '../engine/priceAlerts';
 import { computeWeeklyRhythm, labelledDays, type PriceHistory } from '../engine/priceHistory';
+import {
+  getActivePushSubscription,
+  isIosNeedsHomeScreen,
+  isWebPushSupported,
+  subscribeToBackgroundPush,
+  syncBackgroundAlertRules,
+  unsubscribeFromBackgroundPush,
+} from '../services/pushAlertsDb';
 import { ChainBadge } from './BrandIcons';
 import { ToggleSwitch } from './ToggleSwitch';
 
@@ -38,10 +46,13 @@ interface RadarViewProps {
   history: PriceHistory;
   nearbyEvaluated: EvaluatedStation[];
   alertSettings: AlertSettings;
+  isSignedIn?: boolean;
+  favoriteStationIds?: string[];
   lang: Language;
   onUpdateAlertSettings: (next: AlertSettings) => void;
   onSelectStation: (stationId: string) => void;
   onToggleNotifications: (on: boolean) => void;
+  onSignIn?: () => void;
 }
 
 const WEEKDAY_SHORT: Record<Language, string[]> = {
@@ -58,13 +69,77 @@ export const RadarView: React.FC<RadarViewProps> = ({
   history,
   nearbyEvaluated,
   alertSettings,
+  isSignedIn = false,
+  favoriteStationIds = [],
   lang,
   onUpdateAlertSettings,
   onSelectStation,
   onToggleNotifications,
+  onSignIn,
 }) => {
   const isFi = lang === 'fi';
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [pushActive, setPushActive] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMsg, setPushMsg] = useState<string | null>(null);
+  const [leaguePushOn, setLeaguePushOn] = useState(false);
+  const pushSupported = isWebPushSupported();
+  const iosNeedsInstall = isIosNeedsHomeScreen();
+  const nearestTown = nearbyEvaluated[0]?.station.city ?? '';
+
+  useEffect(() => {
+    if (!pushSupported) return;
+    void getActivePushSubscription()
+      .then((sub) => setPushActive(Boolean(sub)))
+      .catch(() => {});
+  }, [pushSupported]);
+
+  const handleToggleBackgroundPush = async () => {
+    if (pushBusy) return;
+    if (!isSignedIn) {
+      onSignIn?.();
+      return;
+    }
+    setPushBusy(true);
+    setPushMsg(null);
+    try {
+      if (pushActive) {
+        await unsubscribeFromBackgroundPush();
+        setPushActive(false);
+        setPushMsg(isFi ? 'Taustailmoitukset pois päältä.' : 'Background alerts turned off.');
+      } else {
+        const res = await subscribeToBackgroundPush();
+        if (!res.ok) {
+          setPushMsg(
+            res.error === 'denied'
+              ? isFi
+                ? 'Selain esti ilmoitukset — salli ne sivuston asetuksista.'
+                : 'Notifications blocked in browser settings.'
+              : isFi
+              ? 'Push-ilmoitusten käyttöönotto epäonnistui.'
+              : 'Could not enable push alerts.'
+          );
+          return;
+        }
+        setPushActive(true);
+        await syncBackgroundAlertRules({
+          favoriteStationIds,
+          targetFuel: fuelType,
+          targetPrice: alertSettings.targetPriceEnabled ? currentFuelTarget : null,
+          hikeTown: nearestTown,
+          hikeEnabled: alertSettings.hikeContagionEnabled,
+          leagueResultEnabled: leaguePushOn,
+        });
+        setPushMsg(
+          isFi
+            ? 'Taustailmoitukset käytössä — toimii myös sovelluksen ollessa suljettuna.'
+            : 'Background push active — works even when the app is closed.'
+        );
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const currentFuelTarget = targetPrice(alertSettings, fuelType);
 
@@ -1009,6 +1084,84 @@ export const RadarView: React.FC<RadarViewProps> = ({
                   </button>
                 ) : null}
               </div>
+            )}
+          </div>
+
+          {/* Background Push Alerts (works even when app is closed) */}
+          <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[var(--text-primary)]">
+                  {isFi ? 'Push-ilmoitukset puhelimeen' : 'Background push alerts'}
+                </div>
+                <div className="text-[12px] text-[var(--text-secondary)] leading-snug mt-0.5">
+                  {isFi
+                    ? `Hälyttää myös sovelluksen ollessa kiinni${
+                        nearestTown ? ` (${nearestTown})` : ''
+                      }. Hiljaisuus 22–07, enint. 2 / pv.`
+                    : `Reaches your phone even when closed${
+                        nearestTown ? ` (${nearestTown})` : ''
+                      }. Quiet hours 22–07, max 2/day.`}
+                </div>
+              </div>
+              {pushSupported && !iosNeedsInstall && (
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={() => void handleToggleBackgroundPush()}
+                  className={`px-3 min-h-[44px] rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors disabled:opacity-50 ${
+                    pushActive
+                      ? 'bg-[var(--signal-best-bg)] text-[var(--signal-best)] border border-[var(--signal-best)]/30'
+                      : 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)]'
+                  }`}
+                >
+                  {pushBusy
+                    ? isFi
+                      ? 'Hetki…'
+                      : 'Wait…'
+                    : pushActive
+                    ? isFi
+                      ? 'Päällä ✓'
+                      : 'Active ✓'
+                    : isFi
+                    ? 'Ota käyttöön'
+                    : 'Enable'}
+                </button>
+              )}
+            </div>
+
+            {iosNeedsInstall && (
+              <div className="px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[12px] text-[var(--text-secondary)]">
+                {isFi
+                  ? 'iPhone (iOS 16.4+): lisää BensaTutka ensin Koti-valikkoon (Jaa → Lisää Koti-valikkoon) ottaaksesi taustailmoitukset käyttöön.'
+                  : 'iPhone (iOS 16.4+): add BensaTutka to your Home Screen first (Share → Add to Home Screen) to enable background push.'}
+              </div>
+            )}
+
+            {pushActive && isSignedIn && (
+              <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <span className="text-xs text-[var(--text-secondary)]">
+                  {isFi ? 'Viikkoliigan tulos maanantaisin' : 'Weekly league result on Mondays'}
+                </span>
+                <ToggleSwitch
+                  checked={leaguePushOn}
+                  onChange={(checked) => {
+                    setLeaguePushOn(checked);
+                    void syncBackgroundAlertRules({
+                      favoriteStationIds,
+                      targetFuel: fuelType,
+                      targetPrice: alertSettings.targetPriceEnabled ? currentFuelTarget : null,
+                      hikeTown: nearestTown,
+                      hikeEnabled: alertSettings.hikeContagionEnabled,
+                      leagueResultEnabled: checked,
+                    });
+                  }}
+                />
+              </label>
+            )}
+
+            {pushMsg && (
+              <p className="text-[12px] font-medium text-[var(--text-secondary)]">{pushMsg}</p>
             )}
           </div>
         </form>

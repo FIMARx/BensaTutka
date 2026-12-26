@@ -121,6 +121,19 @@ and `bensatutka_phase_4_profile_rpcs_fix`).
 | Report & block drivers | Signed-in drivers can report abusive/spam profiles (3 distinct reporters auto-hide bio & socials) and block drivers so they disappear from the weekly leaderboard. | `driver_reports`, `driver_blocks`, `CommunityView.tsx`, `DriverProfileView.tsx` |
 | GDPR data export | Signed-in drivers can download all their own data (profile, reports, garage, fill-up logs, XP events, blocks) as JSON from Settings. | `SettingsView.tsx`, `export_my_data` RPC |
 
+### 26 December 2026: completing the full "Better than Tankille" plan (1c, 3, 4, 5, 6, 7)
+
+All remaining software phases were applied to the live Supabase project (`sjzeryozowycmjaiewdi`) and deployed together on 26 December 2026:
+
+| Change | Why | Where |
+|---|---|---|
+| Self-hosted Barlow + DM Sans fonts (1c) | Removes Google Fonts third-party requests while staying non-blocking (`public/fonts/`). | `public/fonts/`, `index.html` |
+| Delete account, Privacy/Terms, bad-word filter & 90-day anonymization (4) | Full GDPR compliance (`delete-account` Edge Function, `/tietosuoja`, `/ehdot`, `private.contains_blocked_word`, weekly `pg_cron` 90-day report anonymization). | `LegalView.tsx`, `SettingsView.tsx`, `driverProfileDb.ts`, `delete-account` Edge Function |
+| Weekly leagues & opt-in town boards (3) | Monday-resetting groups of ≤ 20 drivers, top 30% promote / bottom 30% demote, Master+ confirmed-only XP, hourly `pg_cron` week closing, opt-in town leaderboards. | `engine/leagues.ts`, `services/leaguesDb.ts`, `CommunityView.tsx`, `leagues`/`league_entries` tables |
+| Cloudflare Worker `/api/prices.json`, dynamic OG previews, 14-day history, cluster min-price, `'Other'` brand & station suggestions (5) | Eliminates the 200-connection Supabase Realtime ceiling via 60s edge-cached `/api/prices.json`, adds dynamic SVG social preview cards & SEO meta for `/asema/*`, `/kuski/*`, `/hinnat/*`, per-change station history, independent stations, community corrections, and `scripts/sync-osm-stations.mjs`. | `worker/index.ts`, `wrangler.jsonc`, `VectorMap.tsx`, `StationHistoryCard.tsx`, `StationSuggestDialog.tsx`, `useLivePrices.ts` |
+| Background Web Push alerts (6) | Reaches phones even when the app is closed via `push_devices`, `alert_rules`, `send-alerts` Edge Function (5-min `pg_cron` + `pg_net`), quiet hours 22–07, max 2/day, iOS 16.4+ guide. | `public/sw.js`, `services/pushAlertsDb.ts`, `RadarView.tsx`, `send-alerts` Edge Function |
+| Town freshness bar, `/hinnat/<town>` SEO pages & verified station-owner RPC (7) | Shows live 24h freshness bar per town, dedicated SEO town pages (`/hinnat/helsinki`, `/hinnat/jyvaskyla`, etc.) in `sitemap.xml`, and `submit_verified_station_price` ready for station owners / official register. | `engine/townFreshness.ts`, `TownPricesView.tsx`, `public/sitemap.xml` |
+
 ## What comes next
 
 The owner approved a plan in several phases: phones first, then voting and points, leagues, driver

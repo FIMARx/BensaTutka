@@ -120,6 +120,34 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'BensaTutka',
+    body: 'Uusi hintahälytys saatavilla.',
+    url: '/',
+  };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      payload = {
+        title: String(parsed.title || payload.title),
+        body: String(parsed.body || payload.body),
+        url: String(parsed.url || payload.url),
+      };
+    }
+  } catch {
+    if (event.data) payload.body = event.data.text();
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      data: { url: payload.url },
+    })
+  );
+});
+
 self.addEventListener('notificationclick', (event) => {
   const { notification } = event;
   notification.close();
@@ -135,6 +163,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
 
   if (request.mode === 'navigate') event.respondWith(openPage(event));
   else if (url.pathname.startsWith('/assets/')) {

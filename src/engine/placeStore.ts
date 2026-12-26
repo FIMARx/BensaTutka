@@ -39,7 +39,8 @@ function levelOf({ tab, stationId }: AppPlace): number {
 const isSame = (a: AppPlace, b: AppPlace) =>
   a.tab === b.tab &&
   a.stationId === b.stationId &&
-  (a.driverHandle ?? null) === (b.driverHandle ?? null);
+  (a.driverHandle ?? null) === (b.driverHandle ?? null) &&
+  (a.townSlug ?? null) === (b.townSlug ?? null);
 
 interface Step {
   /** The depth of every step up to this one */
@@ -134,6 +135,7 @@ export function createPlaceStore(port: HistoryPort): PlaceStore {
       run(() => {
         const merged = { ...place, ...next };
         if (merged.tab !== 'driver') delete merged.driverHandle;
+        if (merged.tab !== 'town') delete merged.townSlug;
         moveTo(merged);
       }),
     openLayer(onBack) {

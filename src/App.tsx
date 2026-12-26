@@ -145,7 +145,6 @@ import {
 } from './i18n/translations';
 import { BensaTutkaLogo, ChainBadge } from './components/BrandIcons';
 import { FuelMap, type MapLayerMode } from './components/FuelMap';
-import { MeView } from './components/MeView';
 import { PhoneNav } from './components/PhoneNav';
 import { PhoneSheet } from './components/PhoneSheet';
 import { FuelTabs, PhoneTopBar } from './components/PhoneTopBar';
@@ -172,7 +171,7 @@ type FillScaleMode = 'full' | 'half';
 const LOCATE_STARTUP_GIVE_UP_MS = 10_000;
 const LOCATE_TAP_GIVE_UP_MS = 18_000;
 
-const ACTIVE_BRANDS: StationBrand[] = ['Neste', 'Neste Express', 'ABC', 'St1', 'SEO'];
+const ACTIVE_BRANDS: StationBrand[] = ['Neste', 'Neste Express', 'ABC', 'St1', 'SEO', 'Other'];
 
 function getInitialLanguage(): { lang: Language; isExplicit: boolean } {
   const chosen = localStore.read<unknown>(STORAGE_KEYS.lang, null);
@@ -195,7 +194,7 @@ const NO_HISTORY: CycleDayPoint[] = [];
 const NO_STATIONS: Station[] = [];
 
 /** These pages work without the station list. */
-const NEEDS_NO_STATIONS: ActiveTab[] = ['garage', 'settings', 'me', 'points', 'driver'];
+const NEEDS_NO_STATIONS: ActiveTab[] = ['garage', 'settings', 'me', 'points', 'driver', 'privacy', 'terms'];
 
 /** OpenStreetMap and our own list can place the same station a few dozen metres apart. */
 const isSameStation = (a: Station, b: Station) =>
@@ -293,8 +292,9 @@ export function App() {
   );
 
   const { place, go } = useAppPlace();
-  const { tab: activeTab, stationId: selectedStationId, driverHandle } = place;
+  const { tab: activeTab, stationId: selectedStationId, driverHandle, townSlug } = place;
   const driverReturnTabRef = useRef<ActiveTab>('ranks');
+  const [suggestStationId, setSuggestStationId] = useState<string | null>(null);
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const layout = useLayout();
   const isWide = layout === 'wide';
@@ -2826,10 +2826,13 @@ export function App() {
                   history: priceHistory,
                   nearbyEvaluated: allEvaluated,
                   alertSettings,
+                  isSignedIn: account !== null,
+                  favoriteStationIds,
                   lang,
                   onUpdateAlertSettings: handleUpdateAlertSettings,
                   onSelectStation: showStationOnMap,
                   onToggleNotifications: (on) => void handleToggleNotifications(on),
+                  onSignIn: () => askToSignIn('general'),
                 }}
               />
             )}
@@ -2855,7 +2858,29 @@ export function App() {
                   onOpenReportForStation: openReportFlow,
                   onOpenPoints: () => openTab('points'),
                   onOpenDriverProfile: openDriverProfile,
+                  onOpenTown: (slug) => {
+                    go({ tab: 'town', stationId: null, townSlug: slug });
+                    setPanelCollapsed(false);
+                  },
                   onSignIn: () => askToSignIn('general'),
+                }}
+              />
+            )}
+
+            {hasWhatItNeeds && activeTab === 'town' && townSlug && (
+              <LazyTab
+                page={PAGES.town}
+                lang={lang}
+                props={{
+                  townSlug,
+                  fuelType,
+                  allEvaluated,
+                  lang,
+                  onChangeFuelType: setFuelType,
+                  onSelectStation: showStationOnMap,
+                  onOpenReport: openReportFlow,
+                  onBack: () => openTab('map'),
+                  onNotify: say,
                 }}
               />
             )}
@@ -3003,14 +3028,31 @@ export function App() {
               />
             )}
 
-            {activeTab === 'me' && (
-              <MeView
-                account={account}
-                progress={driverProgress}
+            {(activeTab === 'privacy' || activeTab === 'terms') && (
+              <LazyTab
+                page={PAGES.legal}
                 lang={lang}
-                onOpen={openTab}
-                onOpenDriverProfile={openDriverProfile}
-                onSignIn={() => askToSignIn('general')}
+                props={{
+                  doc: activeTab,
+                  lang,
+                  onBack: () => openTab('settings'),
+                  onSwitchDoc: (next) => openTab(next),
+                }}
+              />
+            )}
+
+            {activeTab === 'me' && (
+              <LazyTab
+                page={PAGES.me}
+                lang={lang}
+                props={{
+                  account,
+                  progress: driverProgress,
+                  lang,
+                  onOpen: openTab,
+                  onOpenDriverProfile: openDriverProfile,
+                  onSignIn: () => askToSignIn('general'),
+                }}
               />
             )}
           </div>
@@ -3192,6 +3234,7 @@ export function App() {
               onSelectFuelType={setFuelType}
               onToggleStationPerk={handleToggleStationPerk}
               onOpenReport={openReportFlow}
+              onSuggestStation={(id) => setSuggestStationId(id)}
             />
           </PhoneSheet>
         )}
@@ -3251,6 +3294,20 @@ export function App() {
           lang,
           onClose: () => setReportOpen(false),
           onSubmitCheck: handleCheck,
+        }}
+      />
+
+      {/* Native <dialog> Community Station Correction Suggestion */}
+      <LazyDialog
+        page={PAGES.suggestStation}
+        open={suggestStationId !== null}
+        onClose={() => setSuggestStationId(null)}
+        lang={lang}
+        props={{
+          station: stations.find((s) => s.id === suggestStationId) ?? null,
+          lang,
+          onClose: () => setSuggestStationId(null),
+          onNotify: say,
         }}
       />
 

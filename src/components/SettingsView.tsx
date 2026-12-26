@@ -36,7 +36,7 @@ import { AuthFormPanel } from './AuthFormPanel';
 import { DriverAvatar, RankCrest } from './RankBadges';
 import { isAppleDevice } from '../services/externalGeo';
 import { buildBugReportUrl } from '../services/bugReport';
-import { exportMyDriverData } from '../services/bensatutkaDb';
+import { deleteMyAccount, exportMyDriverData } from '../services/driverProfileDb';
 import { ToggleSwitch } from './ToggleSwitch';
 
 interface SettingsViewProps {
@@ -138,9 +138,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [handleError, setHandleError] = useState<string | null>(null);
   const [savingHandle, setSavingHandle] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [exportingData, setExportingData] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const avatar = useAvatarPicker(onUpdateAvatar, lang);
+
+  const handleDeleteMyAccount = async () => {
+    if (!account || deletingAccount) return;
+    setDeletingAccount(true);
+    try {
+      const result = await deleteMyAccount();
+      if (!result.ok) {
+        onNotify?.(
+          'Tilin poistaminen epäonnistui. Yritä hetken kuluttua uudelleen.',
+          'Could not delete your account right now. Please try again.'
+        );
+        return;
+      }
+      setConfirmingDelete(false);
+      onSignOut();
+      onNotify?.('Tilisi ja kaikki henkilötietosi on poistettu.', 'Your account and personal data have been deleted.');
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
 
   const handleDownloadMyData = async () => {
     if (!account || exportingData) return;
@@ -952,6 +974,56 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <ArrowCounterClockwise size={14} weight="bold" />
               <span>{fi ? 'Palauta oletusasetukset' : 'Reset preferences'}</span>
             </button>
+            {account && !confirmingDelete && (
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(true)}
+                className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-medium text-[var(--text-muted)] hover:text-[var(--signal-danger)] transition-colors cursor-pointer"
+              >
+                <Trash size={14} weight="bold" />
+                <span>{fi ? 'Poista tilini' : 'Delete my account'}</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {account && confirmingDelete && (
+          <div className="p-3 rounded-lg bg-[var(--signal-danger-faint)] border border-[var(--signal-danger)]/30 space-y-2.5">
+            <div className="flex items-start gap-2 text-xs text-[var(--text-primary)]">
+              <Warning
+                size={15}
+                weight="duotone"
+                className="text-[var(--signal-danger)] shrink-0 mt-0.5"
+              />
+              <span>
+                {fi
+                  ? 'Poistaa tilisi, profiilikuvasi, autotallisi, tankkauslokisi ja pisteesi pysyvästi. Tätä ei voi perua.'
+                  : 'Permanently deletes your account, avatar, garage, fill-up log, and points. This cannot be undone.'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => void handleDeleteMyAccount()}
+                className="flex-1 min-h-[44px] rounded-lg text-xs font-bold bg-[var(--signal-danger)] text-[var(--on-accent)] hover:brightness-110 transition cursor-pointer disabled:opacity-50"
+              >
+                {deletingAccount
+                  ? fi
+                    ? 'Poistetaan...'
+                    : 'Deleting...'
+                  : fi
+                  ? 'Poista tili pysyvästi'
+                  : 'Permanently delete'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(false)}
+                className="px-3 min-h-[44px] rounded-lg text-xs font-semibold bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                {fi ? 'Peruuta' : 'Cancel'}
+              </button>
+            </div>
           </div>
         )}
 
@@ -985,6 +1057,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span>
               BensaTutka · {fi ? 'Versio' : 'Build'} {__APP_COMMIT__}
             </span>
+            {onOpenTab && (
+              <span className="inline-flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onOpenTab('privacy')}
+                  className="min-h-[44px] inline-flex items-center font-medium text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:underline cursor-pointer"
+                >
+                  {fi ? 'Tietosuoja' : 'Privacy'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenTab('terms')}
+                  className="min-h-[44px] inline-flex items-center font-medium text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:underline cursor-pointer"
+                >
+                  {fi ? 'Käyttöehdot' : 'Terms'}
+                </button>
+              </span>
+            )}
           </div>
           <div>
             <a

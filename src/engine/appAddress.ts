@@ -5,6 +5,7 @@ export interface AppPlace {
   tab: ActiveTab;
   stationId: string | null;
   driverHandle?: string | null;
+  townSlug?: string | null;
 }
 
 const PATHS: Record<ActiveTab, string> = {
@@ -18,10 +19,14 @@ const PATHS: Record<ActiveTab, string> = {
   me: '/mina',
   points: '/pisteet',
   driver: '/kuski',
+  privacy: '/tietosuoja',
+  terms: '/ehdot',
+  town: '/hinnat',
 };
 
 const STATION_ID = /^[\w-]+$/;
 const DRIVER_HANDLE = /^[\p{L}\p{N}._-]{2,32}$/u;
+const TOWN_SLUG = /^[\p{L}\p{N}-]{2,48}$/u;
 
 export const isTab = (value: unknown): value is ActiveTab =>
   typeof value === 'string' && Object.keys(PATHS).includes(value);
@@ -52,8 +57,21 @@ export function readAddress(url: URL): { place: AppPlace; fuel: FuelType | null 
     return { place: { tab: 'map', stationId: null }, fuel };
   }
 
+  const rawTown = url.pathname.match(/^\/hinnat\/([^/]+)$/)?.[1];
+  if (rawTown) {
+    try {
+      const decoded = decodeURIComponent(rawTown).trim().toLowerCase();
+      if (TOWN_SLUG.test(decoded)) {
+        return { place: { tab: 'town', stationId: null, townSlug: decoded }, fuel };
+      }
+    } catch {
+      // Malformed percent-encoding falls through to map
+    }
+    return { place: { tab: 'map', stationId: null }, fuel };
+  }
+
   const tab = Object.keys(PATHS).find(
-    (t) => isTab(t) && t !== 'driver' && PATHS[t] === url.pathname
+    (t) => isTab(t) && t !== 'driver' && t !== 'town' && PATHS[t] === url.pathname
   );
   return { place: { tab: isTab(tab) ? tab : 'map', stationId: null }, fuel };
 }
@@ -62,6 +80,9 @@ export function writeAddress(place: AppPlace): string {
   if (place.stationId) return `/asema/${place.stationId}`;
   if (place.tab === 'driver' && place.driverHandle) {
     return `/kuski/${encodeURIComponent(place.driverHandle)}`;
+  }
+  if (place.tab === 'town' && place.townSlug) {
+    return `/hinnat/${encodeURIComponent(place.townSlug)}`;
   }
   return PATHS[place.tab];
 }

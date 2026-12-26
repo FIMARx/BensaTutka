@@ -6,6 +6,7 @@ import {
   fetchLivePrices,
   fetchStationPrices,
   subscribeToPriceChanges,
+  usesCachedPriceFeed,
 } from '../services/bensatutkaDb';
 import { isSupabaseConfigured } from '../services/supabaseClient';
 import type { StationPerk } from '../types/fuel';
@@ -43,10 +44,20 @@ export function useLivePrices() {
     refreshAll.current = updates.refresh;
     void updates.refresh();
     const stopWaking = onPageWake(updates.wake);
-    const unsubscribe = subscribeToPriceChanges({
-      onChange: (change) => apply([change]),
-      onReconnect: () => void updates.refresh(),
-    });
+    // Production uses the 60s Cloudflare Worker price snapshot (/api/prices.json) to avoid the
+    // 200-connection Supabase Realtime ceiling; local dev/previews keep Realtime subscriptions.
+    let unsubscribe: () => void;
+    if (usesCachedPriceFeed()) {
+      const timer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') void updates.refresh();
+      }, 60_000);
+      unsubscribe = () => window.clearInterval(timer);
+    } else {
+      unsubscribe = subscribeToPriceChanges({
+        onChange: (change) => apply([change]),
+        onReconnect: () => void updates.refresh(),
+      });
+    }
     return () => {
       unsubscribe();
       stopWaking();

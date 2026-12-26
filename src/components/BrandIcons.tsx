@@ -10,6 +10,7 @@ export const BRAND_LOGO_MAP: Record<
   'Neste Express': { src: '/logos/neste.svg', alt: 'Neste Express', padClass: 'px-1.5 py-1', bg: '#FFFFFF' },
   ABC: { src: '/logos/abc.svg', alt: 'ABC', padClass: 'p-0.5', bg: '#FFFFFF' },
   SEO: { src: '/logos/seo.png', alt: 'SEO', padClass: 'px-1.5 py-1', bg: '#FFFFFF' },
+  Other: { src: '', alt: 'Other', padClass: 'p-0.5', bg: '#272C36' },
 };
 
 export const BensaTutkaLogo: React.FC<{ size?: number }> = ({ size = 26 }) => {
@@ -127,6 +128,17 @@ export const ChainBadge: React.FC<{ brand: StationBrand; size?: 'sm' | 'md' }> =
   size = 'sm',
 }) => {
   const logo = BRAND_LOGO_MAP[brand];
+  if (!logo.src) {
+    return (
+      <span
+        className={`inline-flex items-center justify-center rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)] font-bold text-[12px] shrink-0 select-none ${
+          size === 'md' ? 'w-12 h-8' : 'w-10 h-6'
+        }`}
+      >
+        ⛽
+      </span>
+    );
+  }
   return (
     <span
       style={{ backgroundColor: logo.bg ?? '#FFFFFF' }}

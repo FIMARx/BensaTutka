@@ -1,6 +1,6 @@
 export type FuelType = '95E10' | '98E5' | 'diesel' | 'RE85';
 
-export type StationBrand = 'Neste' | 'Neste Express' | 'St1' | 'ABC' | 'SEO';
+export type StationBrand = 'Neste' | 'Neste Express' | 'St1' | 'ABC' | 'SEO' | 'Other';
 
 export type StationPerk =
   | '24_7'
@@ -26,7 +26,10 @@ export type ActiveTab =
   | 'settings'
   | 'me'
   | 'points'
-  | 'driver';
+  | 'driver'
+  | 'privacy'
+  | 'terms'
+  | 'town';
 
 export type RankTierId =
   | 'bronze'
@@ -276,6 +279,7 @@ export const BRAND_COLORS: Record<StationBrand, string> = {
   St1: '#E11D48',
   ABC: '#F59E0B',
   SEO: '#2563EB',
+  Other: '#6B7280',
 };
 
 export const PERK_META: Record<StationPerk, { label: string; short: string }> = {

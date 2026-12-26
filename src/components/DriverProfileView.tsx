@@ -42,7 +42,7 @@ import {
   fetchDriverProfile,
   reportDriverProfile,
   saveDriverProfile,
-} from '../services/bensatutkaDb';
+} from '../services/driverProfileDb';
 import { AchievementBadgeTile, DriverAvatar, RankCrest } from './RankBadges';
 import { ToggleSwitch } from './ToggleSwitch';
 
@@ -152,6 +152,10 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
           ? fi
             ? 'Esittelytekstissä ei voi olla linkkejä.'
             : 'Links are not allowed in the bio.'
+          : res.error === 'text_not_allowed'
+          ? fi
+            ? 'Teksti sisältää kiellettyjä sanoja.'
+            : 'Text contains words that are not allowed.'
           : fi
           ? 'Profiilia ei voitu tallentaa. Yritä uudelleen.'
           : 'Could not save profile. Please try again.'

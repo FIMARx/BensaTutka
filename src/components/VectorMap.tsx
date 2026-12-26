@@ -236,6 +236,7 @@ function toStationsGeoJson(stations: EvaluatedStation[]): FeatureCollection {
         id: item.station.id,
         brandColor: BRAND_COLORS[item.station.brand],
         price: item.effectivePrice,
+        minPrice: item.hasPrice && item.effectivePrice > 0 ? item.effectivePrice : 999,
         isBest: item.isBestDeal ? 1 : 0,
       },
       geometry: {
@@ -458,6 +459,9 @@ export const VectorMap: React.FC<VectorMapProps> = ({
       cluster: true,
       clusterMaxZoom: CLUSTER_MAX_ZOOM,
       clusterRadius: 52,
+      clusterProperties: {
+        minPrice: ['min', ['get', 'minPrice']],
+      },
     });
 
     const isDark = themeRef.current === 'dark' || layerModeRef.current === 'satellite';
@@ -478,7 +482,12 @@ export const VectorMap: React.FC<VectorMapProps> = ({
           80,
           '#FF6B1A',
         ],
-        'circle-radius': ['step', ['get', 'point_count'], 15, 25, 19, 80, 23],
+        'circle-radius': [
+          'case',
+          ['<', ['coalesce', ['get', 'minPrice'], 999], 50],
+          ['step', ['get', 'point_count'], 22, 25, 25, 80, 28],
+          ['step', ['get', 'point_count'], 15, 25, 19, 80, 23],
+        ],
         'circle-stroke-width': 1.5,
         'circle-stroke-color': [
           'step',
@@ -497,9 +506,20 @@ export const VectorMap: React.FC<VectorMapProps> = ({
       maxzoom: PILL_MIN_ZOOM,
       filter: ['has', 'point_count'],
       layout: {
-        'text-field': '{point_count_abbreviated}',
+        'text-field': [
+          'case',
+          ['<', ['coalesce', ['get', 'minPrice'], 999], 50],
+          [
+            'concat',
+            ['number-format', ['get', 'minPrice'], { 'min-fraction-digits': 3, 'max-fraction-digits': 3 }],
+            '\n(',
+            ['get', 'point_count_abbreviated'],
+            ')',
+          ],
+          ['get', 'point_count_abbreviated'],
+        ],
         'text-font': ['Noto Sans Bold'],
-        'text-size': 11.5,
+        'text-size': 11,
       },
       paint: {
         'text-color': [

@@ -43,6 +43,8 @@ import {
 import { Crown, GasPump, NavigationArrow, ShareNetwork, Star } from '@phosphor-icons/react';
 import type { StationMayorStatus } from '../engine/gamification';
 import { AppleMapsIcon, ChainBadge, GoogleMapsIcon, WazeIcon } from './BrandIcons';
+import { LazyTab } from './LazyTab';
+import { PAGES } from './pages';
 import { RankCrest } from './RankBadges';
 
 interface StationDetailPanelProps {
@@ -65,6 +67,7 @@ interface StationDetailPanelProps {
   onSelectFuelType: (fuel: FuelType) => void;
   onOpenReport: (stationId: string) => void;
   onToggleStationPerk: (stationId: string, perk: StationPerk) => Promise<void>;
+  onSuggestStation?: (stationId: string) => void;
 }
 
 function compactDiscountLabels(labels: string[], lang: Language): string {
@@ -102,6 +105,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   onSelectFuelType,
   onOpenReport,
   onToggleStationPerk,
+  onSuggestStation,
 }) => {
   const { station, antiTroll, loyalty, priceEntry } = item;
   const hasPrice = item.hasPrice && Boolean(priceEntry);
@@ -109,6 +113,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   const onPhone = useLayout() !== 'wide';
   const [editingPerks, setEditingPerks] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [copiedAddr, setCopiedAddr] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -766,6 +771,39 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
             )}
           </section>
         )}
+
+        {/* 6. Collapsible 14-day price history + Suggest a station correction */}
+        <section className="px-4 py-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((v) => !v)}
+              aria-expanded={historyOpen}
+              className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <span>{lang === 'fi' ? '14 pv hintahistoria' : '14-day price history'}</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${historyOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {onSuggestStation && (
+              <button
+                type="button"
+                onClick={() => onSuggestStation(station.id)}
+                className="inline-flex items-center min-h-[44px] text-xs font-medium text-[var(--text-muted)] hover:text-[var(--accent-text)] hover:underline cursor-pointer"
+              >
+                {lang === 'fi' ? 'Ehdota korjausta' : 'Suggest correction'}
+              </button>
+            )}
+          </div>
+          {historyOpen && (
+            <LazyTab
+              page={PAGES.history}
+              lang={lang}
+              props={{ stationId: station.id, fuelType: item.fuelType, lang }}
+            />
+          )}
+        </section>
       </div>
 
       {/* Pinned Bottom Action Footer */}

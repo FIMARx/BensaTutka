@@ -38,6 +38,8 @@ const PAGES = [
   { name: 'route', path: '/reitti' },
   { name: 'league', path: '/liiga' },
   { name: 'driver', path: '/kuski/Test_driver_one' },
+  { name: 'town', path: '/hinnat/helsinki' },
+  { name: 'privacy', path: '/tietosuoja' },
   { name: 'me', path: '/mina' },
   { name: 'me-out', path: '/mina', signedOut: true },
   { name: 'points', path: '/pisteet' },

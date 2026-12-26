@@ -160,6 +160,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
     };
 
     for (const item of pool) {
+      if (item.station.brand === 'Other') continue;
       const key: ChainGroupKey =
         item.station.brand === 'Neste Express' ? 'Neste' : item.station.brand;
       const cur = bestByGroup[key];

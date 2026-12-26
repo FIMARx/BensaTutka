@@ -282,7 +282,7 @@ function detectBrand(rawName: string, rawBrand: string): StationBrand | null {
   if (combined.includes('st1')) return 'St1';
   if (/\babc\b/.test(combined) || combined.includes('abc!') || combined.includes('abc-')) return 'ABC';
   if (/\bseo\b/.test(combined) || combined.includes('energiaosuuskunta')) return 'SEO';
-  return null;
+  return 'Other';
 }
 
 interface OsmElement {

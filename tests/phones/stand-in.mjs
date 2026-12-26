@@ -111,6 +111,36 @@ function rows(path, wantsOne) {
   if (path === '/rest/v1/rpc/my_blocked_handles') {
     return [];
   }
+  if (path === '/rest/v1/rpc/my_league') {
+    return {
+      ok: true,
+      weekKey: weekKey(),
+      leagueId: 3,
+      leagueSlug: 'gold',
+      bestLeagueId: 4,
+      groupNo: 1,
+      minWeekXp: 50,
+      confirmedOnly: false,
+      areaBoardOptIn: false,
+      lastWeekOutcome: null,
+      members: drivers().map((d, i) => ({
+        handle: d.handle,
+        avatarUrl: null,
+        weekXp: 95 - i * 14,
+        confirmedXp: 80 - i * 12,
+        score: 95 - i * 14,
+        isMe: i === 0,
+        rank: i + 1,
+        zone: i < 2 ? 'promote' : i >= 5 ? 'demote' : 'safe',
+      })),
+    };
+  }
+  if (path === '/rest/v1/rpc/area_board') {
+    return { ok: true, weekKey: weekKey(), rows: [] };
+  }
+  if (path === '/rest/v1/rpc/station_price_history') {
+    return [];
+  }
   if (path === '/rest/v1/rpc/driver_page') {
     const first = drivers()[0];
     return {

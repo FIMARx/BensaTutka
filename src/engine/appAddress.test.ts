@@ -9,10 +9,17 @@ const map = { tab: 'map', stationId: null };
 
 describe('appAddress', () => {
   it('knows every page both ways', () => {
-    for (const tab of ['map', 'route', 'radar', 'ranks', 'discounts', 'garage', 'settings', 'me', 'points'] as const) {
+    for (const tab of ['map', 'route', 'radar', 'ranks', 'discounts', 'garage', 'settings', 'me', 'points', 'privacy', 'terms'] as const) {
       expect(read(writeAddress({ tab, stationId: null })).place).toEqual({ tab, stationId: null });
     }
     expect(writeAddress({ tab: 'points', stationId: null })).toBe('/pisteet');
+    expect(writeAddress({ tab: 'privacy', stationId: null })).toBe('/tietosuoja');
+    expect(writeAddress({ tab: 'terms', stationId: null })).toBe('/ehdot');
+    expect(read('/hinnat/jyvaskyla')).toEqual({
+      place: { tab: 'town', stationId: null, townSlug: 'jyvaskyla' },
+      fuel: null,
+    });
+    expect(writeAddress({ tab: 'town', stationId: null, townSlug: 'jyvaskyla' })).toBe('/hinnat/jyvaskyla');
   });
 
   it('opens stations from new and old links', () => {
