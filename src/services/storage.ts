@@ -23,6 +23,8 @@ export const STORAGE_KEYS = {
   unsavedGarage: 'bensatutka_v1_unsaved_garage',
   /** Price checks waiting for a connection, sent once online with their original time */
   pendingChecks: 'bensatutka_v1_pending_checks',
+  /** Last confirmed user location so flaky mobile GPS never snaps back to Helsinki */
+  lastLocation: 'bensatutka_v1_last_location',
 };
 
 export interface LocalStore {

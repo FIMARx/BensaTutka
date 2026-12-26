@@ -2,7 +2,6 @@
   X-Content-Type-Options: nosniff
   X-Frame-Options: SAMEORIGIN
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: geolocation=(self), camera=(self)
 
 # File names carry a content hash. One day, not "immutable" for a year: during a deploy the host can
 # answer with index.html (status 200) for a file it does not have yet, and that must not stick.

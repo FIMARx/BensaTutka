@@ -117,7 +117,11 @@ import {
   getCleanStationTitle,
   matchesStationQuery,
 } from './engine/stationDisplay';
-import { queryLocationPermission, startLocating } from './engine/locationFlow';
+import {
+  queryLocationPermission,
+  startLocating,
+  type LocationPermissionState,
+} from './engine/locationFlow';
 import { stationLink } from './engine/appAddress';
 import { NOT_COVERED, type MapCover } from './engine/mapCover';
 import { sheetHeights, type SheetStop } from './engine/sheetSnap';
@@ -297,20 +301,33 @@ export function App() {
   const [sheetStop, setSheetStop] = useState<SheetStop>(readSheetStop);
   useEffect(() => localStore.write(STORAGE_KEYS.sheet, sheetStop), [sheetStop]);
   const [stationStop, setStationStop] = useState<SheetStop>('half');
-  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number }>({
-    lat: FINLAND_HUBS[0].lat,
-    lng: FINLAND_HUBS[0].lng,
-  });
+  const savedLocation = useMemo(
+    () =>
+      localStore.read<{ lat: number; lng: number; place?: ResolvedPlace } | null>(
+        STORAGE_KEYS.lastLocation,
+        null
+      ),
+    []
+  );
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number }>(() =>
+    savedLocation && Number.isFinite(savedLocation.lat) && Number.isFinite(savedLocation.lng)
+      ? { lat: savedLocation.lat, lng: savedLocation.lng }
+      : { lat: FINLAND_HUBS[0].lat, lng: FINLAND_HUBS[0].lng }
+  );
   const [searchAreaOverride, setSearchAreaOverride] = useState<{
     lat: number;
     lng: number;
   } | null>(null);
   const [mapViewCenter, setMapViewCenter] = useState<{ lat: number; lng: number } | null>(null);
   const [hoveredStationId, setHoveredStationId] = useState<string | null>(null);
-  const [locationPlace, setLocationPlace] = useState<ResolvedPlace | null>(null);
-  const [locationMode, setLocationMode] = useState<'locating' | 'gps' | 'approx' | 'fallback'>(
-    'locating'
+  const [locationPlace, setLocationPlace] = useState<ResolvedPlace | null>(
+    () => savedLocation?.place ?? null
   );
+  const [locationMode, setLocationMode] = useState<'locating' | 'gps' | 'approx' | 'fallback'>(
+    () => (savedLocation ? 'approx' : 'locating')
+  );
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const locationPermRef = useRef<LocationPermissionState>('unknown');
   const [focusTarget, setFocusTarget] = useState<{
     lat: number;
     lng: number;
@@ -903,13 +920,13 @@ export function App() {
   const stopLocatingRef = useRef(() => {});
 
   const locateUser = useCallback(
-    (interactive: boolean) => {
+    (interactive: boolean, knownPermission?: LocationPermissionState) => {
       stopLocatingRef.current();
       if (interactive) viewTakenRef.current = false;
       let active = true;
       let hasGps = false;
       setLocationMode('locating');
-      setLocationPlace(null);
+      setLocationError(null);
 
       const useAsOrigin = (coords: { lat: number; lng: number }, zoom: number) => {
         setUserLocation(coords);
@@ -920,64 +937,74 @@ export function App() {
       const stop = startLocating({
         geolocation: navigator.geolocation,
         giveUpMs: interactive ? LOCATE_TAP_GIVE_UP_MS : LOCATE_STARTUP_GIVE_UP_MS,
+        permissionState: knownPermission ?? locationPermRef.current,
         onPosition: async ({ lat, lng, accuracyM }) => {
           hasGps = true;
+          locationPermRef.current = 'granted';
+          setLocationError(null);
           setGpsFix({ lat, lng, at: Date.now(), accuracyM });
           setLocationMode('gps');
-          setLocationPlace(null);
           useAsOrigin({ lat, lng }, 12.2);
           const place = await reverseGeocodeFinland(lat, lng);
           if (!active) return;
           setLocationPlace(place);
+          localStore.write(STORAGE_KEYS.lastLocation, { lat, lng, place });
           if (interactive) {
             say(`Sijainti: ${placeLabel(place, 'fi')}`, `Location: ${placeLabel(place, 'en')}`);
           }
         },
-        onGiveUp: async (reason) => {
+        onGiveUp: async (reason, detail) => {
           const perm = await queryLocationPermission(navigator.permissions);
+          locationPermRef.current = perm;
           if (!active || hasGps) return;
-          if (interactive && reason === 'denied') {
-            setLocationMode('fallback');
-            if (perm === 'granted') {
-              say(
-                'Sivusto on sallittu, mutta puhelimen asetukset estävät sijainnin. Tarkista Puhelimen asetukset → Sovellukset → Selain → Luvat → Sijainti.',
-                'This site is allowed, but phone settings block location for this browser. Check Phone Settings → Apps → Browser → Permissions → Location.'
-              );
-            } else {
-              say(
-                'Sijaintilupa on estetty selaimessa. Napauta osoiterivin kuvaketta ja salli sijainti.',
-                'Location is blocked in this browser. Tap the icon in the address bar and allow Location.'
-              );
-            }
-            return;
-          }
+
+          const diagnostic = detail
+            ? `code ${detail.code}${detail.message ? `: ${detail.message}` : ''}`
+            : reason;
+          setLocationError(diagnostic);
+
+          // Always try to keep a real area estimate instead of stranding the driver in Helsinki
           const approx = await fetchApproximateFinlandLocation();
           if (!active || hasGps) return;
           if (approx) {
             setLocationMode('approx');
             setLocationPlace(approx.place);
             useAsOrigin({ lat: approx.lat, lng: approx.lng }, 11.6);
-            if (interactive) {
-              say(
-                `Tarkkaa sijaintia ei saatu — käytetään arviota (${approx.place.label})`,
-                `No exact location — using an estimate (${approx.place.label})`
-              );
-            }
+            localStore.write(STORAGE_KEYS.lastLocation, {
+              lat: approx.lat,
+              lng: approx.lng,
+              place: approx.place,
+            });
           } else {
-            setLocationMode('fallback');
-            if (interactive) {
-              if (reason === 'unavailable' || reason === 'timeout' || perm === 'granted') {
-                say(
-                  'GPS-signaalia ei saatu — tarkista että puhelimen Sijainti on päällä.',
-                  'Could not get a GPS fix — check that your phone Location toggle is ON.'
-                );
-              } else {
-                say(
-                  'Salli sijainti selaimessa, niin löydämme lähimmät asemat',
-                  'Allow location access in the browser to find the nearest stations'
-                );
-              }
-            }
+            setLocationMode((prev) => (prev === 'locating' ? 'fallback' : prev));
+          }
+
+          if (!interactive) return;
+
+          if (reason === 'denied' && perm === 'denied') {
+            say(
+              'Sijainti on estetty tässä selaimessa. Napauta osoiterivin kuvaketta ja salli sijainti.',
+              'Location is blocked in this browser. Tap the icon in the address bar and allow Location.'
+            );
+          } else if (reason === 'denied') {
+            say(
+              approx
+                ? `Selain esti tarkan paikannuksen — käytetään arviota (${approx.place.label}). Voit myös hakea osoitteesi hakupalkista.`
+                : 'Selain esti tarkan paikannuksen. Voit hakea paikkakuntasi tai osoitteesi hakupalkista.',
+              approx
+                ? `Browser rejected GPS — using estimate (${approx.place.label}). You can also search your address.`
+                : 'Browser rejected GPS. You can search your town or address in the search bar.'
+            );
+          } else if (approx) {
+            say(
+              `Tarkkaa GPS-sijaintia ei saatu — käytetään arviota (${approx.place.label})`,
+              `No exact GPS fix — using an estimate (${approx.place.label})`
+            );
+          } else {
+            say(
+              'GPS-signaalia ei saatu — tarkista että laitteen Sijainti on päällä tai hae paikkakuntasi.',
+              'Could not get a GPS fix — check that device Location is ON or search your town.'
+            );
           }
         },
       });
@@ -998,10 +1025,14 @@ export function App() {
     };
     void (async () => {
       const perm = await queryLocationPermission(navigator.permissions);
+      locationPermRef.current = perm;
       if (cancelled) return;
       if (perm === 'granted') {
-        locateUser(false);
+        locateUser(false, 'granted');
         return;
+      }
+      if (savedLocation) {
+        void ensureLocalStationsNear(savedLocation.lat, savedLocation.lng);
       }
       const approx = await fetchApproximateFinlandLocation();
       if (cancelled) return;
@@ -1009,11 +1040,16 @@ export function App() {
         setLocationMode('approx');
         setLocationPlace(approx.place);
         setUserLocation({ lat: approx.lat, lng: approx.lng });
+        localStore.write(STORAGE_KEYS.lastLocation, {
+          lat: approx.lat,
+          lng: approx.lng,
+          place: approx.place,
+        });
         if (!viewTakenRef.current) {
           setFocusTarget({ lat: approx.lat, lng: approx.lng, zoom: 11.6, ts: Date.now() });
         }
         void ensureLocalStationsNear(approx.lat, approx.lng);
-      } else {
+      } else if (!savedLocation) {
         setLocationMode('fallback');
       }
     })();
@@ -1021,7 +1057,7 @@ export function App() {
       cancelled = true;
       stopLocatingRef.current();
     };
-  }, [locateUser, ensureLocalStationsNear]);
+  }, [locateUser, ensureLocalStationsNear, savedLocation]);
 
   const handleRequestGps = () => {
     setSearchAreaOverride(null);
@@ -2908,6 +2944,7 @@ export function App() {
                   onChangeMapLayerMode: setMapLayerMode,
                   locationLabel,
                   locationMode,
+                  locationError,
                   onRequestGps: handleRequestGps,
                   hideSuspectedTrolls,
                   trollCount,

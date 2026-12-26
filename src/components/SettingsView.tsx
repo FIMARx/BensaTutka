@@ -55,6 +55,7 @@ interface SettingsViewProps {
   onChangeMapLayerMode: (mode: MapLayerMode) => void;
   locationLabel: string;
   locationMode: 'locating' | 'gps' | 'approx' | 'fallback';
+  locationError?: string | null;
   onRequestGps: () => void;
   hideSuspectedTrolls: boolean;
   trollCount: number;
@@ -102,6 +103,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onChangeMapLayerMode,
   locationLabel,
   locationMode,
+  locationError,
   onRequestGps,
   hideSuspectedTrolls,
   trollCount,
@@ -610,12 +612,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
               <span className="truncate">{locationStatusText}</span>
             </div>
-            {(locationMode === 'approx' || locationMode === 'fallback') && (
-              <div className="text-[12px] text-[var(--text-muted)] mt-0.5 leading-snug">
-                {fi
-                  ? 'Tarkka GPS laskee kiertotien kulutuksen tarkemmin.'
-                  : 'Exact GPS makes detour fuel savings accurate.'}
+            {locationError && locationMode !== 'gps' ? (
+              <div className="text-[12px] text-[var(--signal-warn)] mt-0.5 leading-snug break-words">
+                {fi ? 'Selaimen vastaus: ' : 'Browser response: '}
+                {locationError}
               </div>
+            ) : (
+              (locationMode === 'approx' || locationMode === 'fallback') && (
+                <div className="text-[12px] text-[var(--text-muted)] mt-0.5 leading-snug">
+                  {fi
+                    ? 'Tarkka GPS laskee kiertotien kulutuksen tarkemmin.'
+                    : 'Exact GPS makes detour fuel savings accurate.'}
+                </div>
+              )
             )}
           </div>
 

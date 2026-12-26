@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { queryLocationPermission, startLocating } from './locationFlow';
+import {
+  queryLocationPermission,
+  startLocating,
+  type LocationPermissionState,
+} from './locationFlow';
 
 interface PendingCall {
   ok: PositionCallback;
@@ -11,8 +15,14 @@ describe('startLocating', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  const setup = (giveUpMs = 8000) => {
+  const setup = (
+    giveUpMs = 15_000,
+    permissionState?: LocationPermissionState,
+    withWatch = false
+  ) => {
     const calls: PendingCall[] = [];
+    const watchCalls: PendingCall[] = [];
+    const clearWatch = vi.fn();
     const onPosition = vi.fn();
     const onGiveUp = vi.fn();
     const cancel = startLocating({
@@ -20,8 +30,18 @@ describe('startLocating', () => {
         getCurrentPosition: (ok, bad, opts) => {
           calls.push({ ok, bad: bad ?? (() => undefined), opts });
         },
+        ...(withWatch
+          ? {
+              watchPosition: (ok, bad, opts) => {
+                watchCalls.push({ ok, bad: bad ?? (() => undefined), opts });
+                return watchCalls.length;
+              },
+              clearWatch,
+            }
+          : {}),
       },
       giveUpMs,
+      permissionState,
       onPosition,
       onGiveUp,
     });
@@ -29,60 +49,79 @@ describe('startLocating', () => {
       calls[index].ok({
         coords: { latitude: 60.17, longitude: 24.94, accuracy },
       } as GeolocationPosition);
-    const fail = (code: number, index = calls.length - 1) =>
-      calls[index].bad({ code } as GeolocationPositionError);
-    return { calls, onPosition, onGiveUp, cancel, fix, fail };
+    const fail = (code: number, index = calls.length - 1, message = '') =>
+      calls[index].bad({ code, message } as GeolocationPositionError);
+    return { calls, watchCalls, clearWatch, onPosition, onGiveUp, cancel, fix, fail };
   };
 
-  it('reports a high-accuracy position found in time', () => {
+  it('starts with fast fused/network location (enableHighAccuracy: false) and reports fix', () => {
     const t = setup();
     expect(t.calls).toHaveLength(1);
-    expect(t.calls[0].opts?.enableHighAccuracy).toBe(true);
-    t.fix(0);
+    expect(t.calls[0].opts?.enableHighAccuracy).toBe(false);
+    t.fix(0, 40);
     vi.advanceTimersByTime(60_000);
     expect(t.onPosition).toHaveBeenCalledExactlyOnceWith(
-      { lat: 60.17, lng: 24.94, accuracyM: 25 },
+      { lat: 60.17, lng: 24.94, accuracyM: 40 },
       false
     );
     expect(t.onGiveUp).not.toHaveBeenCalled();
   });
 
-  it('falls back to network/fused location when high-accuracy times out or is unavailable indoors', () => {
+  it('falls back to hardware GPS (enableHighAccuracy: true) when stage 1 fails', () => {
     const t = setup(18_000);
-    expect(t.calls[0].opts?.enableHighAccuracy).toBe(true);
-    // TIMEOUT (code 3) on satellite GPS indoors
-    t.fail(3, 0);
+    expect(t.calls[0].opts?.enableHighAccuracy).toBe(false);
+    t.fail(3, 0, 'Timeout');
     expect(t.onGiveUp).not.toHaveBeenCalled();
     expect(t.calls).toHaveLength(2);
-    expect(t.calls[1].opts?.enableHighAccuracy).toBe(false);
+    expect(t.calls[1].opts?.enableHighAccuracy).toBe(true);
 
-    t.fix(1, 65);
+    t.fix(1, 15);
     vi.advanceTimersByTime(60_000);
     expect(t.onPosition).toHaveBeenCalledExactlyOnceWith(
-      { lat: 60.17, lng: 24.94, accuracyM: 65 },
+      { lat: 60.17, lng: 24.94, accuracyM: 15 },
       false
     );
     expect(t.onGiveUp).not.toHaveBeenCalled();
   });
 
-  it('also falls back on POSITION_UNAVAILABLE (code 2) and gives up only if fallback fails too', () => {
-    const t = setup(18_000);
+  it('retries hardware GPS even if stage 1 returned code 1 when permission is granted (Kiwi/Android quirk)', () => {
+    const t = setup(18_000, 'granted');
+    t.fail(1, 0, 'Network location unavailable');
+    expect(t.calls).toHaveLength(2);
+    expect(t.calls[1].opts?.enableHighAccuracy).toBe(true);
+    t.fix(1, 12);
+    expect(t.onPosition).toHaveBeenCalledExactlyOnceWith(
+      { lat: 60.17, lng: 24.94, accuracyM: 12 },
+      false
+    );
+  });
+
+  it('gives up immediately without retrying when permissionState is already denied', () => {
+    const t = setup(18_000, 'denied');
+    t.fail(1, 0, 'User denied Geolocation');
+    vi.advanceTimersByTime(60_000);
+    expect(t.calls).toHaveLength(1);
+    expect(t.onGiveUp).toHaveBeenCalledExactlyOnceWith('denied', {
+      code: 1,
+      message: 'User denied Geolocation',
+    });
+  });
+
+  it('uses watchPosition rescue if both one-shot calls fail on cold Android GPS', () => {
+    const t = setup(18_000, 'granted', true);
     t.fail(2, 0);
-    expect(t.calls).toHaveLength(2);
-    expect(t.calls[1].opts?.enableHighAccuracy).toBe(false);
+    t.fail(3, 1);
+    expect(t.watchCalls).toHaveLength(1);
     expect(t.onGiveUp).not.toHaveBeenCalled();
 
-    t.fail(2, 1);
-    vi.advanceTimersByTime(60_000);
-    expect(t.onGiveUp).toHaveBeenCalledExactlyOnceWith('unavailable');
-  });
-
-  it('gives up immediately without retrying when permission is denied (code 1)', () => {
-    const t = setup();
-    t.fail(1, 0);
-    vi.advanceTimersByTime(60_000);
-    expect(t.calls).toHaveLength(1);
-    expect(t.onGiveUp).toHaveBeenCalledExactlyOnceWith('denied');
+    t.watchCalls[0].ok({
+      coords: { latitude: 60.2, longitude: 24.65, accuracy: 30 },
+    } as GeolocationPosition);
+    expect(t.clearWatch).toHaveBeenCalledWith(1);
+    expect(t.onPosition).toHaveBeenCalledExactlyOnceWith(
+      { lat: 60.2, lng: 24.65, accuracyM: 30 },
+      false
+    );
   });
 
   it('gives up with unanswered when the permission question is never answered', () => {
@@ -90,7 +129,7 @@ describe('startLocating', () => {
     vi.advanceTimersByTime(7999);
     expect(t.onGiveUp).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(t.onGiveUp).toHaveBeenCalledExactlyOnceWith('unanswered');
+    expect(t.onGiveUp).toHaveBeenCalledExactlyOnceWith('unanswered', undefined);
   });
 
   it('still reports a position that arrives late (including via fallback), marked as late', () => {
@@ -109,11 +148,11 @@ describe('startLocating', () => {
   it('gives up at once with unsupported in a browser without location support', () => {
     const onGiveUp = vi.fn();
     startLocating({ geolocation: undefined, giveUpMs: 8000, onPosition: vi.fn(), onGiveUp });
-    expect(onGiveUp).toHaveBeenCalledExactlyOnceWith('unsupported');
+    expect(onGiveUp).toHaveBeenCalledExactlyOnceWith('unsupported', undefined);
   });
 
   it('stays silent after being cancelled, even across fallback', () => {
-    const t = setup();
+    const t = setup(15_000, 'granted', true);
     t.cancel();
     t.fail(3, 0);
     expect(t.calls).toHaveLength(1);
