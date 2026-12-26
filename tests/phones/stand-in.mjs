@@ -141,6 +141,35 @@ function rows(path, wantsOne) {
   if (path === '/rest/v1/rpc/station_price_history') {
     return [];
   }
+  if (path === '/rest/v1/rpc/list_chat_messages') {
+    return {
+      ok: true,
+      chatEnabled: true,
+      isAdmin: false,
+      emailVerified: true,
+      reportsCount: 5,
+      mutedUntil: null,
+      messages: [
+        {
+          id: 1,
+          handle: 'Test_driver_one',
+          avatarUrl: null,
+          leagueId: 4,
+          finlandRank: 1,
+          isAdmin: false,
+          isMine: true,
+          body: 'Espoossa 95E10 taas alle 1,90 € tänään!',
+          stationId: 'fi-n-404475753',
+          stationName: 'St1 Espoo',
+          stationPrice: 1.896,
+          fuelType: '95E10',
+          reactions: { '🔥': 3, '⛽': 2 },
+          myReactions: ['🔥'],
+          createdAt: new Date(Date.now() - 8 * 60_000).toISOString(),
+        },
+      ],
+    };
+  }
   if (path === '/rest/v1/rpc/driver_page') {
     const first = drivers()[0];
     return {

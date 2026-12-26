@@ -2914,6 +2914,7 @@ export function App() {
                 lang={lang}
                 props={{
                   account,
+                  fuelType,
                   driverStats,
                   userStanding: currentUserStanding,
                   allStations: stations,
@@ -2933,6 +2934,8 @@ export function App() {
                     go({ tab: 'town', stationId: null, townSlug: slug });
                     setPanelCollapsed(false);
                   },
+                  onSelectStation: showStationOnMap,
+                  onNotify: say,
                   onSignIn: () => askToSignIn('general'),
                 }}
               />
