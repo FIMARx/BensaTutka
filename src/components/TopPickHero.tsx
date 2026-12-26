@@ -18,6 +18,7 @@ import {
 } from '../engine/stationDisplay';
 import {
   getNativeMapsNavigationUrl,
+  getNavLinkProps,
   getWazeNavigationUrl,
   isAppleDevice,
 } from '../services/externalGeo';
@@ -64,6 +65,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
     item.priceEntry &&
     getPriceFreshness(item.priceEntry.checkedAt ?? item.priceEntry.updatedAt, lang);
   const apple = isAppleDevice();
+  const navLinkProps = getNavLinkProps();
   const navUrl =
     navApp === 'waze'
       ? getWazeNavigationUrl(station.lat, station.lng)
@@ -255,8 +257,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
       <div className="flex items-center gap-1.5">
         <a
           href={navUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+          {...navLinkProps}
           className="flex-1 inline-flex items-center justify-center gap-2 h-11 px-3.5 rounded-xl text-[14px] font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] shadow-[var(--shadow-sm)] transition-colors whitespace-nowrap"
         >
           {navApp === 'waze' ? (

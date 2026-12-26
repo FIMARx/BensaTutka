@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Camera,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   PencilLine,
@@ -35,6 +36,7 @@ import { carTitle } from '../engine/garageForms';
 import {
   getAppleMapsNavigationUrl,
   getGoogleMapsNavigationUrl,
+  getNavLinkProps,
   getWazeNavigationUrl,
   isAppleDevice,
 } from '../services/externalGeo';
@@ -106,6 +108,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   /** On a phone the two things a driver does here stand in the footer, in reach of the thumb. */
   const onPhone = useLayout() !== 'wide';
   const [editingPerks, setEditingPerks] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [copiedAddr, setCopiedAddr] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -126,6 +129,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   const driveMins = estimateOneWayMinutes(routeMode ? item.detourDistanceKm / 2 : item.distanceKm);
 
   const wazeUrl = getWazeNavigationUrl(station.lat, station.lng);
+  const navLinkProps = getNavLinkProps();
   const nativeMapUrl = apple
     ? getAppleMapsNavigationUrl(station.lat, station.lng, station.name)
     : getGoogleMapsNavigationUrl(station.lat, station.lng, station.name);
@@ -260,41 +264,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
 
       {/* Scrollable Content */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden divide-y divide-[var(--border-subtle)]">
-        {/* Price + Smart Platform-Adaptive Navigation */}
-        <section className="px-4 py-3 wide:py-4 space-y-3.5">
-          {isTroll && (
-            <div className="p-3 rounded-xl bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-xs space-y-1">
-              <div className="flex items-center gap-1.5 text-[var(--signal-danger)] font-bold">
-                <ShieldAlert className="w-4 h-4 shrink-0" />
-                <span>{t.trollQuarantinedTitle}</span>
-              </div>
-              <p className="text-[var(--text-secondary)]">{t.trollQuarantinedHint}</p>
-            </div>
-          )}
-
-          {isDisputed && (
-            <div className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs space-y-0.5">
-              <div className="font-bold text-[var(--text-secondary)]">
-                {lang === 'fi' ? 'Tarkista taulusta' : 'Check the sign'}
-              </div>
-              <p className="text-[var(--text-muted)]">
-                {lang === 'fi'
-                  ? 'Useampi kuski epäilee tätä hintaa. Hinta voi olla muuttunut.'
-                  : 'Drivers flagged this price as doubtful. The sign may have changed.'}
-              </p>
-            </div>
-          )}
-
-          {item.isDetourTrap && item.detourTrapReason && !isTroll && (
-            <div className="p-3 rounded-xl bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-xs space-y-1">
-              <div className="flex items-center gap-1.5 text-[var(--signal-warn)] font-bold">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>{t.detourTrapTitle}</span>
-              </div>
-              <p className="text-[var(--text-secondary)]">{item.detourTrapReason}</p>
-            </div>
-          )}
-
+        {/* 1. Hero Price + Smart Platform-Adaptive Navigation (always first!) */}
+        <section className="px-4 py-3 wide:py-4 space-y-3">
           {hasPrice && priceEntry ? (
             <div className="space-y-2">
               <div className="flex items-end justify-between gap-3">
@@ -326,31 +297,66 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                 </div>
               </div>
 
-              {(() => {
-                const freshness = getPriceFreshness(
-                  priceEntry.checkedAt ?? priceEntry.updatedAt,
-                  lang
-                );
-                return (
-                  <div
-                    className={`flex items-center gap-1.5 text-[12px] leading-snug ${
-                      freshness.tier === 'stale'
-                        ? 'px-2.5 py-1.5 rounded-lg bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[var(--signal-warn)] font-semibold'
-                        : 'text-[var(--text-muted)]'
-                    }`}
-                  >
-                    <Clock className="w-3.5 h-3.5 shrink-0" />
-                    <span className="min-w-0">
-                      {freshness.updatedLabel}
-                      {freshness.staleNote ? ` · ${freshness.staleNote}` : ''}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(() => {
+                  const freshness = getPriceFreshness(
+                    priceEntry.checkedAt ?? priceEntry.updatedAt,
+                    lang
+                  );
+                  return (
+                    <span
+                      className={`inline-flex items-center gap-1 text-[12px] leading-snug ${
+                        freshness.tier === 'stale'
+                          ? 'px-2 py-0.5 rounded-lg bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[var(--signal-warn)] font-semibold'
+                          : 'text-[var(--text-muted)]'
+                      }`}
+                    >
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {freshness.updatedLabel}
+                        {freshness.staleNote ? ` · ${freshness.staleNote}` : ''}
+                      </span>
                     </span>
-                  </div>
-                );
-              })()}
+                  );
+                })()}
 
-              {loyalty.labels.length > 0 && (
-                <div className="inline-flex items-center max-w-full px-2.5 py-1 rounded-lg bg-[var(--signal-best-bg)] text-[12px] font-semibold text-[var(--signal-best)] truncate">
-                  <span className="truncate">{compactDiscountLabels(loyalty.labels, lang)}</span>
+                {loyalty.labels.length > 0 && (
+                  <span className="inline-flex items-center max-w-full px-2 py-0.5 rounded-lg bg-[var(--signal-best-bg)] text-[12px] font-semibold text-[var(--signal-best)] truncate">
+                    <span className="truncate">{compactDiscountLabels(loyalty.labels, lang)}</span>
+                  </span>
+                )}
+              </div>
+
+              {isTroll && (
+                <div className="px-3 py-2 rounded-xl bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-xs space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-[var(--signal-danger)] font-bold">
+                    <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.trollQuarantinedTitle}</span>
+                  </div>
+                  <p className="text-[var(--text-secondary)] leading-snug">{t.trollQuarantinedHint}</p>
+                </div>
+              )}
+
+              {isDisputed && (
+                <div className="px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs space-y-0.5">
+                  <div className="font-bold text-[var(--text-secondary)]">
+                    {lang === 'fi' ? 'Tarkista taulusta' : 'Check the sign'}
+                  </div>
+                  <p className="text-[var(--text-muted)] leading-snug">
+                    {lang === 'fi'
+                      ? 'Useampi kuski epäilee tätä hintaa. Hinta voi olla muuttunut.'
+                      : 'Drivers flagged this price as doubtful. The sign may have changed.'}
+                  </p>
+                </div>
+              )}
+
+              {item.isDetourTrap && item.detourTrapReason && !isTroll && (
+                <div className="px-3 py-2 rounded-xl bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-xs space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-[var(--signal-warn)] font-bold">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.detourTrapTitle}</span>
+                  </div>
+                  <p className="text-[var(--text-secondary)] leading-snug">{item.detourTrapReason}</p>
                 </div>
               )}
             </div>
@@ -364,8 +370,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                 </div>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                   {lang === 'fi'
-                    ? 'Ajatko tästä ohi? Ilmoita ensimmäinen tolppahinta ja ansaitse enintään 65 pistettä.'
-                    : 'Passing by? Report the first pump sign price and earn up to 65 points.'}
+                    ? 'Ajatko tästä ohi? Ilmoita ensimmäinen tolppahinta ja ansaitse pisteitä.'
+                    : 'Passing by? Report the first pump sign price to earn points.'}
                 </p>
               </div>
               <button
@@ -383,31 +389,29 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
 
           {/* Platform-Adaptive 2-Button Navigation (Apple -> Waze + Apple Maps; Android/Desktop -> Waze + Google Maps) */}
           {!onPhone && (
-          <div className="grid grid-cols-2 gap-2 pt-0.5">
-            <a
-              href={wazeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={wazePrimary ? primaryBtnCls : secondaryBtnCls}
-            >
-              <WazeIcon className="w-4 h-4 shrink-0" />
-              <span>Waze</span>
-            </a>
+            <div className="grid grid-cols-2 gap-2 pt-0.5">
+              <a
+                href={wazeUrl}
+                {...navLinkProps}
+                className={wazePrimary ? primaryBtnCls : secondaryBtnCls}
+              >
+                <WazeIcon className="w-4 h-4 shrink-0" />
+                <span>Waze</span>
+              </a>
 
-            <a
-              href={nativeMapUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={wazePrimary ? secondaryBtnCls : primaryBtnCls}
-            >
-              {apple ? (
-                <AppleMapsIcon className="w-4 h-4 shrink-0" />
-              ) : (
-                <GoogleMapsIcon className="w-4 h-4 shrink-0" />
-              )}
-              <span>{nativeMapLabel}</span>
-            </a>
-          </div>
+              <a
+                href={nativeMapUrl}
+                {...navLinkProps}
+                className={wazePrimary ? secondaryBtnCls : primaryBtnCls}
+              >
+                {apple ? (
+                  <AppleMapsIcon className="w-4 h-4 shrink-0" />
+                ) : (
+                  <GoogleMapsIcon className="w-4 h-4 shrink-0" />
+                )}
+                <span>{nativeMapLabel}</span>
+              </a>
+            </div>
           )}
           {onPhone && hasPrice && (
             <button
@@ -422,325 +426,346 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
           )}
         </section>
 
-        {/* Human Cost Breakdown + Verdict (shown once a live price exists) */}
-        {hasPrice && (
-        <section className="px-4 py-4 space-y-2.5">
+        {/* 2. All Fuel Grades (right below navigation for instant scanning) */}
+        <section className="px-4 py-3.5 space-y-2">
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="text-xs font-bold text-[var(--text-primary)]">
-              {t.costSectionTitle}
+              {t.allPumpGradesTitle}
             </h3>
-            <span className="text-[12px] text-[var(--text-muted)] truncate">
-              {carTitle(car, lang)}
-            </span>
+            <span className="text-[12px] text-[var(--text-muted)]">{t.tapToSwitchFuel}</span>
           </div>
 
-          <dl className="space-y-1 text-xs">
-            <div className="flex justify-between py-1">
-              <dt className="text-[var(--text-secondary)]">
-                {t.fuelCostRow(car.typicalFillLiters, formatPriceNum(item.effectivePrice, lang))}
-              </dt>
-              <dd className="font-telemetry font-semibold whitespace-nowrap">
-                {formatEur(item.fillCostEur, lang)}
-              </dd>
-            </div>
-            <div className="flex justify-between py-1">
-              <dt className="text-[var(--text-secondary)]">
-                {routeMode
-                  ? t.detourFuelRow(
-                      formatKm(item.detourDistanceKm, lang),
-                      formatDecimal(getEffectiveConsumption(car), 1, lang)
-                    )
-                  : t.roundTripRow(
-                      formatKm(item.detourDistanceKm, lang),
-                      formatDecimal(getEffectiveConsumption(car), 1, lang)
-                    )}
-              </dt>
-              <dd className="font-telemetry font-semibold text-[var(--signal-warn)] whitespace-nowrap">
-                +{formatEur(item.detourFuelCostEur, lang)}
-              </dd>
-            </div>
-            {item.detourTimeCostEur > 0 && (
-              <div className="flex justify-between py-1">
-                <dt className="text-[var(--text-secondary)]">
-                  {t.driveTimeRow(item.detourMinutes, formatEur(car.hourlyTimeValueEur, lang))}
-                </dt>
-                <dd className="font-telemetry font-semibold text-[var(--text-secondary)] whitespace-nowrap">
-                  +{formatEur(item.detourTimeCostEur, lang)}
-                </dd>
-              </div>
-            )}
-            <div className="flex justify-between pt-2 mt-1 border-t border-[var(--border-subtle)] text-sm font-bold">
-              <dt>{t.trueTotalRow}</dt>
-              <dd className="font-telemetry whitespace-nowrap">
-                {formatEur(item.trueTotalCostEur, lang)}
-              </dd>
-            </div>
-          </dl>
-
-          {!isTroll && antiTroll.medianOf === 'local' && (
-            <div
-              className={`px-3 py-2 rounded-lg text-xs font-semibold ${
-                savesClearly
-                  ? 'bg-[var(--signal-best-bg)] text-[var(--signal-best)]'
-                  : costsMoreClearly
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
-                  : 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'
-              }`}
-            >
-              {savesClearly
-                ? t.verdictSaves(formatEur(deltaEur, lang))
-                : costsMoreClearly
-                ? t.verdictCostsMore(formatEur(Math.abs(deltaEur), lang))
-                : t.verdictAverage}
-            </div>
-          )}
-        </section>
-        )}
-
-        {/* Calm Price Verification Strip + King of the Pump Turf Strip */}
-        <section className="px-4 py-3.5 space-y-2.5">
-          {hasPrice && priceEntry && (
-            <>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold min-w-0">
-                  {isTroll ? (
-                    <ShieldAlert className="w-4 h-4 text-[var(--signal-danger)] shrink-0" />
-                  ) : isCaution ? (
-                    <AlertTriangle className="w-4 h-4 text-[var(--signal-warn)] shrink-0" />
-                  ) : (
-                    <ShieldCheck className="w-4 h-4 text-[var(--signal-best)] shrink-0" />
-                  )}
-                  <span className="truncate">
-                    {isTroll
-                      ? t.trollQuarantinedTitle
-                      : isCaution
-                      ? t.cautionPriceTitle
-                      : t.verifiedPriceTitle}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)] shrink-0">
-                  {priceEntry.photoVerified && (
-                    <span className="inline-flex items-center gap-1 text-[var(--signal-best)] font-semibold">
-                      <Camera className="w-3 h-3" />
-                      <span>{t.photoOcrBadge}</span>
-                    </span>
-                  )}
-                  <span>
-                    {formatRelativeTime(priceEntry.checkedAt ?? priceEntry.updatedAt, lang)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--text-secondary)]">
-                <span className="truncate">
-                  {comparison && (
-                    <span className="font-telemetry font-semibold text-[var(--text-primary)]">
-                      {comparison}
-                    </span>
-                  )}
-                  {comparison && priceOrigin && ' · '}
-                  {priceOrigin}
-                </span>
-                <span className="font-telemetry text-[12px] text-[var(--text-muted)] shrink-0">
-                  {antiTroll.score}/100
-                </span>
-              </div>
-
-              {(isTroll || isCaution) && (
-                <div className="space-y-1.5 pt-0.5">
-                  <div className="h-1.5 w-full rounded-full bg-[var(--bg-subtle)] overflow-hidden">
-                    <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${antiTroll.score}%`,
-                        backgroundColor: isTroll ? 'var(--signal-danger)' : 'var(--signal-warn)',
-                      }}
-                    />
-                  </div>
-                  {antiTroll.reasons.map((reason) => (
-                    <p key={reason} className="text-[12px] text-[var(--text-muted)]">
-                      • {reason}
-                    </p>
-                  ))}
-                </div>
-              )}
-
-              {isOwnPrice && (
-                <p className="text-[12px] text-[var(--text-muted)]">
-                  {lang === 'fi'
-                    ? 'Tämä on oma ilmoituksesi. Muut kuljettajat voivat vahvistaa sen.'
-                    : 'This is your own report. Other drivers can confirm it.'}
-                </p>
-              )}
-
-              {!onPhone && (
-                <div className="pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => onOpenReport(station.id)}
-                    className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 rounded-xl text-xs font-bold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] cursor-pointer transition-colors"
-                  >
-                    <PencilLine className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
-                    <span>{lang === 'fi' ? 'Tarkista hinnat' : 'Check prices'}</span>
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* King of the Pump / Station Mayor Turf Strip */}
-          {mayor && (
-            <div className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
-              <div className="flex items-center gap-2 min-w-0">
-                <RankCrest tier={mayor.mayorTier.id} size={24} />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1 text-xs font-bold text-[var(--text-primary)]">
-                    <Crown size={12} weight="fill" className="text-[var(--signal-gold)] shrink-0" />
-                    <span className="truncate">
-                      {mayor.isUserMayor
-                        ? lang === 'fi'
-                          ? 'Hallitset tätä asemaa!'
-                          : 'You rule this station!'
-                        : mayor.isUnclaimed
-                        ? lang === 'fi'
-                          ? 'Aseman kruunu vapaa'
-                          : 'Station Crown unclaimed'
-                        : lang === 'fi'
-                        ? `Aseman kuningas: ${mayor.mayorTier.nameFi}-tason kuski`
-                        : `Station King: ${mayor.mayorTier.nameEn} driver`}
-                    </span>
-                  </div>
-                  <div className="text-[12px] text-[var(--text-muted)]">
-                    {mayor.isUserMayor
-                      ? lang === 'fi'
-                        ? `${mayor.mayorUpdates} ${mayor.mayorUpdates === 1 ? 'päivitys' : 'päivitystä'} · puolusta kruunuasi`
-                        : `${mayor.mayorUpdates} ${mayor.mayorUpdates === 1 ? 'update' : 'updates'} · defend your crown`
-                      : mayor.isUnclaimed
-                      ? lang === 'fi'
-                        ? 'Eniten päivityksiä tehnyt saa kruunun'
-                        : 'The most updates win the crown'
-                      : lang === 'fi'
-                      ? `${mayor.mayorUpdates} ${mayor.mayorUpdates === 1 ? 'päivitys' : 'päivitystä'} · ${mayor.updatesNeededToClaim} lisää kruunuun`
-                      : `${mayor.mayorUpdates} ${mayor.mayorUpdates === 1 ? 'update' : 'updates'} · ${mayor.updatesNeededToClaim} more to take the crown`}
-                  </div>
-                </div>
-              </div>
-
-              {!mayor.isUserMayor && (
+          <div className="grid grid-cols-2 gap-1.5">
+            {(Object.keys(FUEL_LABELS) as FuelType[]).map((f) => {
+              const entry = station.prices[f];
+              const isActive = f === item.fuelType;
+              return (
                 <button
+                  key={f}
                   type="button"
-                  onClick={() => onOpenReport(station.id)}
-                  className="px-2.5 h-7 rounded-lg text-[12px] font-bold bg-[var(--accent-primary-soft)] text-[var(--accent-text)] border border-[var(--accent-primary)]/35 hover:brightness-110 transition cursor-pointer shrink-0"
+                  disabled={!entry}
+                  onClick={() => entry && onSelectFuelType(f)}
+                  aria-pressed={isActive}
+                  className={`flex items-center justify-between px-3 h-10 rounded-lg text-xs border transition-colors ${
+                    isActive
+                      ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)] font-bold cursor-pointer'
+                      : entry
+                      ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer'
+                      : 'bg-[var(--bg-elevated)]/40 border-[var(--border-subtle)]/60 text-[var(--text-muted)] opacity-55 cursor-not-allowed'
+                  }`}
                 >
-                  {mayor.isUnclaimed
-                    ? lang === 'fi'
-                      ? 'Lunasta'
-                      : 'Claim'
-                    : lang === 'fi'
-                    ? 'Haasta'
-                    : 'Challenge'}
+                  <span className="font-semibold">{FUEL_LABELS[f].short}</span>
+                  <span className="font-telemetry font-bold">
+                    {entry ? `${formatPriceNum(entry.price, lang)} €` : '—'}
+                  </span>
                 </button>
-              )}
-            </div>
-          )}
+              );
+            })}
+          </div>
         </section>
 
-        {/* Interactive All Pump Grades + Station Services */}
-        <section className="px-4 py-4 space-y-4">
-          <div className="space-y-2">
+        {/* 3. Compact Total Cost Breakdown (single clear verdict, never conflicting with detour trap) */}
+        {hasPrice && (
+          <section className="px-4 py-3.5 space-y-2">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-xs font-bold text-[var(--text-primary)]">
-                {t.allPumpGradesTitle}
+                {t.costSectionTitle}
               </h3>
-              <span className="text-[12px] text-[var(--text-muted)]">{t.tapToSwitchFuel}</span>
+              <span className="text-[12px] text-[var(--text-muted)] truncate">
+                {carTitle(car, lang)}
+              </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              {(Object.keys(FUEL_LABELS) as FuelType[]).map((f) => {
-                const entry = station.prices[f];
-                const isActive = f === item.fuelType;
-                return (
-                  <button
-                    key={f}
-                    type="button"
-                    disabled={!entry}
-                    onClick={() => entry && onSelectFuelType(f)}
-                    aria-pressed={isActive}
-                    className={`flex items-center justify-between px-3 h-10 rounded-lg text-xs border transition-colors ${
-                      isActive
-                        ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)] font-bold cursor-pointer'
-                        : entry
-                        ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer'
-                        : 'bg-[var(--bg-elevated)]/40 border-[var(--border-subtle)]/60 text-[var(--text-muted)] opacity-55 cursor-not-allowed'
-                    }`}
-                  >
-                    <span className="font-semibold">{FUEL_LABELS[f].short}</span>
-                    <span className="font-telemetry font-bold">
-                      {entry ? `${formatPriceNum(entry.price, lang)} €` : '—'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="text-xs font-bold text-[var(--text-primary)]">
-                {t.stationPerksTitle}
-              </h4>
-              <button
-                type="button"
-                onClick={() => setEditingPerks((v) => !v)}
-                className="text-[12px] font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
-              >
-                {editingPerks ? t.doneLabel : t.verifyPerks}
-              </button>
-            </div>
-
-            {editingPerks ? (
-              <div className="space-y-2">
-                <p className="text-[12px] text-[var(--text-muted)]">{t.perksEditHint}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {(Object.keys(PERK_META) as StationPerk[]).map((perk) => {
-                    const active = station.perks.includes(perk);
-                    return (
-                      <button
-                        key={perk}
-                        type="button"
-                        aria-pressed={active}
-                        disabled={busy}
-                        onClick={() => void run(onToggleStationPerk(station.id, perk))}
-                        className={`inline-flex items-center gap-1 px-2.5 h-7 rounded-lg text-[12px] font-semibold border transition-colors cursor-pointer disabled:opacity-60 ${
-                          active
-                            ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border-[var(--btn-primary-bg)]'
-                            : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {active && <Check className="w-3 h-3" />}
-                        <span>{t.perkLabels[perk]}</span>
-                      </button>
-                    );
-                  })}
+            <dl className="space-y-0.5 text-xs">
+              <div className="flex justify-between py-0.5">
+                <dt className="text-[var(--text-secondary)]">
+                  {t.fuelCostRow(car.typicalFillLiters, formatPriceNum(item.effectivePrice, lang))}
+                </dt>
+                <dd className="font-telemetry font-semibold whitespace-nowrap">
+                  {formatEur(item.fillCostEur, lang)}
+                </dd>
+              </div>
+              <div className="flex justify-between py-0.5">
+                <dt className="text-[var(--text-secondary)]">
+                  {routeMode
+                    ? t.detourFuelRow(
+                        formatKm(item.detourDistanceKm, lang),
+                        formatDecimal(getEffectiveConsumption(car), 1, lang)
+                      )
+                    : t.roundTripRow(
+                        formatKm(item.detourDistanceKm, lang),
+                        formatDecimal(getEffectiveConsumption(car), 1, lang)
+                      )}
+                </dt>
+                <dd className="font-telemetry font-semibold text-[var(--signal-warn)] whitespace-nowrap">
+                  +{formatEur(item.detourFuelCostEur, lang)}
+                </dd>
+              </div>
+              {item.detourTimeCostEur > 0 && (
+                <div className="flex justify-between py-0.5">
+                  <dt className="text-[var(--text-secondary)]">
+                    {t.driveTimeRow(item.detourMinutes, formatEur(car.hourlyTimeValueEur, lang))}
+                  </dt>
+                  <dd className="font-telemetry font-semibold text-[var(--text-secondary)] whitespace-nowrap">
+                    +{formatEur(item.detourTimeCostEur, lang)}
+                  </dd>
                 </div>
+              )}
+              <div className="flex justify-between pt-2 mt-1 border-t border-[var(--border-subtle)] text-sm font-bold">
+                <dt>{t.trueTotalRow}</dt>
+                <dd className="font-telemetry whitespace-nowrap">
+                  {formatEur(item.trueTotalCostEur, lang)}
+                </dd>
               </div>
-            ) : station.perks.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                {station.perks.map((p) => (
-                  <span
-                    key={p}
-                    className="inline-flex items-center px-2.5 py-1 rounded-lg text-[12px] font-medium bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-secondary)]"
-                  >
-                    {t.perkLabels[p]}
-                  </span>
-                ))}
+            </dl>
+
+            {!isTroll && !item.isDetourTrap && antiTroll.medianOf === 'local' && (
+              <div
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                  savesClearly
+                    ? 'bg-[var(--signal-best-bg)] text-[var(--signal-best)]'
+                    : costsMoreClearly
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                    : 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'
+                }`}
+              >
+                {savesClearly
+                  ? t.verdictSaves(formatEur(deltaEur, lang))
+                  : costsMoreClearly
+                  ? t.verdictCostsMore(formatEur(Math.abs(deltaEur), lang))
+                  : t.verdictAverage}
               </div>
-            ) : (
-              <p className="text-xs text-[var(--text-muted)]">{t.noPerksListed}</p>
             )}
+          </section>
+        )}
+
+        {/* 4. Station Perks & Services */}
+        <section className="px-4 py-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-xs font-bold text-[var(--text-primary)]">
+              {t.stationPerksTitle}
+            </h4>
+            <button
+              type="button"
+              onClick={() => setEditingPerks((v) => !v)}
+              className="text-[12px] font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
+            >
+              {editingPerks ? t.doneLabel : t.verifyPerks}
+            </button>
           </div>
+
+          {editingPerks ? (
+            <div className="space-y-2">
+              <p className="text-[12px] text-[var(--text-muted)]">{t.perksEditHint}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {(Object.keys(PERK_META) as StationPerk[]).map((perk) => {
+                  const active = station.perks.includes(perk);
+                  return (
+                    <button
+                      key={perk}
+                      type="button"
+                      aria-pressed={active}
+                      disabled={busy}
+                      onClick={() => void run(onToggleStationPerk(station.id, perk))}
+                      className={`inline-flex items-center gap-1 px-2.5 h-7 rounded-lg text-[12px] font-semibold border transition-colors cursor-pointer disabled:opacity-60 ${
+                        active
+                          ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border-[var(--btn-primary-bg)]'
+                          : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {active && <Check className="w-3 h-3" />}
+                      <span>{t.perkLabels[perk]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : station.perks.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {station.perks.map((p) => (
+                <span
+                  key={p}
+                  className="inline-flex items-center px-2.5 py-1 rounded-lg text-[12px] font-medium bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-secondary)]"
+                >
+                  {t.perkLabels[p]}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-[var(--text-muted)]">{t.noPerksListed}</p>
+          )}
         </section>
+
+        {/* 5. Collapsible Trust & Station Crown Details (calm 1-line summary by default) */}
+        {(hasPrice || mayor) && (
+          <section className="px-4 py-1.5">
+            <button
+              type="button"
+              onClick={() => setShowDetails((v) => !v)}
+              aria-expanded={showDetails}
+              className="w-full flex items-center justify-between gap-2 min-h-[44px] text-left cursor-pointer"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {hasPrice && priceEntry ? (
+                  <>
+                    {isTroll ? (
+                      <ShieldAlert className="w-4 h-4 text-[var(--signal-danger)] shrink-0" />
+                    ) : isCaution ? (
+                      <AlertTriangle className="w-4 h-4 text-[var(--signal-warn)] shrink-0" />
+                    ) : (
+                      <ShieldCheck className="w-4 h-4 text-[var(--signal-best)] shrink-0" />
+                    )}
+                    <span className="text-xs font-semibold text-[var(--text-secondary)] truncate">
+                      {isTroll
+                        ? t.trollQuarantinedTitle
+                        : isCaution
+                        ? t.cautionPriceTitle
+                        : t.verifiedPriceTitle}
+                      {' · '}
+                      <span className="font-telemetry">{antiTroll.score}/100</span>
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-xs font-semibold text-[var(--text-secondary)] truncate">
+                    {lang === 'fi' ? 'Aseman kruunu ja tiedot' : 'Station crown & details'}
+                  </span>
+                )}
+                {mayor?.isUserMayor && (
+                  <Crown size={13} weight="fill" className="text-[var(--signal-gold)] shrink-0" />
+                )}
+              </div>
+
+              <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--text-muted)] shrink-0">
+                <span>
+                  {showDetails
+                    ? lang === 'fi'
+                      ? 'Piilota'
+                      : 'Hide'
+                    : lang === 'fi'
+                    ? 'Lisätiedot'
+                    : 'Details'}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${showDetails ? 'rotate-180' : ''}`}
+                />
+              </span>
+            </button>
+
+            {showDetails && (
+              <div className="pt-3 space-y-3">
+                {hasPrice && priceEntry && (
+                  <div className="space-y-2 text-[12px]">
+                    <div className="flex items-center justify-between gap-2 text-[var(--text-secondary)]">
+                      <span className="truncate">
+                        {comparison && (
+                          <span className="font-telemetry font-semibold text-[var(--text-primary)]">
+                            {comparison}
+                          </span>
+                        )}
+                        {comparison && priceOrigin && ' · '}
+                        {priceOrigin}
+                      </span>
+                      <div className="flex items-center gap-1.5 text-[var(--text-muted)] shrink-0">
+                        {priceEntry.photoVerified && (
+                          <span className="inline-flex items-center gap-1 text-[var(--signal-best)] font-semibold">
+                            <Camera className="w-3 h-3" />
+                            <span>{t.photoOcrBadge}</span>
+                          </span>
+                        )}
+                        <span>
+                          {formatRelativeTime(priceEntry.checkedAt ?? priceEntry.updatedAt, lang)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="h-1.5 w-full rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${antiTroll.score}%`,
+                          backgroundColor: isTroll
+                            ? 'var(--signal-danger)'
+                            : isCaution
+                            ? 'var(--signal-warn)'
+                            : 'var(--signal-best)',
+                        }}
+                      />
+                    </div>
+
+                    {antiTroll.reasons.map((reason) => (
+                      <p key={reason} className="text-[var(--text-muted)] leading-snug">
+                        • {reason}
+                      </p>
+                    ))}
+
+                    {isOwnPrice && (
+                      <p className="text-[var(--text-muted)] leading-snug">
+                        {lang === 'fi'
+                          ? 'Tämä on oma ilmoituksesi. Muut kuljettajat voivat vahvistaa sen.'
+                          : 'This is your own report. Other drivers can confirm it.'}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {mayor && (
+                  <div className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <RankCrest tier={mayor.mayorTier.id} size={22} />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1 text-xs font-bold text-[var(--text-primary)]">
+                          <Crown size={12} weight="fill" className="text-[var(--signal-gold)] shrink-0" />
+                          <span className="truncate">
+                            {mayor.isUserMayor
+                              ? lang === 'fi'
+                                ? 'Hallitset tätä asemaa!'
+                                : 'You rule this station!'
+                              : mayor.isUnclaimed
+                              ? lang === 'fi'
+                                ? 'Aseman kruunu vapaa'
+                                : 'Station Crown unclaimed'
+                              : lang === 'fi'
+                              ? `Aseman kuningas: ${mayor.mayorTier.nameFi}-tason kuski`
+                              : `Station King: ${mayor.mayorTier.nameEn} driver`}
+                          </span>
+                        </div>
+                        <div className="text-[12px] text-[var(--text-muted)]">
+                          {mayor.isUserMayor
+                            ? lang === 'fi'
+                              ? `${mayor.mayorUpdates} ${mayor.mayorUpdates === 1 ? 'päivitys' : 'päivitystä'} · puolusta kruunuasi`
+                              : `${mayor.mayorUpdates} ${mayor.mayorUpdates === 1 ? 'update' : 'updates'} · defend your crown`
+                            : mayor.isUnclaimed
+                            ? lang === 'fi'
+                              ? 'Eniten päivityksiä tehnyt saa kruunun'
+                              : 'The most updates win the crown'
+                            : lang === 'fi'
+                            ? `${mayor.mayorUpdates} ${mayor.mayorUpdates === 1 ? 'päivitys' : 'päivitystä'} · ${mayor.updatesNeededToClaim} lisää kruunuun`
+                            : `${mayor.mayorUpdates} ${mayor.mayorUpdates === 1 ? 'update' : 'updates'} · ${mayor.updatesNeededToClaim} more to take the crown`}
+                        </div>
+                      </div>
+                    </div>
+
+                    {!mayor.isUserMayor && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenReport(station.id)}
+                        className="px-2.5 h-7 rounded-lg text-[12px] font-bold bg-[var(--accent-primary-soft)] text-[var(--accent-text)] border border-[var(--accent-primary)]/35 hover:brightness-110 transition cursor-pointer shrink-0"
+                      >
+                        {mayor.isUnclaimed
+                          ? lang === 'fi'
+                            ? 'Lunasta'
+                            : 'Claim'
+                          : lang === 'fi'
+                          ? 'Haasta'
+                          : 'Challenge'}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
       {/* Pinned Bottom Action Footer */}
@@ -753,8 +778,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
             </button>
             <a
               href={wazePrimary ? wazeUrl : nativeMapUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              {...navLinkProps}
               className={`flex-1 h-12 ${primaryBtnCls}`}
             >
               <NavigationArrow size={17} weight="fill" className="shrink-0" />

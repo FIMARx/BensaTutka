@@ -120,12 +120,53 @@ export function isAppleDevice(): boolean {
   return detectDeviceNavPlatform() === 'apple';
 }
 
-export function getWazeNavigationUrl(lat: number, lng: number): string {
-  return `https://waze.com/ul?ll=${lat.toFixed(6)},${lng.toFixed(6)}&navigate=yes`;
+export function isMobileDevice(
+  userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : '',
+  platform = typeof navigator !== 'undefined' ? navigator.platform : '',
+  maxTouchPoints = typeof navigator !== 'undefined' ? navigator.maxTouchPoints ?? 0 : 0
+): boolean {
+  const ua = userAgent.toLowerCase();
+  return (
+    ua.includes('android') ||
+    /iphone|ipad|ipod/.test(ua) ||
+    (platform === 'MacIntel' && maxTouchPoints > 1)
+  );
 }
 
-export function getGoogleMapsNavigationUrl(lat: number, lng: number, name: string): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}&destination_place_id=&travelmode=driving&query=${encodeURIComponent(name)}`;
+/**
+ * On mobile, omitting target="_blank" lets Android intents and iOS Universal Links
+ * hand straight off to the native Waze / Google Maps / Apple Maps app instead of opening a web tab.
+ */
+export function getNavLinkProps(mobile = isMobileDevice()): { target?: '_blank'; rel?: string } {
+  return mobile ? {} : { target: '_blank', rel: 'noopener noreferrer' };
+}
+
+export function getWazeNavigationUrl(
+  lat: number,
+  lng: number,
+  platform: DeviceNavPlatform = detectDeviceNavPlatform()
+): string {
+  const coords = `${lat.toFixed(6)},${lng.toFixed(6)}`;
+  const webUrl = `https://waze.com/ul?ll=${coords}&navigate=yes`;
+  if (platform === 'android') {
+    return `intent://?ll=${coords}&navigate=yes#Intent;scheme=waze;package=com.waze;S.browser_fallback_url=${encodeURIComponent(webUrl)};end`;
+  }
+  return webUrl;
+}
+
+export function getGoogleMapsNavigationUrl(
+  lat: number,
+  lng: number,
+  name: string,
+  platform: DeviceNavPlatform = detectDeviceNavPlatform()
+): string {
+  const coords = `${lat.toFixed(6)},${lng.toFixed(6)}`;
+  const query = `api=1&destination=${coords}&travelmode=driving&query=${encodeURIComponent(name)}`;
+  const webUrl = `https://www.google.com/maps/dir/?${query}`;
+  if (platform === 'android') {
+    return `intent://www.google.com/maps/dir/?${query}#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=${encodeURIComponent(webUrl)};end`;
+  }
+  return webUrl;
 }
 
 export function getAppleMapsNavigationUrl(lat: number, lng: number, name: string): string {

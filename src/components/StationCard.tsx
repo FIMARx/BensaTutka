@@ -18,6 +18,7 @@ import {
 } from '../engine/stationDisplay';
 import {
   getNativeMapsNavigationUrl,
+  getNavLinkProps,
   getWazeNavigationUrl,
   isAppleDevice,
 } from '../services/externalGeo';
@@ -69,6 +70,7 @@ export const StationCard: React.FC<StationCardProps> = ({
       : null;
 
   const apple = isAppleDevice();
+  const navLinkProps = getNavLinkProps();
   const nativeMapLabel = apple ? 'Apple Maps' : 'Google Maps';
   const quickNavUrl =
     navApp === 'waze'
@@ -306,8 +308,7 @@ export const StationCard: React.FC<StationCardProps> = ({
             {!isTroll && !showInlineNav && (
               <a
                 href={quickNavUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+                {...navLinkProps}
                 aria-label={t.navigateAria(station.name)}
                 title={`${t.driveThere} (${navApp === 'waze' ? 'Waze' : nativeMapLabel})`}
                 className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--btn-primary-bg)] text-[var(--text-primary)] hover:text-[var(--btn-primary-fg)] border border-[var(--border-subtle)] transition-colors shrink-0"
@@ -324,8 +325,7 @@ export const StationCard: React.FC<StationCardProps> = ({
         <div className="px-4 pb-3.5 pt-0.5 flex items-center gap-2">
           <a
             href={getWazeNavigationUrl(station.lat, station.lng)}
-            target="_blank"
-            rel="noopener noreferrer"
+            {...navLinkProps}
             className="flex-1 inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-lg text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] transition-colors"
           >
             <WazeIcon className="w-3.5 h-3.5" />
@@ -333,8 +333,7 @@ export const StationCard: React.FC<StationCardProps> = ({
           </a>
           <a
             href={getNativeMapsNavigationUrl(station.lat, station.lng, station.name)}
-            target="_blank"
-            rel="noopener noreferrer"
+            {...navLinkProps}
             className="flex-1 inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-lg text-xs font-bold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] transition-colors whitespace-nowrap"
           >
             {apple ? (

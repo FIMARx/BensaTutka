@@ -2956,10 +2956,10 @@ export function App() {
           className={
             layout === 'phone'
               ? showsMap
-                ? 'absolute inset-0'
+                ? 'absolute inset-0 isolate z-0'
                 : 'hidden'
               : isWide || showsMap
-              ? 'flex flex-1 relative min-w-0'
+              ? 'flex flex-1 relative min-w-0 isolate z-0'
               : 'hidden'
           }
           onPointerDownCapture={() => {

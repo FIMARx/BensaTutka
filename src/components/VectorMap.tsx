@@ -1167,7 +1167,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
 
   return (
     <div
-      className={`relative w-full h-full overflow-hidden bg-[var(--bg-canvas)] ${
+      className={`relative isolate w-full h-full overflow-hidden bg-[var(--bg-canvas)] ${
         resolvedTheme === 'dark' ? 'bt-map--dark' : ''
       }`}
       style={coverStyle(cover)}
