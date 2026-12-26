@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startLocating } from './locationFlow';
+import { queryLocationPermission, startLocating } from './locationFlow';
 
 interface PendingCall {
   ok: PositionCallback;
@@ -120,5 +120,26 @@ describe('startLocating', () => {
     t.fix(0);
     expect(t.onPosition).not.toHaveBeenCalled();
     expect(t.onGiveUp).not.toHaveBeenCalled();
+  });
+});
+
+describe('queryLocationPermission', () => {
+  it('returns granted, prompt, or denied when the Permissions API answers', async () => {
+    for (const state of ['granted', 'prompt', 'denied'] as const) {
+      const permissions = {
+        query: vi.fn(async () => ({ state }) as PermissionStatus),
+      };
+      expect(await queryLocationPermission(permissions)).toBe(state);
+    }
+  });
+
+  it('returns unknown when the Permissions API is missing or throws', async () => {
+    expect(await queryLocationPermission(undefined)).toBe('unknown');
+    const broken = {
+      query: vi.fn(async () => {
+        throw new Error('unsupported');
+      }),
+    };
+    expect(await queryLocationPermission(broken)).toBe('unknown');
   });
 });

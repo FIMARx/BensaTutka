@@ -112,7 +112,7 @@ import {
 } from './services/bensatutkaDb';
 import { STORAGE_KEYS, localStore } from './services/storage';
 import { estimateOneWayMinutes, getCleanStationTitle } from './engine/stationDisplay';
-import { startLocating } from './engine/locationFlow';
+import { queryLocationPermission, startLocating } from './engine/locationFlow';
 import { stationLink } from './engine/appAddress';
 import { NOT_COVERED, type MapCover } from './engine/mapCover';
 import { sheetHeights, type SheetStop } from './engine/sheetSnap';
@@ -932,12 +932,21 @@ export function App() {
           }
         },
         onGiveUp: async (reason) => {
+          const perm = await queryLocationPermission(navigator.permissions);
+          if (!active || hasGps) return;
           if (interactive && reason === 'denied') {
             setLocationMode('fallback');
-            say(
-              'Sijaintilupa on estetty. Salli sijainti selaimen tai puhelimen asetuksista.',
-              'Location permission is blocked. Allow location in your browser or phone settings.'
-            );
+            if (perm === 'granted') {
+              say(
+                'Sivusto on sallittu, mutta puhelimen asetukset estävät sijainnin. Tarkista Puhelimen asetukset → Sovellukset → Selain → Luvat → Sijainti.',
+                'This site is allowed, but phone settings block location for this browser. Check Phone Settings → Apps → Browser → Permissions → Location.'
+              );
+            } else {
+              say(
+                'Sijaintilupa on estetty selaimessa. Napauta osoiterivin kuvaketta ja salli sijainti.',
+                'Location is blocked in this browser. Tap the icon in the address bar and allow Location.'
+              );
+            }
             return;
           }
           const approx = await fetchApproximateFinlandLocation();
@@ -955,10 +964,10 @@ export function App() {
           } else {
             setLocationMode('fallback');
             if (interactive) {
-              if (reason === 'unavailable' || reason === 'timeout') {
+              if (reason === 'unavailable' || reason === 'timeout' || perm === 'granted') {
                 say(
-                  'Sijaintia ei saatu — tarkista että puhelimen sijaintipalvelut ovat päällä.',
-                  'Could not get your location — check that Location Services are enabled on your device.'
+                  'GPS-signaalia ei saatu — tarkista että puhelimen Sijainti on päällä.',
+                  'Could not get a GPS fix — check that your phone Location toggle is ON.'
                 );
               } else {
                 say(
@@ -978,11 +987,39 @@ export function App() {
     [ensureLocalStationsNear, say]
   );
 
-  // Automatically detect user location on startup
+  // Auto-locate on startup ONLY when permission is already granted; calling getCurrentPosition
+  // without a user gesture triggers Chrome's Quiet UI and suppresses the permission prompt.
   useEffect(() => {
-    locateUser(false);
-    return () => stopLocatingRef.current();
-  }, [locateUser]);
+    let cancelled = false;
+    stopLocatingRef.current = () => {
+      cancelled = true;
+    };
+    void (async () => {
+      const perm = await queryLocationPermission(navigator.permissions);
+      if (cancelled) return;
+      if (perm === 'granted') {
+        locateUser(false);
+        return;
+      }
+      const approx = await fetchApproximateFinlandLocation();
+      if (cancelled) return;
+      if (approx) {
+        setLocationMode('approx');
+        setLocationPlace(approx.place);
+        setUserLocation({ lat: approx.lat, lng: approx.lng });
+        if (!viewTakenRef.current) {
+          setFocusTarget({ lat: approx.lat, lng: approx.lng, zoom: 11.6, ts: Date.now() });
+        }
+        void ensureLocalStationsNear(approx.lat, approx.lng);
+      } else {
+        setLocationMode('fallback');
+      }
+    })();
+    return () => {
+      cancelled = true;
+      stopLocatingRef.current();
+    };
+  }, [locateUser, ensureLocalStationsNear]);
 
   const handleRequestGps = () => {
     setSearchAreaOverride(null);

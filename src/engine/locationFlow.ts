@@ -11,6 +11,24 @@ export type LocationFailReason =
   | 'unanswered'
   | 'unsupported';
 
+export type LocationPermissionState = 'granted' | 'prompt' | 'denied' | 'unknown';
+
+/** Reads browser geolocation permission without triggering a prompt; safe on Safari 15.4. */
+export async function queryLocationPermission(
+  permissions?: Pick<Permissions, 'query'>
+): Promise<LocationPermissionState> {
+  if (!permissions?.query) return 'unknown';
+  try {
+    const status = await permissions.query({ name: 'geolocation' as PermissionName });
+    if (status.state === 'granted' || status.state === 'prompt' || status.state === 'denied') {
+      return status.state;
+    }
+  } catch {
+    // Older browsers (e.g. Safari 15.4) or restricted contexts reject geolocation permission queries
+  }
+  return 'unknown';
+}
+
 const PERMISSION_DENIED = 1;
 const TIMEOUT = 3;
 
