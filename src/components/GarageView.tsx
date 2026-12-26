@@ -511,7 +511,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
         <div className="px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] leading-relaxed">
           {!hasPrice ? (
             fi ? (
-              'Ilmoita lähiaseman tolppahinta nähdäksesi 10 km kiertotien todellisen kannattavuusrajan.'
+              'Ilmoita lähiaseman tolppahinta, niin näet 10 km:n kiertotien kannattavuusrajan.'
             ) : (
               'Report a nearby pump price to calculate your exact 10 km round-trip detour break-even.'
             )

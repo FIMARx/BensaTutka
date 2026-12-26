@@ -392,7 +392,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
           <div className="grid grid-cols-2 gap-1.5">
             {(
               [
-                { id: 's_group', label: 'S-Ryhmä' },
+                { id: 's_group', label: 'S-ryhmä' },
                 { id: 'neste_plussa', label: 'K-Plussa + Neste' },
                 { id: 'apps_only', label: fi ? 'Vain sovellukset' : 'Apps only' },
                 { id: 'autoliitto', label: 'Autoliitto' },
@@ -491,7 +491,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                   ? 'S-Bonus ja K-Plussa mukana hinnoissa'
                   : 'Includes S-Bonus cashback & K-Plussa points'
                 : fi
-                ? 'Vain välittömät tolppaalennukset (St1 Way, Neste, SEO)'
+                ? 'Vain välittömät tolppa-alennukset (St1 Way, Neste, SEO)'
                 : 'Instant pump discounts only (St1 Way, Neste, SEO)'}
             </div>
           </div>

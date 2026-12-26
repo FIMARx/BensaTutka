@@ -652,7 +652,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </h3>
           </div>
           <span className="text-[12px] font-semibold text-[var(--accent-text)]">
-            {fi ? 'Päivitä & tienaa' : 'Update to earn'}
+            {fi ? 'Päivitä ja ansaitse' : 'Update to earn'}
           </span>
         </div>
 
@@ -679,7 +679,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       <div className="inline-flex items-center gap-1 text-[12px] text-[var(--signal-warn)] font-medium">
                         <Clock size={11} weight="bold" />
                         <span>
-                          {freshness ? freshness.relative : fi ? 'Ei hintaa vielä' : 'No price yet'} ·{' '}
+                          {freshness ? freshness.relative : fi ? 'Ei vielä hintaa' : 'No price yet'} ·{' '}
                           {formatKm(item.distanceKm, lang)}
                         </span>
                       </div>
@@ -747,10 +747,10 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             <span>
               {myLeague.lastWeekOutcome === 'promoted'
                 ? fi
-                  ? 'Nousit ylempään liigaan viime viikolta!'
+                  ? 'Nousit ylempään liigaan!'
                   : 'You were promoted from last week’s group!'
                 : fi
-                ? 'Putosit liigaa alemmas viime viikolta — kerää pisteitä nousuun!'
+                ? 'Putosit yhden liigan alemmas — kerää pisteitä nousuun!'
                 : 'You moved down a league last week — earn points to climb back!'}
             </span>
           </div>
@@ -985,7 +985,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             {leaderboard.length === 0 ? (
               <div className="px-4 py-6 text-center space-y-1">
                 <div className="text-xs font-semibold text-[var(--text-primary)]">
-                  {fi ? 'Ei päivityksiä vielä tällä viikolla' : 'No updates yet this week'}
+                  {fi ? 'Tällä viikolla ei ole vielä päivityksiä' : 'No updates yet this week'}
                 </div>
                 <p className="text-[12px] text-[var(--text-muted)]">
                   {fi

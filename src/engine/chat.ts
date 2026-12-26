@@ -190,11 +190,11 @@ export function describeChatError(code: string, lang: Language, mutedUntil?: str
       return fi ? 'Olet jo ilmiantanut tämän viestin.' : 'You already reported this message.';
     case 'invalid_poll':
       return fi
-        ? 'Kyselyssä on oltava otsikko ja vähintään 2 vaihtoehtoa.'
+        ? 'Kyselyssä on oltava kysymys ja vähintään kaksi vaihtoehtoa.'
         : 'A poll needs a question and at least 2 options.';
     case 'no_answer':
       return fi
-        ? 'Ei yhteyttä — viesti odottaa ja lähtee automaattisesti kun yhteys palaa.'
+        ? 'Ei yhteyttä — viesti odottaa ja lähtee automaattisesti, kun yhteys palaa.'
         : 'Offline — message is queued and will send automatically when reconnected.';
     default:
       return fi

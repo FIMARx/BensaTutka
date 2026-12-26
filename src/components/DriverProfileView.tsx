@@ -215,11 +215,11 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
     if (res.ok) {
       setReporting(false);
       setReportDetails('');
-      onNotify('Ilmoitus lähetetty. Kiitos!', 'Report submitted. Thank you!');
+      onNotify('Ilmianto lähetetty. Kiitos!', 'Report submitted. Thank you!');
       void load();
     } else {
       onNotify(
-        'Ilmoitusta ei voitu lähettää. Tarkista kirjautuminen.',
+        'Ilmiantoa ei voitu lähettää. Tarkista kirjautuminen.',
         'Could not send report. Check your sign-in.'
       );
     }
@@ -376,7 +376,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                 </div>
 
                 <div className="text-[12px] text-[var(--text-muted)]">
-                  {fi ? 'Jäsen' : 'Member since'} {formatMemberSince(profile.memberSince, lang)}
+                  {fi ? 'Liittynyt' : 'Member since'} {formatMemberSince(profile.memberSince, lang)}
                 </div>
 
                 {(profile.homeTown || profile.carLabel) && !profile.isBlocked && (
@@ -455,7 +455,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                 {profile.isSelf && profile.isHidden && (
                   <div className="px-3 py-2 rounded-xl bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-xs text-[var(--signal-warn)]">
                     {fi
-                      ? 'Esittelytekstisi ja somet on piilotettu tilapäisesti muiden käyttäjien ilmoitusten vuoksi.'
+                      ? 'Esittelytekstisi ja somet on piilotettu tilapäisesti muiden käyttäjien ilmiantojen vuoksi.'
                       : 'Your bio and social links are temporarily hidden due to community reports.'}
                   </div>
                 )}
@@ -737,7 +737,9 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
               {profile.isSelf && !profile.socialsUnlocked && (
                 <p className="text-xs text-[var(--text-muted)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-xl px-3 py-2 leading-snug">
                   {fi
-                    ? `Some-linkit tulevat muiden näkyviin, kun sähköpostisi on vahvistettu ja ${profile.confirmedChecksNeeded} muuta kuskia on vahvistanut hintasi.`
+                    ? `Some-linkit tulevat muiden näkyviin, kun sähköpostisi on vahvistettu ja vielä ${profile.confirmedChecksNeeded} ${
+                        profile.confirmedChecksNeeded === 1 ? 'hintatarkistuksesi' : 'hintatarkistustasi'
+                      } on vahvistettu.`
                     : `Social links become visible to others once your email is verified and ${profile.confirmedChecksNeeded} more of your checks are confirmed.`}
                 </p>
               )}
@@ -801,7 +803,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                 profile.isSelf && (
                   <p className="text-xs text-[var(--text-muted)]">
                     {fi
-                      ? 'Ei some-tunnuksia lisätty vielä.'
+                      ? 'Some-tunnuksia ei ole vielä lisätty.'
                       : 'No social accounts added yet.'}
                   </p>
                 )
@@ -833,7 +835,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                   className="inline-flex items-center min-h-[44px] text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] underline cursor-pointer"
                 >
                   {fi
-                    ? 'Kirjaudu sisään ilmoittaaksesi tai estääksesi kuskin'
+                    ? 'Kirjaudu sisään ilmiantaaksesi tai estääksesi kuskin'
                     : 'Sign in to report or block this driver'}
                 </button>
               ) : (
@@ -872,7 +874,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                       className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] space-y-2.5"
                     >
                       <div className="text-xs font-bold text-[var(--text-primary)]">
-                        {fi ? 'Miksi ilmoitat tästä profiilista?' : 'Why are you reporting this profile?'}
+                        {fi ? 'Miksi ilmiannat tämän profiilin?' : 'Why are you reporting this profile?'}
                       </div>
                       <div className="grid grid-cols-2 gap-1.5">
                         {(
@@ -911,7 +913,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                           disabled={reportBusy}
                           className="flex-1 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--signal-danger)] text-[var(--on-accent)] cursor-pointer disabled:opacity-50"
                         >
-                          {fi ? 'Lähetä ilmoitus' : 'Send report'}
+                          {fi ? 'Lähetä ilmianto' : 'Send report'}
                         </button>
                         <button
                           type="button"

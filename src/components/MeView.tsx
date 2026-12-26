@@ -144,7 +144,7 @@ export const MeView: React.FC<MeViewProps> = ({
             </p>
             <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
               {fi
-                ? 'Paina selaimen Jaa-painiketta ja valitse Lisää Koti-valikkoon.'
+                ? 'Napauta selaimen Jaa-painiketta ja valitse Lisää Koti-valikkoon.'
                 : 'Tap Share in your browser, then Add to Home Screen.'}
             </p>
           </div>

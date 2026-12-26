@@ -802,7 +802,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                   }}
                   aria-expanded={staffPanelOpen}
                   aria-label={fi ? 'Moderoinnin hallinta' : 'Moderation panel'}
-                  title={fi ? 'Ylläpito, moderaattorit & virheet' : 'Staff, moderators & crashes'}
+                  title={fi ? 'Ylläpito, moderaattorit ja virheet' : 'Staff, moderators & crashes'}
                   className={`inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                     staffPanelOpen
                       ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)]'
@@ -862,7 +862,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                         : 'text-[var(--text-secondary)]'
                     }`}
                   >
-                    {fi ? 'Ylläpito & estot' : 'Staff & bans'}
+                    {fi ? 'Ylläpito ja estot' : 'Staff & bans'}
                   </button>
                   <button
                     type="button"
@@ -988,7 +988,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--signal-warn-bg)] text-[var(--signal-warn)] border border-[var(--signal-warn-border)] disabled:opacity-40 cursor-pointer"
                     >
                       <Clock size={14} weight="bold" />
-                      <span>{fi ? 'Jäähy 24t' : 'Mute 24h'}</span>
+                      <span>{fi ? 'Jäähy 24 t' : 'Mute 24h'}</span>
                     </button>
                     <button
                       type="button"
@@ -997,7 +997,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--signal-danger-bg)] text-[var(--signal-danger)] border border-[var(--signal-danger-border)] disabled:opacity-40 cursor-pointer"
                     >
                       <Prohibit size={14} weight="bold" />
-                      <span>{fi ? 'Estä (Ban)' : 'Ban'}</span>
+                      <span>{fi ? 'Estä pysyvästi' : 'Ban'}</span>
                     </button>
                   </div>
                   {staffFeedback && (
@@ -1009,7 +1009,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
 
                 <div className="space-y-1.5">
                   <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                    {fi ? 'Ylläpito & moderaattorit' : 'Owner & Moderators'}
+                    {fi ? 'Ylläpito ja moderaattorit' : 'Owner & Moderators'}
                   </div>
                   {rosterLoading && !roster ? (
                     <div className="text-xs text-[var(--text-muted)]">{fi ? 'Ladataan...' : 'Loading...'}</div>
@@ -1053,7 +1053,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
 
                 <div className="space-y-1.5">
                   <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                    {fi ? 'Estetyt & jäähyllä' : 'Banned & Muted'}
+                    {fi ? 'Estetyt ja jäähyllä' : 'Banned & Muted'}
                   </div>
                   {(roster?.restricted ?? []).length === 0 ? (
                     <div className="text-xs text-[var(--text-muted)]">
@@ -1546,7 +1546,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-semibold bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[var(--signal-warn)] cursor-pointer"
                     >
                       <Clock size={13} weight="bold" />
-                      <span>{fi ? 'Jäähy 1t' : 'Mute 1h'}</span>
+                      <span>{fi ? 'Jäähy 1 t' : 'Mute 1h'}</span>
                     </button>
                     <button
                       type="button"
@@ -1555,7 +1555,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-semibold bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[var(--signal-warn)] cursor-pointer"
                     >
                       <Clock size={13} weight="bold" />
-                      <span>{fi ? 'Jäähy 24t' : 'Mute 24h'}</span>
+                      <span>{fi ? 'Jäähy 24 t' : 'Mute 24h'}</span>
                     </button>
                     <button
                       type="button"
@@ -1564,7 +1564,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-semibold bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[var(--signal-warn)] cursor-pointer"
                     >
                       <Clock size={13} weight="bold" />
-                      <span>{fi ? 'Jäähy 7pv' : 'Mute 7d'}</span>
+                      <span>{fi ? 'Jäähy 7 pv' : 'Mute 7d'}</span>
                     </button>
                     <button
                       type="button"
@@ -1573,7 +1573,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-bold bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-[var(--signal-danger)] cursor-pointer"
                     >
                       <Prohibit size={13} weight="bold" />
-                      <span>{fi ? 'Estä (Ban)' : 'Ban'}</span>
+                      <span>{fi ? 'Estä pysyvästi' : 'Ban'}</span>
                     </button>
                     {isOwner && (
                       msg.chatRole === 'mod' ? (
@@ -1612,7 +1612,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
         {feed && !feed.chatEnabled && !isStaff ? (
           <div className="px-3 py-2.5 rounded-xl bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-xs font-medium text-[var(--signal-warn)]">
             {fi
-              ? 'Bensabaari on tilapäisesti tauolla. Palaa pian!'
+              ? 'Bensabaari on hetken tauolla. Palaa pian!'
               : 'The Driver Lounge is temporarily paused. Check back soon!'}
           </div>
         ) : !account ? (
@@ -1952,7 +1952,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                 <span className="text-[var(--accent-text)] font-bold shrink-0">•</span>
                 <span>
                   {fi
-                    ? 'Viestit poistuvat automaattisesti 48 t jälkeen. Sääntöjen rikkominen johtaa jäähyyn.'
+                    ? 'Viestit poistuvat automaattisesti 48 tunnin kuluttua. Sääntöjen rikkominen johtaa jäähyyn.'
                     : 'Messages auto-expire after 48 hours. Breaking the rules results in a mute.'}
                 </span>
               </li>

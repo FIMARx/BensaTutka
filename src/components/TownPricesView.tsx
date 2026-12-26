@@ -168,7 +168,7 @@ export const TownPricesView: React.FC<TownPricesViewProps> = ({
       <section className="divide-y divide-[var(--border-subtle)]">
         {townStations.length === 0 ? (
           <div className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
-            {fi ? 'Ei asemia tälle paikkakunnalle.' : 'No stations found for this town.'}
+            {fi ? 'Tältä paikkakunnalta ei löytynyt asemia.' : 'No stations found for this town.'}
           </div>
         ) : (
           townStations.map((item) => {

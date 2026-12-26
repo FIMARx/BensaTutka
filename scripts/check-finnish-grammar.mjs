@@ -35,6 +35,26 @@ const RULES = [
     name: 'Avoid English calque "on takaisin" (prefer "on palannut" / "auki taas")',
     regex: /\bon\s+takaisin\b/gi,
   },
+  {
+    id: 'redundant-possessive-ui',
+    name: 'Avoid redundant 1st-person possessive on UI buttons ("Lataa omat tietoni" -> "Lataa tietosi", "Poista tilini" -> "Poista tili")',
+    regex: /\b(?:Lataa\s+omat\s+tietoni|Poista\s+tilini|Muokkaa\s+profiilini)\b/gi,
+  },
+  {
+    id: 'double-vowel-compound-hyphen',
+    name: 'Identical-vowel compound words require a hyphen in Finnish ("tolppaalennus" -> "tolppa-alennus")',
+    regex: /\btolppaalennu/gi,
+  },
+  {
+    id: 'calque-sinun-hintasi',
+    name: 'Prefer natural "Oma hintasi" over literal English "Sinun hintasi"',
+    regex: /\bSinun\s+hintasi\b/g,
+  },
+  {
+    id: 'calque-kelvollinen-email',
+    name: 'Prefer natural "Tarkista sähköpostiosoite" over "kelvollinen sähköpostiosoite"',
+    regex: /\bkelvollinen\s+sähköpostiosoite\b/gi,
+  },
 ];
 
 function walk(dir, out = []) {

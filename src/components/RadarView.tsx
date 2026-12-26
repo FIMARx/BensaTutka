@@ -429,7 +429,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                   : 'Best local stations right now'}
               </span>
               <span className="text-[var(--text-muted)]">
-                {isFi ? 'Sinun hintasi' : 'Effective'}
+                {isFi ? 'Oma hintasi' : 'Effective'}
               </span>
             </div>
 
@@ -694,7 +694,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
         ) : (
           <div className="px-3.5 py-5 rounded-xl bg-[var(--bg-elevated)]/60 border border-[var(--border-subtle)] text-center space-y-1">
             <div className="text-xs font-semibold text-[var(--text-primary)]">
-              {isFi ? 'Kerätään 14 vrk hintahistoriaa' : 'Collecting 14-day price history'}
+              {isFi ? 'Kerätään 14 vrk:n hintahistoriaa' : 'Collecting 14-day price history'}
             </div>
             <p className="text-[12px] text-[var(--text-muted)] leading-relaxed">
               {isFi
@@ -857,7 +857,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
               </div>
               <div className="text-[12px] text-[var(--text-muted)]">
                 {isFi
-                  ? 'Hälytä kun 2+ lähiasemaa nousee +7 snt/L'
+                  ? 'Hälytä, kun 2+ lähiasemaa nousee +7 snt/L'
                   : 'Alert when 2+ nearby stations jump +7 c/L'}
               </div>
             </div>
@@ -873,11 +873,11 @@ export const RadarView: React.FC<RadarViewProps> = ({
           <label className="flex items-center justify-between gap-3 cursor-pointer">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[var(--text-primary)]">
-                {isFi ? '14 vrk pohjahinta-hälytys' : '14-day local low alerts'}
+                {isFi ? '14 vrk:n pohjahintahälytys' : '14-day local low alerts'}
               </div>
               <div className="text-[12px] text-[var(--text-muted)]">
                 {isFi
-                  ? 'Hälytä kun hinta alittaa kahden viikon alimman'
+                  ? 'Hälytä, kun hinta alittaa kahden viikon alimman'
                   : 'Alert when a price goes below the two-week low'}
               </div>
             </div>

@@ -189,7 +189,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError(fi ? 'Syötä kelvollinen sähköpostiosoite.' : 'Enter a valid email address.');
+      setError(fi ? 'Tarkista sähköpostiosoite.' : 'Enter a valid email address.');
       return;
     }
 

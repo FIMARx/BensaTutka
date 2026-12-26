@@ -370,7 +370,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               <div>
                 <div className="text-sm font-bold text-[var(--text-primary)]">
                   {lang === 'fi'
-                    ? `${FUEL_LABELS[item.fuelType].short}-hintaa ei vielä ilmoitettu`
+                    ? `${FUEL_LABELS[item.fuelType].short}-hintaa ei ole vielä ilmoitettu`
                     : `No ${FUEL_LABELS[item.fuelType].short} price reported yet`}
                 </div>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">

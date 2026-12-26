@@ -49,7 +49,7 @@ export const PointsView: React.FC<PointsViewProps> = ({
           </h1>
           <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
             {fi
-              ? 'Kirjaudu sisään nähdäksesi mistä jokainen pisteesi tuli ja mitkä pisteet odottavat vielä vahvistusta.'
+              ? 'Kirjaudu sisään, niin näet mistä pisteesi kertyvät ja mitkä odottavat vielä vahvistusta.'
               : 'Sign in to see where each of your points came from and which ones are waiting to be confirmed.'}
           </p>
         </div>

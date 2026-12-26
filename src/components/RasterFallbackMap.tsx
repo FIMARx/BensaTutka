@@ -417,7 +417,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
     : fi
     ? 'Satelliittinäkymä'
     : 'Satellite view';
-  const gpsLabel = fi ? 'Keskitä sijaintiini' : 'Center on my location';
+  const gpsLabel = fi ? 'Keskitä omaan sijaintiin' : 'Center on my location';
   const infoLabel = fi ? 'Tietoa kartasta' : 'About this map';
 
   return (

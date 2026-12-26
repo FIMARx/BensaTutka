@@ -201,7 +201,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      onNotify?.('Omat tiedot ladattu JSON-tiedostona.', 'Your data was downloaded as JSON.');
+      onNotify?.('Tiedot ladattu JSON-tiedostona.', 'Your data was downloaded as JSON.');
     } finally {
       setExportingData(false);
     }
@@ -590,7 +590,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
               <div className="text-[12px] text-[var(--text-secondary)]">
                 {fi
-                  ? 'Paina selaimen Jaa-painiketta ja valitse Lisää Koti-valikkoon.'
+                  ? 'Napauta selaimen Jaa-painiketta ja valitse Lisää Koti-valikkoon.'
                   : 'Tap Share in Safari, then choose Add to Home Screen.'}
               </div>
             </div>
@@ -637,7 +637,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div className="text-[12px] text-[var(--text-secondary)]">
               {fi
-                ? 'Suurentaa hinnat ja piilottaa ylimääräisen teknisemmän datan'
+                ? 'Suurentaa hinnat ja karsii ylimääräiset lisätiedot'
                 : 'Enlarges prices and hides extra technical sub-lines'}
             </div>
           </div>
@@ -863,7 +863,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div className="text-[12px] text-[var(--text-secondary)] font-telemetry">
               {formattedStationCount}{' '}
-              {fi ? 'Neste, ABC, St1 & SEO -asemaa' : 'Neste, ABC, St1 & SEO stations'}
+              {fi ? 'Neste-, ABC-, St1- ja SEO-asemaa' : 'Neste, ABC, St1 & SEO stations'}
             </div>
             <div className="flex items-center gap-1.5 text-[12px] mt-1">
               <span
@@ -955,7 +955,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
                 className="flex-1 h-8 rounded-lg text-xs font-bold bg-[var(--signal-danger)] text-[var(--on-accent)] hover:brightness-110 transition cursor-pointer"
               >
-                {fi ? 'Vahvista palautus' : 'Confirm reset'}
+                {fi ? 'Palauta asetukset' : 'Confirm reset'}
               </button>
               <button
                 type="button"
@@ -982,7 +982,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       ? 'Valmistellaan...'
                       : 'Preparing...'
                     : fi
-                    ? 'Lataa omat tietoni (JSON)'
+                    ? 'Lataa tietosi (JSON)'
                     : 'Download my data (JSON)'}
                 </span>
               </button>
@@ -1002,7 +1002,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-medium text-[var(--text-muted)] hover:text-[var(--signal-danger)] transition-colors cursor-pointer"
               >
                 <Trash size={14} weight="bold" />
-                <span>{fi ? 'Poista tilini' : 'Delete my account'}</span>
+                <span>{fi ? 'Poista tili' : 'Delete my account'}</span>
               </button>
             )}
           </div>
@@ -1063,7 +1063,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               rel="noopener noreferrer"
               className="inline-flex items-center font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:underline transition-colors"
             >
-              {fi ? 'Ilmoita bugi / palaute' : 'Report a bug · GitHub'}
+              {fi ? 'Ilmoita viasta tai anna palautetta' : 'Report a bug · GitHub'}
             </a>
             <a
               href="https://github.com/FIMARx/BensaTutka/discussions"

@@ -1183,7 +1183,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     : fi
     ? 'Kallista kartta ja näytä rakennukset 3D:nä'
     : '3D buildings and tilt';
-  const gpsLabel = fi ? 'Keskitä sijaintiini' : 'Center on my location';
+  const gpsLabel = fi ? 'Keskitä omaan sijaintiin' : 'Center on my location';
 
   return (
     <div

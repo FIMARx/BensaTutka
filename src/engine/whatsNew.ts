@@ -19,7 +19,7 @@ export const APP_RELEASES: readonly AppRelease[] = [
       'Bensabaari-livechat: keskustele hinnoista, liitä aseman hintakortti, luo kyselyitä ja pyyhkäise vastataksesi',
       'Oma ulkoasu Asetuksissa: HSV-värivalitsin, 7 taustasävyä, oma fontti ja kulmien pyöristys',
       'Julkiset kuskiprofiilit (/kuski/nimimerkki), some-merkit ja Suomen #1–100 kunniamerkit',
-      'Autotallissa nyt reaaliaikainen ajokeli ja älykäs talvikeli (+12 %) -suositus',
+      'Autotallissa nyt ajantasainen ajokeli ja talvikelisuositus (+12 %)',
     ],
     itemsEn: [
       'Driver Lounge live chat: discuss prices, attach station price cards, post live polls & swipe right to reply',

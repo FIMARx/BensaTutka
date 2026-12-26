@@ -70,7 +70,7 @@ export const StationHistoryCard: React.FC<StationHistoryCardProps> = ({
     return (
       <div className="px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
         {fi
-          ? 'Ei vielä tallennettuja hintamuutoksia viimeisen 14 pv ajalta.'
+          ? 'Viimeisen 14 vrk:n ajalta ei ole vielä hintamuutoksia.'
           : 'No recorded price changes over the last 14 days yet.'}
       </div>
     );

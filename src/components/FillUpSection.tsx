@@ -193,7 +193,7 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div>
           <h3 className="text-xs font-bold text-[var(--text-secondary)]">
-            {fi ? 'Tankkausloki & säästöt' : 'Fill-up log & savings'}
+            {fi ? 'Tankkausloki ja säästöt' : 'Fill-up log & savings'}
           </h3>
           <p className="text-[12px] text-[var(--text-muted)]">
             {fi
@@ -335,7 +335,7 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
         !isAdding && (
           <p className="text-[12px] text-[var(--text-muted)]">
             {fi
-              ? 'Ei kirjattuja tankkauksia vielä — napauta "Kirjaa" tai "Tankkasin" aseman tiedoista.'
+              ? 'Tankkauksia ei ole vielä kirjattu — napauta "Kirjaa" tai "Tankkasin" aseman tiedoista.'
               : 'No logged fill-ups yet — tap "Log fill" above or "Log fill-up" on any station.'}
           </p>
         )

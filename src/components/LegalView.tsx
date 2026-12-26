@@ -144,7 +144,7 @@ export const LegalView: React.FC<LegalViewProps> = ({ doc, lang, onBack, onSwitc
             </h2>
             <p>
               {fi
-                ? 'Voit milloin tahansa ladata kaikki omat tietosi JSON-muodossa tai poistaa tilisi pysyvästi Asetukset-sivulta.'
+                ? 'Voit milloin tahansa ladata tietosi JSON-muodossa tai poistaa tilisi pysyvästi Asetuksista.'
                 : 'You can download all your data as JSON or permanently delete your account at any time from Settings.'}
             </p>
           </section>
@@ -157,7 +157,7 @@ export const LegalView: React.FC<LegalViewProps> = ({ doc, lang, onBack, onSwitc
             </h2>
             <p>
               {fi
-                ? 'BensaTutka on yhteisölähtöinen polttoainehintojen hintatutka. Hinnat perustuvat käyttäjien ilmoituksiin eikä niiden oikeellisuutta voida taata — tarkista aina aseman hintataulu ennen tankkausta.'
+                ? 'BensaTutka on yhteisöllinen polttoaineiden hintatutka. Hinnat perustuvat käyttäjien ilmoituksiin, eikä niiden oikeellisuutta voida taata — tarkista aina aseman hintataulu ennen tankkausta.'
                 : 'BensaTutka is a community-driven fuel price radar. Prices are crowdsourced and provided without warranty — always verify the station price sign before refueling.'}
             </p>
           </section>
@@ -185,7 +185,7 @@ export const LegalView: React.FC<LegalViewProps> = ({ doc, lang, onBack, onSwitc
               </li>
               <li>
                 {fi
-                  ? 'Esittelytekstissä ei sallita mainoslinkkejä. Useiden käyttäjien ilmoittama profiili piilotetaan automaattisesti tarkistusta varten.'
+                  ? 'Esittelytekstissä ei sallita mainoslinkkejä. Useiden käyttäjien ilmiantama profiili piilotetaan automaattisesti tarkistusta varten.'
                   : 'Promotional links are not allowed in bios. Profiles reported by multiple drivers are automatically hidden for review.'}
               </li>
             </ul>

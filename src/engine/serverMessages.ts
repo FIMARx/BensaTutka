@@ -59,7 +59,7 @@ const MESSAGES = new Map<string, { fi: string; en: string }>([
   [
     'invalid_checks',
     {
-      fi: 'Tarkistus ei ollut kelvollinen. Avaa asema uudelleen ja yritä toistamiseen.',
+      fi: 'Tarkistusta ei voitu käsitellä. Avaa asema uudelleen ja yritä uudelleen.',
       en: 'That price check was not valid. Reopen the station and try again.',
     },
   ],

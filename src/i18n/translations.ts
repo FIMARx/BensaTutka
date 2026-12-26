@@ -295,7 +295,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     yourLocation: 'Sijaintisi',
     largeTextToggle: 'Iso teksti',
 
-    searchPlaceholder: 'Hae kaupunki, katu tai ketju...',
+    searchPlaceholder: 'Hae kaupunkia, katua tai ketjua...',
     filter: 'Suodata',
     sortBest: 'Paras diili',
     sortClosest: 'Lähin',
@@ -338,7 +338,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       free_air: 'Ilmainen ilma',
       vacuum: 'Imuri',
       high_flow_diesel: 'Raskas diesel',
-      shop_cafe: 'Kahvila & kauppa',
+      shop_cafe: 'Kahvila ja kauppa',
       ev_fast: 'Pikalataus (EV)',
     },
     perkShorts: {
@@ -360,7 +360,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     closePanel: 'Sulje asematiedot',
     copyAddress: 'Kopioi osoite',
     addressCopied: 'Osoite kopioitu',
-    yourPriceLabel: (fuelShort) => `Sinun hintasi · ${fuelShort}`,
+    yourPriceLabel: (fuelShort) => `Oma hintasi · ${fuelShort}`,
     pumpSignLabel: 'Tolppahinta',
     offRouteDetour: (km) => `+${km} sivuun reitiltä`,
     costSectionTitle: 'Tankkauksen todellinen hinta',
