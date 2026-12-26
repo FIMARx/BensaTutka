@@ -195,7 +195,7 @@ const NO_HISTORY: CycleDayPoint[] = [];
 const NO_STATIONS: Station[] = [];
 
 /** These pages work without the station list. */
-const NEEDS_NO_STATIONS: ActiveTab[] = ['garage', 'settings', 'me', 'points'];
+const NEEDS_NO_STATIONS: ActiveTab[] = ['garage', 'settings', 'me', 'points', 'driver'];
 
 /** OpenStreetMap and our own list can place the same station a few dozen metres apart. */
 const isSameStation = (a: Station, b: Station) =>
@@ -293,7 +293,8 @@ export function App() {
   );
 
   const { place, go } = useAppPlace();
-  const { tab: activeTab, stationId: selectedStationId } = place;
+  const { tab: activeTab, stationId: selectedStationId, driverHandle } = place;
+  const driverReturnTabRef = useRef<ActiveTab>('ranks');
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const layout = useLayout();
   const isWide = layout === 'wide';
@@ -1102,6 +1103,15 @@ export function App() {
     go(isWide ? { tab: id } : { tab: id, stationId: null });
     setPanelCollapsed(false);
   }, [go, isWide]);
+
+  const openDriverProfile = useCallback(
+    (handle: string) => {
+      if (activeTab !== 'driver') driverReturnTabRef.current = activeTab;
+      go({ tab: 'driver', stationId: null, driverHandle: handle });
+      setPanelCollapsed(false);
+    },
+    [activeTab, go]
+  );
 
   const handleRailTabClick = (id: ActiveTab) => {
     if (activeTab === id) {
@@ -2844,7 +2854,24 @@ export function App() {
                   onChangeAvatar: handleChangeAvatar,
                   onOpenReportForStation: openReportFlow,
                   onOpenPoints: () => openTab('points'),
+                  onOpenDriverProfile: openDriverProfile,
                   onSignIn: () => askToSignIn('general'),
+                }}
+              />
+            )}
+
+            {activeTab === 'driver' && driverHandle && (
+              <LazyTab
+                page={PAGES.driver}
+                lang={lang}
+                props={{
+                  handle: driverHandle,
+                  isSignedIn: account !== null,
+                  activeCarLabel: carTitle(activeCar, lang),
+                  lang,
+                  onBack: () => openTab(driverReturnTabRef.current),
+                  onSignIn: () => askToSignIn('general'),
+                  onNotify: say,
                 }}
               />
             )}
@@ -2964,6 +2991,8 @@ export function App() {
                   favoriteCount: favoriteStationIds.length,
                   alertSettings,
                   onOpenTab: openTab,
+                  onOpenDriverProfile: openDriverProfile,
+                  onNotify: say,
                   isSyncingOsm,
                   onRefreshStations: () => {
                     live.refresh();
@@ -2980,6 +3009,7 @@ export function App() {
                 progress={driverProgress}
                 lang={lang}
                 onOpen={openTab}
+                onOpenDriverProfile={openDriverProfile}
                 onSignIn={() => askToSignIn('general')}
               />
             )}

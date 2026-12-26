@@ -24,6 +24,18 @@ describe('appAddress', () => {
     );
   });
 
+  it('opens driver profiles from /kuski/<handle> and rejects invalid handles', () => {
+    expect(read('/kuski/FIMARx')).toEqual({
+      place: { tab: 'driver', stationId: null, driverHandle: 'FIMARx' },
+      fuel: null,
+    });
+    expect(writeAddress({ tab: 'driver', stationId: null, driverHandle: 'FIMARx' })).toBe(
+      '/kuski/FIMARx'
+    );
+    expect(read('/kuski/')).toEqual({ place: map, fuel: null });
+    expect(read('/kuski/a<b')).toEqual({ place: map, fuel: null });
+  });
+
   it('shows the map for anything it does not know', () => {
     for (const path of ['/tuntematon', '/asema/', '/asema/%E4%BD', '/asema/a<b', '/asema/a/b', '/?fuel=vesi']) {
       expect(read(path)).toEqual({ place: map, fuel: null });

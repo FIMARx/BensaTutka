@@ -9,6 +9,7 @@ import {
   Check,
   CrosshairSimple,
   DeviceMobile,
+  DownloadSimple,
   GlobeHemisphereWest,
   MapTrifold,
   Monitor,
@@ -19,6 +20,7 @@ import {
   SignOut,
   SunDim,
   Trash,
+  UserCircle,
   Warning,
   X,
 } from '@phosphor-icons/react';
@@ -34,6 +36,7 @@ import { AuthFormPanel } from './AuthFormPanel';
 import { DriverAvatar, RankCrest } from './RankBadges';
 import { isAppleDevice } from '../services/externalGeo';
 import { buildBugReportUrl } from '../services/bugReport';
+import { exportMyDriverData } from '../services/bensatutkaDb';
 import { ToggleSwitch } from './ToggleSwitch';
 
 interface SettingsViewProps {
@@ -69,6 +72,8 @@ interface SettingsViewProps {
   favoriteCount?: number;
   alertSettings?: AlertSettings;
   onOpenTab?: (tab: ActiveTab) => void;
+  onOpenDriverProfile?: (handle: string) => void;
+  onNotify?: (fi: string, en: string) => void;
   isSyncingOsm: boolean;
   onRefreshStations: () => void;
   onResetPreferences: () => void;
@@ -117,6 +122,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   favoriteCount = 0,
   alertSettings,
   onOpenTab,
+  onOpenDriverProfile,
+  onNotify,
   isSyncingOsm,
   onRefreshStations,
   onResetPreferences,
@@ -131,8 +138,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [handleError, setHandleError] = useState<string | null>(null);
   const [savingHandle, setSavingHandle] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const [exportingData, setExportingData] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const avatar = useAvatarPicker(onUpdateAvatar, lang);
+
+  const handleDownloadMyData = async () => {
+    if (!account || exportingData) return;
+    setExportingData(true);
+    try {
+      const result = await exportMyDriverData();
+      if (!result.ok || !result.payload) {
+        onNotify?.(
+          'Tietojen lataus epäonnistui. Yritä hetken kuluttua uudelleen.',
+          'Could not export your data right now. Please try again.'
+        );
+        return;
+      }
+      const json = JSON.stringify(result.payload, null, 2);
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `bensatutka-${account.handle.toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'driver'}-data.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      onNotify?.('Omat tiedot ladattu JSON-tiedostona.', 'Your data was downloaded as JSON.');
+    } finally {
+      setExportingData(false);
+    }
+  };
 
   const handleStartEditHandle = () => {
     if (!account) return;
@@ -416,6 +452,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {onOpenTab && <CaretRight size={14} className="text-[var(--text-muted)]" />}
               </div>
             </button>
+
+            {onOpenDriverProfile && (
+              <button
+                type="button"
+                onClick={() => onOpenDriverProfile(account.handle)}
+                className="w-full flex items-center justify-between px-3 min-h-[44px] rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs text-left transition-colors cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+                  <UserCircle size={16} weight="duotone" className="text-[var(--accent-text)]" />
+                  <span>{fi ? 'Julkinen kuskiprofiili' : 'Public driver profile'}</span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)]">
+                  <span className="truncate max-w-[130px]">/kuski/{account.handle}</span>
+                  <CaretRight size={13} />
+                </span>
+              </button>
+            )}
 
             {account.emailVerified === false && (
               <AuthFormPanel lang={lang} initialMode="verify_sent" verifyEmail={account.email} />
@@ -871,14 +924,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmingReset(true)}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--signal-danger)] transition-colors cursor-pointer"
-          >
-            <ArrowCounterClockwise size={14} weight="bold" />
-            <span>{fi ? 'Palauta oletusasetukset' : 'Reset preferences'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {account && (
+              <button
+                type="button"
+                onClick={() => void handleDownloadMyData()}
+                disabled={exportingData}
+                className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <DownloadSimple size={14} weight="bold" />
+                <span>
+                  {exportingData
+                    ? fi
+                      ? 'Valmistellaan...'
+                      : 'Preparing...'
+                    : fi
+                    ? 'Lataa omat tietoni (JSON)'
+                    : 'Download my data (JSON)'}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setConfirmingReset(true)}
+              className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-medium text-[var(--text-muted)] hover:text-[var(--signal-danger)] transition-colors cursor-pointer"
+            >
+              <ArrowCounterClockwise size={14} weight="bold" />
+              <span>{fi ? 'Palauta oletusasetukset' : 'Reset preferences'}</span>
+            </button>
+          </div>
         )}
 
         {/* Quiet Native Footer */}

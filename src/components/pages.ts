@@ -14,5 +14,6 @@ export const PAGES = {
   radar: page(() => import('./RadarView').then((m) => m.RadarView)),
   settings: page(() => import('./SettingsView').then((m) => m.SettingsView)),
   points: page(() => import('./PointsView').then((m) => m.PointsView)),
+  driver: page(() => import('./DriverProfileView').then((m) => m.DriverProfileView)),
   celebration: page(() => import('./ConfettiBurst').then((m) => m.ConfettiBurst)),
 };

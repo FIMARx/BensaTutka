@@ -108,6 +108,19 @@ the branch `phase-2b` and goes live together with that database file after the o
 | Weekly tasks & new level curve | Replaces unpaid daily quests with the 3 server tasks from `my_weekly_tasks`. `xpRequiredForLevel` is `round(50 × (level − 1)^1.6)`; `RANK_TIERS` unchanged. | `CommunityView.tsx`, `engine/gamification.ts`, `services/bensatutkaDb.ts` |
 | Doubtful prices, `checkedAt` ages & simplified pauses | `status === 'disputed'` prices are grey with "Check the sign", excluded from best deal and price comparisons. Ages read `checkedAt`. Reporting pauses depend only on `restricted_until`. All old fixed XP promises removed. | `engine/fuelMath.ts`, `engine/priceLevel.ts`, `engine/moderation.ts`, `StationCard.tsx`, `StationDetailPanel.tsx`, `mapPins.ts` |
 
+### 26 December 2026: public driver profiles (part 4)
+
+This version needs `docs/database/2026-12-26-phase-4-profiles.sql`, which was applied to the live
+database on 26 December 2026 (`bensatutka_phase_4_profile_tables`, `bensatutka_phase_4_profile_rpcs`,
+and `bensatutka_phase_4_profile_rpcs_fix`).
+
+| Change | Why | Where |
+|---|---|---|
+| Public driver pages at `/kuski/<handle>` | Drivers can tap any name on the weekly board or share their own link. Shows avatar, league, level, XP, accuracy, streak, counts, 4-star badges, and optional bio/town/car/socials — never stations visited, GPS, email, or fill-up logs. | `engine/driverProfile.ts`, `components/DriverProfileView.tsx`, `engine/appAddress.ts`, `components/pages.ts` |
+| Anti-spam bio & 9 safe social links | Bio ≤ 160 chars with no URLs; up to 5 usernames from 9 allowed platforms (Instagram, TikTok, X, YouTube, Discord, Snapchat, Threads, Facebook, Bluesky). Public social links unlock after 5 confirmed checks. | `engine/driverProfile.ts`, `DriverProfileView.tsx`, `save_driver_page` RPC |
+| Report & block drivers | Signed-in drivers can report abusive/spam profiles (3 distinct reporters auto-hide bio & socials) and block drivers so they disappear from the weekly leaderboard. | `driver_reports`, `driver_blocks`, `CommunityView.tsx`, `DriverProfileView.tsx` |
+| GDPR data export | Signed-in drivers can download all their own data (profile, reports, garage, fill-up logs, XP events, blocks) as JSON from Settings. | `SettingsView.tsx`, `export_my_data` RPC |
+
 ## What comes next
 
 The owner approved a plan in several phases: phones first, then voting and points, leagues, driver

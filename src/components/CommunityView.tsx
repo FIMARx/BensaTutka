@@ -1,7 +1,8 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
   Camera,
+  CaretRight,
   CheckCircle,
   Clock,
   Compass,
@@ -12,6 +13,7 @@ import {
   SpeakerSlash,
   Target,
   Trophy,
+  UserCircle,
 } from '@phosphor-icons/react';
 import type { DriverAccount, EvaluatedStation, Station } from '../types/fuel';
 import {
@@ -30,6 +32,7 @@ import { describeWeeklyTask, type WeeklyTask } from '../engine/points';
 import { getCleanStationTitle } from '../engine/stationDisplay';
 import { useAvatarPicker } from '../hooks/useAvatarPicker';
 import { formatKm, getPriceFreshness, type Language } from '../i18n/translations';
+import { fetchBlockedHandles } from '../services/bensatutkaDb';
 import { ChainBadge } from './BrandIcons';
 import { AchievementBadgeTile, DriverAvatar, RankCrest } from './RankBadges';
 
@@ -52,6 +55,7 @@ interface CommunityViewProps {
   onChangeAvatar: (image: Blob) => Promise<void>;
   onOpenReportForStation: (stationId: string) => void;
   onOpenPoints: () => void;
+  onOpenDriverProfile?: (handle: string) => void;
   onSignIn: () => void;
 }
 
@@ -71,11 +75,29 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   onChangeAvatar,
   onOpenReportForStation,
   onOpenPoints,
+  onOpenDriverProfile,
   onSignIn,
 }) => {
   const fi = lang === 'fi';
   const avatar = useAvatarPicker(onChangeAvatar, lang);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [blockedSet, setBlockedSet] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (!account) {
+      setBlockedSet(new Set());
+      return;
+    }
+    let active = true;
+    void fetchBlockedHandles()
+      .then((handles) => {
+        if (active) setBlockedSet(new Set(handles.map((h) => h.toLowerCase())));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [account?.id]);
 
   const handle = account?.handle ?? '';
   const progress = useMemo(() => getDriverProgress(driverStats.xp), [driverStats.xp]);
@@ -102,17 +124,17 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   );
   const hasStationsNearby = nearbyEvaluated.some((e) => e.distanceKm <= BOUNTY_RADIUS_KM);
 
-  const leaderboard = useMemo(
-    () =>
-      buildWeeklyLeaderboard({
-        userHandle: handle,
-        userAvatar: account?.avatarDataUrl,
-        userStats: driverStats,
-        liveDrivers: liveLeaderboardDrivers,
-        includeCurrentUser: Boolean(account),
-      }),
-    [handle, account, driverStats, liveLeaderboardDrivers]
-  );
+  const leaderboard = useMemo(() => {
+    const raw = buildWeeklyLeaderboard({
+      userHandle: handle,
+      userAvatar: account?.avatarDataUrl,
+      userStats: driverStats,
+      liveDrivers: liveLeaderboardDrivers,
+      includeCurrentUser: Boolean(account),
+    });
+    if (blockedSet.size === 0) return raw;
+    return raw.filter((drv) => drv.isCurrentUser || !blockedSet.has(drv.handle.toLowerCase()));
+  }, [handle, account, driverStats, liveLeaderboardDrivers, blockedSet]);
 
   const userRankPos = account ? leaderboard.findIndex((d) => d.isCurrentUser) + 1 : 0;
 
@@ -224,11 +246,23 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 />
               </div>
 
-              <div className="flex justify-end">
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                {onOpenDriverProfile ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenDriverProfile(account.handle)}
+                    className="inline-flex items-center gap-1 min-h-[44px] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline cursor-pointer"
+                  >
+                    <UserCircle size={15} weight="duotone" className="text-[var(--accent-text)]" />
+                    <span>{fi ? 'Julkinen profiili' : 'Public profile'}</span>
+                  </button>
+                ) : (
+                  <span />
+                )}
                 <button
                   type="button"
                   onClick={onOpenPoints}
-                  className="text-xs font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
+                  className="inline-flex items-center min-h-[44px] text-xs font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
                 >
                   {fi ? 'Näytä pistehistoria →' : 'View points history →'}
                 </button>
@@ -611,8 +645,15 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
                 return (
                   <React.Fragment key={drv.handle}>
-                    <div
-                      className={`flex items-center justify-between gap-2.5 px-3 py-2.5 ${
+                    <button
+                      type="button"
+                      onClick={() => onOpenDriverProfile?.(drv.handle)}
+                      disabled={!onOpenDriverProfile}
+                      className={`w-full min-h-[52px] flex items-center justify-between gap-2.5 px-3 py-2.5 text-left transition-colors ${
+                        onOpenDriverProfile
+                          ? 'hover:bg-[var(--bg-elevated)] cursor-pointer'
+                          : 'cursor-default'
+                      } ${
                         drv.isCurrentUser
                           ? 'bg-[var(--accent-primary-faint)] border-l-2 border-l-[var(--accent-primary)]'
                           : ''
@@ -648,15 +689,20 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="text-right shrink-0">
-                        <div className="font-telemetry text-sm font-extrabold text-[var(--text-primary)]">
-                          {drv.weeklyUpdates}
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="text-right">
+                          <div className="font-telemetry text-sm font-extrabold text-[var(--text-primary)]">
+                            {drv.weeklyUpdates}
+                          </div>
+                          <div className="text-[12px] text-[var(--text-muted)]">
+                            {fi ? 'tällä vk' : 'this wk'}
+                          </div>
                         </div>
-                        <div className="text-[12px] text-[var(--text-muted)]">
-                          {fi ? 'tällä vk' : 'this wk'}
-                        </div>
+                        {onOpenDriverProfile && (
+                          <CaretRight size={14} className="text-[var(--text-muted)] shrink-0" />
+                        )}
                       </div>
-                    </div>
+                    </button>
                   </React.Fragment>
                 );
               })

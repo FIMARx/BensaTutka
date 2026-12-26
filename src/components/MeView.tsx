@@ -8,6 +8,7 @@ import {
   SealPercent,
   SignIn,
   Sparkle,
+  UserCircle,
 } from '@phosphor-icons/react';
 import type { DriverProgress } from '../engine/gamification';
 import { useInstall } from '../hooks/useInstall';
@@ -20,11 +21,19 @@ interface MeViewProps {
   progress: DriverProgress;
   lang: Language;
   onOpen: (tab: ActiveTab) => void;
+  onOpenDriverProfile?: (handle: string) => void;
   onSignIn: () => void;
 }
 
 /** The driver's own page on phones: who they are, and the way to everything that is theirs. */
-export const MeView: React.FC<MeViewProps> = ({ account, progress, lang, onOpen, onSignIn }) => {
+export const MeView: React.FC<MeViewProps> = ({
+  account,
+  progress,
+  lang,
+  onOpen,
+  onOpenDriverProfile,
+  onSignIn,
+}) => {
   const fi = lang === 'fi';
   const { kind, install } = useInstall();
   const rows: Array<{ id: ActiveTab; label: string; Icon: typeof Gauge }> = [
@@ -89,6 +98,17 @@ export const MeView: React.FC<MeViewProps> = ({ account, progress, lang, onOpen,
       )}
 
       <nav aria-label={fi ? 'Omat sivut' : 'Your pages'} className="mt-6 border-t border-[var(--border-subtle)]">
+        {account && onOpenDriverProfile && (
+          <button
+            type="button"
+            onClick={() => onOpenDriverProfile(account.handle)}
+            className="w-full flex items-center gap-3.5 min-h-[56px] text-left text-[15px] font-medium border-b border-[var(--border-subtle)] cursor-pointer"
+          >
+            <UserCircle size={22} className="shrink-0 text-[var(--accent-text)]" />
+            <span className="flex-1">{fi ? 'Julkinen profiili' : 'Public profile'}</span>
+            <CaretRight size={16} className="shrink-0 text-[var(--text-muted)]" />
+          </button>
+        )}
         {rows.map(({ id, label, Icon }) => (
           <button
             key={id}

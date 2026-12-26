@@ -108,6 +108,43 @@ function rows(path, wantsOne) {
       wasOld: false,
     };
   }
+  if (path === '/rest/v1/rpc/my_blocked_handles') {
+    return [];
+  }
+  if (path === '/rest/v1/rpc/driver_page') {
+    const first = drivers()[0];
+    return {
+      ok: true,
+      profile: {
+        handle: first.handle,
+        avatarUrl: null,
+        xp: first.xp,
+        reportsCount: first.reports_count,
+        weeklyUpdates: first.weekly_updates,
+        streakDays: first.streak_days,
+        goodWeeks: 4,
+        judgedRight: 42,
+        judgedWrong: 2,
+        photoReportsCount: first.photo_reports_count,
+        staleBountiesCount: first.stale_bounties_count,
+        trollsFlaggedCount: first.trolls_flagged_count,
+        stationsCount: 18,
+        citiesCount: 5,
+        crownsCount: 2,
+        memberSince: '2026-01-15T10:00:00.000Z',
+        bio: 'Päivittelen pääkaupunkiseudun hintoja työmatkalla.',
+        homeTown: 'Espoo',
+        carLabel: 'Skoda Octavia 1.5 TSI',
+        socials: { instagram: 'bensakuski', youtube: 'bensakuski' },
+        socialsPublic: true,
+        socialsUnlocked: true,
+        confirmedChecksNeeded: 0,
+        isSelf: true,
+        isBlocked: false,
+        isHidden: false,
+      },
+    };
+  }
   if (path === '/rest/v1/rpc/my_weekly_tasks') {
     return [
       { task_key: 'visits_4', kind: 'visits', goal: 4, points: 20, progress: 2, done: false },

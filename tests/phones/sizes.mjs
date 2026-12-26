@@ -37,6 +37,7 @@ const PAGES = [
   { name: 'station', path: STATION },
   { name: 'route', path: '/reitti' },
   { name: 'league', path: '/liiga' },
+  { name: 'driver', path: '/kuski/Test_driver_one' },
   { name: 'me', path: '/mina' },
   { name: 'me-out', path: '/mina', signedOut: true },
   { name: 'points', path: '/pisteet' },

@@ -25,7 +25,8 @@ export type ActiveTab =
   | 'garage'
   | 'settings'
   | 'me'
-  | 'points';
+  | 'points'
+  | 'driver';
 
 export type RankTierId =
   | 'bronze'
