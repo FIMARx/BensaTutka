@@ -46,5 +46,9 @@ const healthRes = await fetch(`${base}/api/health`).catch(() => null);
 const healthJson = healthRes?.ok ? await healthRes.json().catch(() => null) : null;
 check('Worker /api/health answers ok:true', Boolean(healthRes?.ok && healthJson?.ok === true), `status ${healthRes?.status}`);
 
+const weatherRes = await fetch(`${base}/api/weather?lat=60.2&lng=24.9`).catch(() => null);
+const weatherJson = weatherRes?.ok ? await weatherRes.json().catch(() => null) : null;
+check('Worker /api/weather returns live driving weather', Boolean(weatherRes?.ok && weatherJson?.ok === true && typeof weatherJson?.temp === 'number'), `status ${weatherRes?.status}`);
+
 console.log(failed ? `\n${failed} smoke check(s) failed.` : '\nAll live BensaTutka smoke checks passed.');
 process.exit(failed ? 1 : 0);

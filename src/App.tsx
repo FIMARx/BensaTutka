@@ -238,6 +238,15 @@ export function App() {
 
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
   const [authDialogReason, setAuthDialogReason] = useState<AuthGateReason>('general');
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const shortcutStateRef = useRef({ armedAt: 0 });
+  const hasUnseenWhatsNew = useMemo(() => {
+    try {
+      return localStorage.getItem('bensatutka:whats-new-seen') !== '2026-12-27';
+    } catch {
+      return false;
+    }
+  }, []);
   /** The report that made the driver sign in; it opens once the account is there. */
   const [pendingReport, setPendingReport] = useState<{
     stationId: string | null;
@@ -1319,6 +1328,42 @@ export function App() {
     openReportFlow(pendingReport.stationId);
   }, [pendingReport, account, openReportFlow]);
 
+  // Desktop keyboard shortcuts (lazy-loaded on first keydown — zero startup bytes)
+  useEffect(() => {
+    if (!isWide) return;
+    let modPromise: Promise<typeof import('./engine/shortcuts')> | null = null;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''))) return;
+      if (!modPromise) modPromise = import('./engine/shortcuts');
+      void modPromise.then((mod) => {
+        if (!mod.shouldHandleShortcutEvent(e)) return;
+        const res = mod.shortcutStep(shortcutStateRef.current, e.key);
+        shortcutStateRef.current = res.state;
+        if (res.tab) {
+          e.preventDefault();
+          openTab(res.tab);
+        } else if (res.action === 'report') {
+          e.preventDefault();
+          openReportFlow(selectedStationId);
+        } else if (res.action === 'help') {
+          e.preventDefault();
+          setShortcutsOpen(true);
+        } else if (res.action === 'search') {
+          e.preventDefault();
+          openTab('map');
+          setExperienceMode('pro');
+          window.setTimeout(() => {
+            (document.getElementById('station-search') as HTMLInputElement | null)?.focus();
+          }, 40);
+        }
+      });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isWide, openTab, openReportFlow, selectedStationId]);
+
   /**
    * Shows what the driver earned, with everything reached by it. `onlyNews` is for small gains that
    * a message has already told: then only a new level, badge or the like is shown.
@@ -2308,6 +2353,11 @@ export function App() {
                   </div>
                 )}
 
+                {/* Compact once-per-release What's New card */}
+                {!activeRoute && hasUnseenWhatsNew && (
+                  <LazyTab page={PAGES.whatsNew} lang={lang} props={{ lang }} />
+                )}
+
                 {/* Starred Favorite Stations Quick Strip */}
                 {!activeRoute && favoriteEvaluated.length > 0 && (
                   <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-1.5">
@@ -3043,6 +3093,7 @@ export function App() {
                   onToggleCountsTime: handleTogglePureWallet,
                   isSignedIn: account !== null,
                   fillUpLogs: fillUps,
+                  userLocation: activeOrigin,
                   lang,
                   onSelectCar: handleSelectCar,
                   onUpdateCar: (updated) =>
@@ -3429,6 +3480,18 @@ export function App() {
             setAuthDialogOpen(false);
             say('Salasana päivitetty!', 'Password updated!');
           },
+        }}
+      />
+
+      {/* Desktop Keyboard Shortcuts Cheat Sheet (opened via "?") */}
+      <LazyDialog
+        page={PAGES.shortcuts}
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+        lang={lang}
+        props={{
+          lang,
+          onClose: () => setShortcutsOpen(false),
         }}
       />
 

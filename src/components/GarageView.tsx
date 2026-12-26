@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { Check, Pencil, Plus, Snowflake, Sun, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Check, Cloud, CloudRain, CloudSnow, Pencil, Plus, Snowflake, Sun, Trash2 } from 'lucide-react';
 import { FUEL_LABELS, type CarProfile, type FillUpLog, type FuelType } from '../types/fuel';
 import { getEffectiveConsumption } from '../engine/fuelMath';
 import { CAR_LIMITS, carTitle } from '../engine/garageForms';
+import { describeDrivingWeather, type LiveWeather } from '../engine/weather';
 import { useSecondTap } from '../hooks/useSecondTap';
 import { formatDecimal, formatEur, type Language } from '../i18n/translations';
 import { CarBrandBadge } from './CarBrandBadge';
@@ -20,6 +21,7 @@ interface GarageViewProps {
   onToggleCountsTime?: () => void;
   isSignedIn: boolean;
   fillUpLogs: FillUpLog[];
+  userLocation?: { lat: number; lng: number };
   lang: Language;
   onSelectCar: (id: string) => void;
   onUpdateCar: (car: CarProfile) => void;
@@ -37,6 +39,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
   onToggleCountsTime,
   isSignedIn,
   fillUpLogs,
+  userLocation,
   lang,
   onSelectCar,
   onUpdateCar,
@@ -50,7 +53,27 @@ export const GarageView: React.FC<GarageViewProps> = ({
   const [tappedId, setTappedId] = useSecondTap();
   /** Id of the car being edited, 'new' for one being added */
   const [dialogFor, setDialogFor] = useState<string | null>(null);
+  const [liveWeather, setLiveWeather] = useState<LiveWeather | null>(null);
   const editedCar = cars.find((c) => c.id === dialogFor) ?? null;
+
+  useEffect(() => {
+    let active = true;
+    const lat = userLocation?.lat ?? 60.2;
+    const lng = userLocation?.lng ?? 24.9;
+    fetch(`/api/weather?lat=${lat.toFixed(1)}&lng=${lng.toFixed(1)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: (LiveWeather & { ok?: boolean }) | null) => {
+        if (active && data?.ok && typeof data.temp === 'number') {
+          setLiveWeather({ temp: data.temp, code: data.code, wind: data.wind, isDay: data.isDay });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [userLocation?.lat, userLocation?.lng]);
+
+  const weatherSummary = describeDrivingWeather(liveWeather, lang);
 
   const handleSave = (details: CarDetails) => {
     if (editedCar) onUpdateCar({ ...editedCar, ...details });
@@ -82,6 +105,57 @@ export const GarageView: React.FC<GarageViewProps> = ({
 
   return (
     <div className="divide-y divide-[var(--border-subtle)]">
+      {/* Live Driving Weather & Smart Winter Mode Hint */}
+      {weatherSummary && (
+        <section className="px-4 py-3 bg-[var(--bg-elevated)] flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span className="mt-0.5 text-[var(--accent-text)] shrink-0" aria-hidden="true">
+              {weatherSummary.kind === 'snow' ? (
+                <CloudSnow className="w-5 h-5" />
+              ) : weatherSummary.kind === 'rain' || weatherSummary.kind === 'storm' ? (
+                <CloudRain className="w-5 h-5" />
+              ) : weatherSummary.kind === 'clear' ? (
+                <Sun className="w-5 h-5" />
+              ) : (
+                <Cloud className="w-5 h-5" />
+              )}
+            </span>
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
+                <span className="font-telemetry">
+                  {weatherSummary.temp > 0 ? `+${weatherSummary.temp}` : weatherSummary.temp} °C
+                </span>
+                <span>· {weatherSummary.label}</span>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)] leading-snug">
+                {weatherSummary.tip}
+              </p>
+            </div>
+          </div>
+
+          {weatherSummary.suggestWinter && !activeCar.winterMode && (
+            <button
+              type="button"
+              onClick={() => onUpdateCar({ ...activeCar, winterMode: true })}
+              className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)] text-[var(--accent-text)] shrink-0 cursor-pointer"
+            >
+              <Snowflake className="w-3.5 h-3.5" />
+              <span>{fi ? 'Talvi +12 %' : 'Winter +12%'}</span>
+            </button>
+          )}
+          {weatherSummary.suggestSummer && activeCar.winterMode && (
+            <button
+              type="button"
+              onClick={() => onUpdateCar({ ...activeCar, winterMode: false })}
+              className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] shrink-0 cursor-pointer"
+            >
+              <Sun className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+              <span>{fi ? 'Kesäkeli' : 'Summer'}</span>
+            </button>
+          )}
+        </section>
+      )}
+
       {/* Header + Vehicles List */}
       <section className="pt-4">
         <div className="px-4 pb-3 flex items-center justify-between gap-2">

@@ -267,6 +267,10 @@ export function startStandIn({ dist, port }) {
       const wantsOne = (req.headers.accept ?? '').includes('vnd.pgrst.object');
       return res.end(JSON.stringify(rows(path, wantsOne)));
     }
+    if (path === '/api/weather') {
+      res.setHeader('Content-Type', 'application/json');
+      return res.end(JSON.stringify({ ok: true, temp: -3, code: 71, wind: 4, isDay: true }));
+    }
     // No offline copy here: requests that pass through a service worker can't be answered by the
     // checks in Safari and Firefox, and would reach the real servers. tests/sw.test.mjs covers it.
     if (path === '/sw.js') {

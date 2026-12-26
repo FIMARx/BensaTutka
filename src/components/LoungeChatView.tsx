@@ -54,6 +54,7 @@ import {
   writeStoredOutbox,
   type OutboxItem,
 } from '../engine/chatOutbox';
+import { clearLocalDraft, readLocalDraft, writeLocalDraft } from '../engine/drafts';
 import { searchLoungeEmojis } from '../engine/emojiCatalog';
 import { formatPriceNum, type Language } from '../i18n/translations';
 import {
@@ -158,7 +159,9 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
   );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(() =>
+    account ? readLocalDraft('lounge-composer', account.id) : ''
+  );
   const [attached, setAttached] = useState<ChatStationAttachment | null>(null);
   const [replyTo, setReplyTo] = useState<ChatReplyRef | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -191,10 +194,24 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     if (account?.id) writeStoredOutbox(account.id, outbox);
   }, [outbox, account?.id]);
 
-  // Reload stored outbox when user switches account
+  // Reload stored outbox & draft when user switches account
   useEffect(() => {
     setOutbox(account ? readStoredOutbox(account.id) : []);
+    setDraft(account ? readLocalDraft('lounge-composer', account.id) : '');
   }, [account?.id]);
+
+  // Persist half-typed Lounge draft automatically (7-day expiry)
+  useEffect(() => {
+    if (account?.id) writeLocalDraft('lounge-composer', account.id, draft);
+  }, [account?.id, draft]);
+
+  // Auto-grow composer textarea from 1 row up to 120px as the user types (DigiKaveri text-grow)
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(120, Math.max(44, el.scrollHeight))}px`;
+  }, [draft]);
 
   const loadFeed = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -473,6 +490,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     }
     setSendError(null);
     setDraft('');
+    clearLocalDraft('lounge-composer');
     const prevAttached = attached;
     const prevReply = replyTo;
     setAttached(null);
@@ -1799,7 +1817,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                 <textarea
                   ref={inputRef}
                   id="bt-lounge-input"
-                  rows={2}
+                  rows={1}
                   maxLength={CHAT_MAX_LENGTH}
                   value={draft}
                   onChange={(e) => {
@@ -1813,7 +1831,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                     }
                   }}
                   placeholder={fi ? 'Kirjoita viesti...' : 'Say something...'}
-                  className="w-full px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] resize-none"
+                  className="w-full min-h-[44px] max-h-[120px] px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] resize-none overflow-y-auto"
                 />
 
                 <div className="flex items-center justify-between gap-1.5">

@@ -341,6 +341,68 @@ async function cachedSsrHtml(
   return response;
 }
 
+async function fetchDrivingWeather(request: Request, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const rawLat = Number(url.searchParams.get('lat'));
+  const rawLng = Number(url.searchParams.get('lng'));
+  const lat = Number.isFinite(rawLat) && rawLat >= 59 && rawLat <= 71 ? Math.round(rawLat * 10) / 10 : 60.2;
+  const lng = Number.isFinite(rawLng) && rawLng >= 19 && rawLng <= 32 ? Math.round(rawLng * 10) / 10 : 24.9;
+
+  const cache = caches.default;
+  const cacheKey = new Request(
+    new URL(`/api/weather?lat=${lat.toFixed(1)}&lng=${lng.toFixed(1)}`, request.url).toString(),
+    { method: 'GET' }
+  );
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+
+  try {
+    const upstream = await fetchWithTimeout(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(1)}&longitude=${lng.toFixed(1)}&current=temperature_2m,weather_code,wind_speed_10m,is_day&timezone=Europe%2FHelsinki`,
+      { method: 'GET' }
+    );
+    if (!upstream.ok) {
+      return new Response(JSON.stringify({ ok: false }), {
+        status: 502,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    }
+    const json = (await upstream.json()) as {
+      current?: { temperature_2m?: number; weather_code?: number; wind_speed_10m?: number; is_day?: number };
+    };
+    const cur = json.current;
+    if (!cur || typeof cur.temperature_2m !== 'number') {
+      return new Response(JSON.stringify({ ok: false }), {
+        status: 502,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    }
+    const response = new Response(
+      JSON.stringify({
+        ok: true,
+        temp: cur.temperature_2m,
+        code: Number(cur.weather_code ?? 3),
+        wind: Number(cur.wind_speed_10m ?? 0),
+        isDay: cur.is_day !== 0,
+      }),
+      {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=900, s-maxage=1800',
+        },
+      }
+    );
+    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+    return response;
+  } catch {
+    return new Response(JSON.stringify({ ok: false }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -352,6 +414,16 @@ export default {
         JSON.stringify({ ok: true, service: 'bensatutka-worker', ts: new Date().toISOString() }),
         { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } }
       );
+    }
+
+    if (request.method === 'GET' && pathname === '/api/weather') {
+      if (!allowApiRequest(clientIp)) {
+        return new Response(JSON.stringify({ ok: false, error: 'rate_limited' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '60' },
+        });
+      }
+      return fetchDrivingWeather(request, ctx);
     }
 
     if (request.method === 'GET' && pathname === '/api/prices.json') {

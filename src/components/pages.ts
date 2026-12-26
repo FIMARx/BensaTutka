@@ -23,4 +23,6 @@ export const PAGES = {
   town: page(() => import('./TownPricesView').then((m) => m.TownPricesView)),
   stationDetail: page(() => import('./StationDetailPanel').then((m) => m.StationDetailPanel)),
   celebration: page(() => import('./ConfettiBurst').then((m) => m.ConfettiBurst)),
+  whatsNew: page(() => import('./WhatsNewBanner').then((m) => m.WhatsNewBanner)),
+  shortcuts: page(() => import('./ShortcutsDialog').then((m) => m.ShortcutsDialog)),
 };

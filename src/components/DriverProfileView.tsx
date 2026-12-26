@@ -18,6 +18,7 @@ import {
   Trophy,
   X,
 } from '@phosphor-icons/react';
+import { clearLocalDraft, readLocalDraft, writeLocalDraft } from '../engine/drafts';
 import {
   MAX_BIO_LENGTH,
   MAX_CAR_LABEL_LENGTH,
@@ -135,8 +136,9 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
 
   const startEdit = () => {
     if (!profile) return;
+    const savedBio = readLocalDraft(`profile-bio:${profile.handle}`, profile.handle);
     setDraft({
-      bio: profile.bio,
+      bio: savedBio || profile.bio,
       homeTown: profile.homeTown,
       carLabel: profile.carLabel,
       socials: { ...profile.socials },
@@ -145,6 +147,11 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
     setSaveError(null);
     setEditing(true);
   };
+
+  useEffect(() => {
+    if (!editing || !profile) return;
+    writeLocalDraft(`profile-bio:${profile.handle}`, profile.handle, draft.bio);
+  }, [editing, profile, draft.bio]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -177,6 +184,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
       );
       return;
     }
+    if (profile) clearLocalDraft(`profile-bio:${profile.handle}`);
     setEditing(false);
     onNotify('Profiili tallennettu', 'Profile saved');
     void load();
