@@ -3,6 +3,8 @@ import {
   type ChatEmoji,
   type ChatFeedState,
   type ChatMessage,
+  type ChatModerationRoster,
+  type ChatRole,
   type ChatStationAttachment,
 } from '../engine/chat';
 import type { FuelType } from '../types/fuel';
@@ -26,6 +28,11 @@ function ownAvatar(url: string | null | undefined): string | null {
   return url.startsWith(folder) || url.startsWith('data:image/') ? url : null;
 }
 
+function normalizeRole(val: unknown, fallbackAdmin?: unknown): ChatRole {
+  if (val === 'owner' || val === 'mod' || val === 'user') return val;
+  return fallbackAdmin ? 'owner' : 'user';
+}
+
 function normalizeMessage(raw: Record<string, unknown>): ChatMessage {
   const rawReactions = (raw.reactions && typeof raw.reactions === 'object'
     ? raw.reactions
@@ -42,13 +49,15 @@ function normalizeMessage(raw: Record<string, unknown>): ChatMessage {
   const fuel = typeof raw.fuelType === 'string' && ALLOWED_FUELS.has(raw.fuelType as FuelType)
     ? (raw.fuelType as FuelType)
     : null;
+  const chatRole = normalizeRole(raw.chatRole, raw.isAdmin);
   return {
     id: Number(raw.id ?? 0),
     handle: String(raw.handle ?? 'Driver'),
     avatarUrl: ownAvatar(typeof raw.avatarUrl === 'string' ? raw.avatarUrl : null),
     leagueId: Number(raw.leagueId ?? 1),
     finlandRank: typeof raw.finlandRank === 'number' ? raw.finlandRank : null,
-    isAdmin: Boolean(raw.isAdmin),
+    chatRole,
+    isAdmin: chatRole === 'owner' || chatRole === 'mod',
     isMine: Boolean(raw.isMine),
     body: String(raw.body ?? ''),
     stationId: typeof raw.stationId === 'string' ? raw.stationId : null,
@@ -79,12 +88,15 @@ export async function fetchChatFeed(
   const list = Array.isArray(ans.messages)
     ? (ans.messages as Record<string, unknown>[]).map(normalizeMessage)
     : [];
+  const myRole = normalizeRole(ans.myRole, ans.isAdmin);
   return {
     ok: true,
     feed: {
       chatEnabled: ans.chatEnabled !== false,
       onlineCount: Math.max(0, Number(ans.onlineCount ?? 0)),
-      isAdmin: Boolean(ans.isAdmin),
+      myRole,
+      isAdmin: myRole === 'owner' || myRole === 'mod',
+      isBanned: Boolean(ans.isBanned),
       emailVerified: Boolean(ans.emailVerified),
       reportsCount: Number(ans.reportsCount ?? 0),
       mutedUntil: typeof ans.mutedUntil === 'string' ? ans.mutedUntil : null,
@@ -205,24 +217,65 @@ export type ChatAdminAction =
   | 'delete_message'
   | 'mute_user'
   | 'unmute_user'
+  | 'ban_user'
+  | 'unban_user'
+  | 'promote_mod'
+  | 'demote_mod'
   | 'pause_chat'
   | 'resume_chat';
 
 export async function adminModerateChat(
   action: ChatAdminAction,
   options?: { messageId?: number; targetHandle?: string; hours?: number }
-): Promise<ChatServerAnswer<object>> {
+): Promise<ChatServerAnswer<{ handle?: string }>> {
   const { data, error, status } = await db().rpc('admin_moderate_chat', {
     p_action: action,
     p_message_id: options?.messageId ?? null,
-    p_target_handle: options?.targetHandle ?? null,
+    p_target_handle: options?.targetHandle?.replace(/^@+/, '').trim() ?? null,
     p_hours: options?.hours ?? 24,
   });
   if (error) {
     if (status === 401) return { ok: false, error: 'auth_required' };
     return { ok: false, error: 'server_error' };
   }
-  const ans = data as { ok?: boolean; error?: string } | null;
+  const ans = data as { ok?: boolean; handle?: string; error?: string } | null;
   if (!ans?.ok) return { ok: false, error: ans?.error ?? 'server_error' };
-  return { ok: true };
+  return { ok: true, handle: ans.handle };
+}
+
+export async function fetchChatModerationRoster(): Promise<
+  ChatServerAnswer<{ roster: ChatModerationRoster }>
+> {
+  const { data, error, status } = await db().rpc('list_chat_moderation_roster');
+  if (error) {
+    if (status === 401) return { ok: false, error: 'auth_required' };
+    return { ok: false, error: 'server_error' };
+  }
+  const ans = data as {
+    ok?: boolean;
+    error?: string;
+    myRole?: string;
+    staff?: Array<{ handle?: string; role?: string }>;
+    restricted?: Array<{ handle?: string; banned?: boolean; mutedUntil?: string | null }>;
+  } | null;
+  if (!ans?.ok) return { ok: false, error: ans?.error ?? 'server_error' };
+  return {
+    ok: true,
+    roster: {
+      myRole: normalizeRole(ans.myRole, true),
+      staff: Array.isArray(ans.staff)
+        ? ans.staff.map((s) => ({
+            handle: String(s.handle ?? ''),
+            role: normalizeRole(s.role),
+          }))
+        : [],
+      restricted: Array.isArray(ans.restricted)
+        ? ans.restricted.map((r) => ({
+            handle: String(r.handle ?? ''),
+            banned: Boolean(r.banned),
+            mutedUntil: typeof r.mutedUntil === 'string' ? r.mutedUntil : null,
+          }))
+        : [],
+    },
+  };
 }

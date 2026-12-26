@@ -5,6 +5,7 @@ export const CHAT_MAX_LENGTH = 200;
 
 export const CHAT_EMOJIS = ['🔥', '💀', '⛽', '😂'] as const;
 export type ChatEmoji = (typeof CHAT_EMOJIS)[number];
+export type ChatRole = 'user' | 'mod' | 'owner';
 
 export interface ChatMessage {
   id: number;
@@ -12,6 +13,7 @@ export interface ChatMessage {
   avatarUrl: string | null;
   leagueId: number;
   finlandRank: number | null;
+  chatRole: ChatRole;
   isAdmin: boolean;
   isMine: boolean;
   body: string;
@@ -27,11 +29,19 @@ export interface ChatMessage {
 export interface ChatFeedState {
   chatEnabled: boolean;
   onlineCount: number;
+  myRole: ChatRole;
   isAdmin: boolean;
+  isBanned: boolean;
   emailVerified: boolean;
   reportsCount: number;
   mutedUntil: string | null;
   messages: ChatMessage[];
+}
+
+export interface ChatModerationRoster {
+  myRole: ChatRole;
+  staff: Array<{ handle: string; role: ChatRole }>;
+  restricted: Array<{ handle: string; banned: boolean; mutedUntil: string | null }>;
 }
 
 export interface ChatStationAttachment {
@@ -117,10 +127,22 @@ export function describeChatError(code: string, lang: Language, mutedUntil?: str
         ? `You are temporarily muted from the Lounge (${rem} left).`
         : 'You are temporarily muted from the Lounge.';
     }
+    case 'chat_banned':
+      return fi
+        ? 'Sinut on estetty Bensabaarista.'
+        : 'You have been banned from the Driver Lounge.';
     case 'chat_paused':
       return fi
         ? 'Bensabaari on tilapäisesti tauolla.'
         : 'The Driver Lounge is temporarily paused.';
+    case 'user_not_found':
+      return fi
+        ? 'Kuljettajaa ei löytynyt tällä nimimerkillä.'
+        : 'No driver found with that handle.';
+    case 'forbidden':
+      return fi
+        ? 'Ei riittäviä oikeuksia tähän toimintoon.'
+        : 'Insufficient permissions for this action.';
     case 'too_long':
       return fi
         ? `Viesti saa olla enintään ${CHAT_MAX_LENGTH} merkkiä.`

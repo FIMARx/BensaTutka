@@ -4,6 +4,7 @@ import {
   CaretRight,
   ChatCircleDots,
   Check,
+  Clock,
   Crown,
   Flag,
   GasPump,
@@ -12,8 +13,11 @@ import {
   PlayCircle,
   Prohibit,
   ShieldCheck,
+  ShieldStar,
   Trash,
   Trophy,
+  UserMinus,
+  UserPlus,
   X,
 } from '@phosphor-icons/react';
 import { FUEL_LABELS, type DriverAccount, type EvaluatedStation, type FuelType } from '../types/fuel';
@@ -30,6 +34,7 @@ import {
   type ChatEmoji,
   type ChatFeedState,
   type ChatMessage,
+  type ChatModerationRoster,
   type ChatStationAttachment,
 } from '../engine/chat';
 import { formatPriceNum, type Language } from '../i18n/translations';
@@ -37,10 +42,12 @@ import {
   adminModerateChat,
   deleteOwnChatMessage,
   fetchChatFeed,
+  fetchChatModerationRoster,
   leaveChatPresence,
   postChatMessage,
   reportChatMessage,
   toggleChatReaction,
+  type ChatAdminAction,
 } from '../services/chatDb';
 import { DriverAvatar, RankCrest } from './RankBadges';
 
@@ -115,6 +122,12 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
   const [sendError, setSendError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [adminBusy, setAdminBusy] = useState(false);
+  const [openModMsgId, setOpenModMsgId] = useState<number | null>(null);
+  const [staffPanelOpen, setStaffPanelOpen] = useState(false);
+  const [roster, setRoster] = useState<ChatModerationRoster | null>(null);
+  const [rosterLoading, setRosterLoading] = useState(false);
+  const [targetHandleInput, setTargetHandleInput] = useState('');
+  const [staffFeedback, setStaffFeedback] = useState<string | null>(null);
   const [reportedIds, setReportedIds] = useState<Set<number>>(() => new Set());
   const mountedRef = useRef(true);
 
@@ -136,6 +149,16 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     }
     setLoading(false);
   }, [lang]);
+
+  const loadRoster = useCallback(async () => {
+    setRosterLoading(true);
+    const res = await fetchChatModerationRoster();
+    if (!mountedRef.current) return;
+    setRosterLoading(false);
+    if (res.ok) {
+      setRoster(res.roster);
+    }
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -166,6 +189,12 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     };
   }, [loadFeed, account?.id]);
 
+  useEffect(() => {
+    if (staffPanelOpen && feed?.isAdmin) {
+      void loadRoster();
+    }
+  }, [staffPanelOpen, feed?.isAdmin, loadRoster]);
+
   // Closest priced station for 1-tap price card attachment
   const closestPriced = useMemo<ChatStationAttachment | null>(() => {
     const hit = nearbyEvaluated.find(
@@ -188,7 +217,6 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     );
   }, [feed]);
 
-  // Keep viewport scrolled to newest message on initial load, after posting, or when already near bottom
   useEffect(() => {
     const newestId = sortedMessages.length > 0 ? sortedMessages[sortedMessages.length - 1].id : null;
     const prevId = lastNewestIdRef.current;
@@ -203,15 +231,26 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     }
   }, [sortedMessages]);
 
-  const muted = isChatMuted(feed?.mutedUntil ?? null);
+  const myRole = feed?.myRole ?? 'user';
+  const isOwner = myRole === 'owner';
+  const isStaff = myRole === 'owner' || myRole === 'mod';
+  const muted = !isStaff && isChatMuted(feed?.mutedUntil ?? null);
+  const banned = !isStaff && Boolean(feed?.isBanned);
   const canPost =
     rulesAccepted &&
     Boolean(account) &&
     Boolean(feed) &&
-    (feed!.chatEnabled || feed!.isAdmin) &&
+    (feed!.chatEnabled || isStaff) &&
     feed!.emailVerified &&
-    (feed!.isAdmin || feed!.reportsCount >= 1) &&
+    (isStaff || feed!.reportsCount >= 1) &&
+    !banned &&
     !muted;
+
+  const canModerateTarget = (targetRole: 'user' | 'mod' | 'owner'): boolean => {
+    if (myRole === 'owner') return targetRole !== 'owner';
+    if (myRole === 'mod') return targetRole === 'user';
+    return false;
+  };
 
   const handleAcceptRules = () => {
     if (!rulesChecked) return;
@@ -228,7 +267,6 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
       return;
     }
 
-    // Optimistic instant message bubble (0 ms perceived latency)
     const tempId = -Date.now();
     const prevDraft = draft;
     const prevAttached = attached;
@@ -239,7 +277,8 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
       avatarUrl: account.avatarDataUrl ?? myExisting?.avatarUrl ?? null,
       leagueId: myExisting?.leagueId ?? 1,
       finlandRank: myExisting?.finlandRank ?? null,
-      isAdmin: Boolean(feed?.isAdmin),
+      chatRole: myRole,
+      isAdmin: isStaff,
       isMine: true,
       body: clean,
       stationId: prevAttached?.stationId ?? null,
@@ -265,12 +304,12 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     setSending(false);
 
     if (!res.ok) {
-      // Roll back optimistic bubble and restore user's text so they can edit it
       setFeed((prev) =>
         prev
           ? {
               ...prev,
               mutedUntil: res.mutedUntil ?? prev.mutedUntil,
+              isBanned: res.error === 'chat_banned' ? true : prev.isBanned,
               messages: prev.messages.filter((m) => m.id !== tempId),
             }
           : prev
@@ -373,41 +412,89 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     }
   };
 
-  const handleAdminAction = async (
-    action: 'delete_message' | 'mute_user' | 'pause_chat' | 'resume_chat',
-    msg?: ChatMessage
+  const runModAction = async (
+    action: ChatAdminAction,
+    opts?: { messageId?: number; targetHandle?: string; hours?: number }
   ) => {
     if (adminBusy) return;
     setAdminBusy(true);
-    const res = await adminModerateChat(action, {
-      messageId: msg?.id,
-      targetHandle: msg?.handle,
-      hours: 24,
-    });
+    setStaffFeedback(null);
+    const res = await adminModerateChat(action, opts);
     setAdminBusy(false);
+
     if (!res.ok) {
-      onNotify?.('Toiminto epäonnistui.', 'Action failed.');
+      const msg = describeChatError(res.error, lang);
+      setStaffFeedback(msg);
+      onNotify?.(msg, msg);
       return;
     }
-    if (action === 'delete_message' && msg) {
+
+    const handle = res.handle || opts?.targetHandle || '';
+    setOpenModMsgId(null);
+
+    if (action === 'delete_message' && opts?.messageId) {
       setFeed((prev) =>
-        prev ? { ...prev, messages: prev.messages.filter((m) => m.id !== msg.id) } : prev
+        prev ? { ...prev, messages: prev.messages.filter((m) => m.id !== opts.messageId) } : prev
       );
-      onNotify?.('Viesti poistettu (Admin).', 'Message deleted (Admin).');
-    } else if (action === 'mute_user' && msg) {
+      onNotify?.('Viesti poistettu.', 'Message deleted.');
+    } else if (action === 'mute_user') {
+      const hrs = opts?.hours ?? 24;
       setFeed((prev) =>
-        prev ? { ...prev, messages: prev.messages.filter((m) => m.handle !== msg.handle) } : prev
+        prev
+          ? { ...prev, messages: prev.messages.filter((m) => m.handle.toLowerCase() !== handle.toLowerCase()) }
+          : prev
       );
-      onNotify?.(
-        `${msg.handle} jäähyllä 24 t ja viestit poistettu.`,
-        `${msg.handle} muted for 24h and messages cleared.`
+      onNotify?.(`${handle} jäähyllä ${hrs} t.`, `${handle} muted for ${hrs}h.`);
+    } else if (action === 'unmute_user') {
+      onNotify?.(`${handle} jäähy poistettu.`, `${handle} unmuted.`);
+    } else if (action === 'ban_user') {
+      setFeed((prev) =>
+        prev
+          ? { ...prev, messages: prev.messages.filter((m) => m.handle.toLowerCase() !== handle.toLowerCase()) }
+          : prev
       );
+      onNotify?.(`${handle} estetty Bensabaarista.`, `${handle} banned from Lounge.`);
+    } else if (action === 'unban_user') {
+      onNotify?.(`${handle} esto poistettu.`, `${handle} unbanned.`);
+    } else if (action === 'promote_mod') {
+      setFeed((prev) =>
+        prev
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.handle.toLowerCase() === handle.toLowerCase()
+                  ? { ...m, chatRole: 'mod', isAdmin: true }
+                  : m
+              ),
+            }
+          : prev
+      );
+      onNotify?.(`${handle} ylennetty moderaattoriksi (MOD).`, `${handle} promoted to Moderator (MOD).`);
+    } else if (action === 'demote_mod') {
+      setFeed((prev) =>
+        prev
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.handle.toLowerCase() === handle.toLowerCase()
+                  ? { ...m, chatRole: 'user', isAdmin: false }
+                  : m
+              ),
+            }
+          : prev
+      );
+      onNotify?.(`${handle} MOD-oikeudet poistettu.`, `${handle} removed from Moderators.`);
     } else if (action === 'pause_chat') {
       setFeed((prev) => (prev ? { ...prev, chatEnabled: false } : prev));
       onNotify?.('Bensabaari pysäytetty.', 'Driver Lounge paused.');
     } else if (action === 'resume_chat') {
       setFeed((prev) => (prev ? { ...prev, chatEnabled: true } : prev));
       onNotify?.('Bensabaari avattu jälleen.', 'Driver Lounge resumed.');
+    }
+
+    if (staffPanelOpen) {
+      setTargetHandleInput('');
+      void loadRoster();
     }
   };
 
@@ -471,31 +558,48 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
-            {feed?.isAdmin && (
-              <button
-                type="button"
-                disabled={adminBusy}
-                onClick={() =>
-                  void handleAdminAction(feed.chatEnabled ? 'pause_chat' : 'resume_chat')
-                }
-                className={`inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-                  feed.chatEnabled
-                    ? 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border-[var(--border-strong)] text-[var(--signal-warn)]'
-                    : 'bg-[var(--signal-best-bg)] border-[var(--signal-best)] text-[var(--signal-best)]'
-                }`}
-              >
-                {feed.chatEnabled ? (
-                  <>
-                    <PauseCircle size={15} weight="bold" />
-                    <span>{fi ? 'Tauko' : 'Pause'}</span>
-                  </>
-                ) : (
-                  <>
-                    <PlayCircle size={15} weight="bold" />
-                    <span>{fi ? 'Avaa' : 'Resume'}</span>
-                  </>
-                )}
-              </button>
+            {isStaff && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStaffPanelOpen((v) => !v);
+                    setStaffFeedback(null);
+                  }}
+                  aria-expanded={staffPanelOpen}
+                  aria-label={fi ? 'Moderoinnin hallinta' : 'Moderation panel'}
+                  title={fi ? 'Ylläpito, moderaattorit & estot' : 'Staff, moderators & bans'}
+                  className={`inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                    staffPanelOpen
+                      ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)]'
+                      : 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border-[var(--border-strong)] text-[var(--text-primary)]'
+                  }`}
+                >
+                  <ShieldStar size={16} weight="duotone" className="text-[var(--accent-text)]" />
+                  <span>{isOwner ? (fi ? 'Ylläpito' : 'Admin') : 'Mod'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={adminBusy}
+                  onClick={() =>
+                    void runModAction(feed?.chatEnabled ? 'pause_chat' : 'resume_chat')
+                  }
+                  aria-label={feed?.chatEnabled ? (fi ? 'Pysäytä chat' : 'Pause chat') : (fi ? 'Avaa chat' : 'Resume chat')}
+                  title={feed?.chatEnabled ? (fi ? 'Pysäytä chat' : 'Pause chat') : (fi ? 'Avaa chat' : 'Resume chat')}
+                  className={`inline-flex items-center justify-center w-11 h-11 rounded-xl border transition-colors cursor-pointer ${
+                    feed?.chatEnabled
+                      ? 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--signal-warn)]'
+                      : 'bg-[var(--signal-best-bg)] border-[var(--signal-best)] text-[var(--signal-best)]'
+                  }`}
+                >
+                  {feed?.chatEnabled ? (
+                    <PauseCircle size={18} weight="bold" />
+                  ) : (
+                    <PlayCircle size={18} weight="bold" />
+                  )}
+                </button>
+              </>
             )}
 
             <button
@@ -508,6 +612,184 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
             </button>
           </div>
         </header>
+
+        {/* Expandable Staff / Moderation Drawer (Owner & Mods only) */}
+        {isStaff && staffPanelOpen && (
+          <div className="px-4 pb-3.5 pt-2 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] space-y-3 max-h-[52vh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[var(--text-primary)]">
+                {isOwner
+                  ? fi
+                    ? 'Omistajan hallintapaneeli'
+                    : 'Owner Admin Panel'
+                  : fi
+                  ? 'Moderaattorin työkalut'
+                  : 'Moderator Panel'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setStaffPanelOpen(false)}
+                aria-label={fi ? 'Sulje hallintapaneeli' : 'Close panel'}
+                className="inline-flex items-center justify-center w-10 h-10 -my-2 -mr-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X size={16} weight="bold" />
+              </button>
+            </div>
+
+            {/* Quick Action by Handle */}
+            <div className="space-y-2">
+              <label htmlFor="bt-mod-handle" className="text-xs font-semibold text-[var(--text-secondary)] block">
+                {fi ? 'Toiminto nimimerkillä' : 'Action by driver handle'}
+              </label>
+              <input
+                id="bt-mod-handle"
+                type="text"
+                value={targetHandleInput}
+                onChange={(e) => {
+                  setTargetHandleInput(e.target.value);
+                  if (staffFeedback) setStaffFeedback(null);
+                }}
+                placeholder={fi ? 'esim. Matti99' : 'e.g. Matti99'}
+                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {isOwner && (
+                  <button
+                    type="button"
+                    disabled={adminBusy || !targetHandleInput.trim()}
+                    onClick={() => void runModAction('promote_mod', { targetHandle: targetHandleInput })}
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--signal-best-bg)] text-[var(--signal-best)] border border-[var(--signal-best)] disabled:opacity-40 cursor-pointer"
+                  >
+                    <UserPlus size={14} weight="bold" />
+                    <span>{fi ? 'Ylennä MOD' : 'Promote Mod'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={adminBusy || !targetHandleInput.trim()}
+                  onClick={() => void runModAction('mute_user', { targetHandle: targetHandleInput, hours: 24 })}
+                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--signal-warn-bg)] text-[var(--signal-warn)] border border-[var(--signal-warn-border)] disabled:opacity-40 cursor-pointer"
+                >
+                  <Clock size={14} weight="bold" />
+                  <span>{fi ? 'Jäähy 24t' : 'Mute 24h'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={adminBusy || !targetHandleInput.trim()}
+                  onClick={() => void runModAction('ban_user', { targetHandle: targetHandleInput })}
+                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--signal-danger-bg)] text-[var(--signal-danger)] border border-[var(--signal-danger-border)] disabled:opacity-40 cursor-pointer"
+                >
+                  <Prohibit size={14} weight="bold" />
+                  <span>{fi ? 'Estä (Ban)' : 'Ban'}</span>
+                </button>
+              </div>
+              {staffFeedback && (
+                <p role="alert" className="text-xs text-[var(--signal-danger)] font-medium">
+                  {staffFeedback}
+                </p>
+              )}
+            </div>
+
+            {/* Staff Roster */}
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-[var(--text-secondary)]">
+                {fi ? 'Ylläpito & moderaattorit' : 'Owner & Moderators'}
+              </div>
+              {rosterLoading && !roster ? (
+                <div className="text-xs text-[var(--text-muted)]">{fi ? 'Ladataan...' : 'Loading...'}</div>
+              ) : (
+                <div className="space-y-1">
+                  {(roster?.staff ?? []).map((member) => (
+                    <div
+                      key={member.handle}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-bold text-[var(--text-primary)] truncate">
+                          {member.handle}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[12px] font-extrabold shrink-0 ${
+                            member.role === 'owner'
+                              ? 'bg-[var(--accent-primary)] text-[var(--on-accent)]'
+                              : 'bg-[var(--signal-best-bg)] text-[var(--signal-best)]'
+                          }`}
+                        >
+                          {member.role === 'owner' ? 'OWNER' : 'MOD'}
+                        </span>
+                      </div>
+                      {isOwner && member.role === 'mod' && (
+                        <button
+                          type="button"
+                          disabled={adminBusy}
+                          onClick={() => void runModAction('demote_mod', { targetHandle: member.handle })}
+                          className="inline-flex items-center gap-1 px-2.5 min-h-[44px] -my-1.5 rounded-lg text-xs font-semibold text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] cursor-pointer shrink-0"
+                        >
+                          <UserMinus size={14} weight="bold" />
+                          <span>{fi ? 'Poista' : 'Remove'}</span>
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Restricted (Banned / Muted) Users */}
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-[var(--text-secondary)]">
+                {fi ? 'Estetyt & jäähyllä' : 'Banned & Muted'}
+              </div>
+              {(roster?.restricted ?? []).length === 0 ? (
+                <div className="text-xs text-[var(--text-muted)]">
+                  {fi ? 'Ei estettyjä tai jäähyllä olevia kuskeja.' : 'No banned or muted drivers.'}
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {(roster?.restricted ?? []).map((entry) => (
+                    <div
+                      key={entry.handle}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-[var(--text-primary)] truncate">
+                          {entry.handle}
+                        </div>
+                        <div className="text-xs text-[var(--signal-danger)]">
+                          {entry.banned
+                            ? fi
+                              ? 'Estetty pysyvästi'
+                              : 'Permanently banned'
+                            : fi
+                            ? `Jäähy (${formatMuteRemaining(entry.mutedUntil, lang)})`
+                            : `Muted (${formatMuteRemaining(entry.mutedUntil, lang)})`}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={adminBusy}
+                        onClick={() =>
+                          void runModAction(entry.banned ? 'unban_user' : 'unmute_user', {
+                            targetHandle: entry.handle,
+                          })
+                        }
+                        className="px-2.5 min-h-[44px] -my-1.5 rounded-lg text-xs font-bold text-[var(--signal-best)] hover:bg-[var(--bg-subtle)] cursor-pointer shrink-0"
+                      >
+                        {entry.banned
+                          ? fi
+                            ? 'Poista esto'
+                            : 'Unban'
+                          : fi
+                          ? 'Poista jäähy'
+                          : 'Unmute'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Scrollable Message Stream (oldest at top -> newest at bottom) */}
@@ -542,6 +824,9 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
             const tier = leagueTier(msg.leagueId);
             const isReported = reportedIds.has(msg.id);
             const isPending = msg.id < 0;
+            const canModThis = !isPending && !msg.isMine && canModerateTarget(msg.chatRole);
+            const modMenuOpen = openModMsgId === msg.id;
+
             return (
               <article
                 key={msg.id}
@@ -580,9 +865,16 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                             #{msg.finlandRank}
                           </span>
                         )}
-                        {msg.isAdmin && (
-                          <span className="px-1.5 py-0.5 rounded bg-[var(--accent-primary)] text-[var(--on-accent)] text-[12px] font-extrabold">
-                            ADMIN
+                        {msg.chatRole === 'owner' && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--accent-primary)] text-[var(--on-accent)] text-[12px] font-extrabold">
+                            <ShieldStar size={11} weight="fill" />
+                            OWNER
+                          </span>
+                        )}
+                        {msg.chatRole === 'mod' && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--signal-best-bg)] border border-[var(--signal-best)] text-[var(--signal-best)] text-[12px] font-extrabold">
+                            <ShieldCheck size={11} weight="fill" />
+                            MOD
                           </span>
                         )}
                       </div>
@@ -663,13 +955,13 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       >
                         <Trash size={15} weight="bold" />
                       </button>
-                    ) : feed?.isAdmin ? (
+                    ) : canModThis ? (
                       <>
                         <button
                           type="button"
                           disabled={adminBusy}
-                          onClick={() => void handleAdminAction('delete_message', msg)}
-                          title={fi ? 'Poista viesti (Admin)' : 'Delete message (Admin)'}
+                          onClick={() => void runModAction('delete_message', { messageId: msg.id })}
+                          title={fi ? 'Poista viesti' : 'Delete message'}
                           aria-label={fi ? 'Poista viesti' : 'Delete message'}
                           className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
                         >
@@ -677,14 +969,17 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                         </button>
                         <button
                           type="button"
-                          disabled={adminBusy}
-                          onClick={() => void handleAdminAction('mute_user', msg)}
-                          title={fi ? 'Jäähy 24 t (Admin)' : 'Mute 24h (Admin)'}
-                          aria-label={fi ? 'Aseta 24 tunnin jäähy' : 'Mute user 24 hours'}
-                          className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-xs font-semibold text-[var(--signal-danger)] bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] cursor-pointer"
+                          aria-expanded={modMenuOpen}
+                          onClick={() => setOpenModMsgId((prev) => (prev === msg.id ? null : msg.id))}
+                          title={fi ? 'Moderointitoiminnot' : 'Moderation actions'}
+                          className={`inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                            modMenuOpen
+                              ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)]'
+                              : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                          }`}
                         >
-                          <Prohibit size={14} weight="bold" />
-                          <span>24h</span>
+                          <ShieldStar size={14} weight="bold" />
+                          <span>{fi ? 'Hallitse' : 'Mod'}</span>
                         </button>
                       </>
                     ) : account ? (
@@ -701,6 +996,71 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                     ) : null}
                   </div>
                 </div>
+
+                {/* Inline per-message Moderation Strip (Mute 1h/24h/7d, Ban, Promote/Demote Mod) */}
+                {canModThis && modMenuOpen && (
+                  <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      disabled={adminBusy}
+                      onClick={() => void runModAction('mute_user', { targetHandle: msg.handle, hours: 1 })}
+                      className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-semibold bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[var(--signal-warn)] cursor-pointer"
+                    >
+                      <Clock size={13} weight="bold" />
+                      <span>{fi ? 'Jäähy 1t' : 'Mute 1h'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={adminBusy}
+                      onClick={() => void runModAction('mute_user', { targetHandle: msg.handle, hours: 24 })}
+                      className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-semibold bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[var(--signal-warn)] cursor-pointer"
+                    >
+                      <Clock size={13} weight="bold" />
+                      <span>{fi ? 'Jäähy 24t' : 'Mute 24h'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={adminBusy}
+                      onClick={() => void runModAction('mute_user', { targetHandle: msg.handle, hours: 168 })}
+                      className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-semibold bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[var(--signal-warn)] cursor-pointer"
+                    >
+                      <Clock size={13} weight="bold" />
+                      <span>{fi ? 'Jäähy 7pv' : 'Mute 7d'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={adminBusy}
+                      onClick={() => void runModAction('ban_user', { targetHandle: msg.handle })}
+                      className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-bold bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-[var(--signal-danger)] cursor-pointer"
+                    >
+                      <Prohibit size={13} weight="bold" />
+                      <span>{fi ? 'Estä (Ban)' : 'Ban'}</span>
+                    </button>
+                    {isOwner && (
+                      msg.chatRole === 'mod' ? (
+                        <button
+                          type="button"
+                          disabled={adminBusy}
+                          onClick={() => void runModAction('demote_mod', { targetHandle: msg.handle })}
+                          className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-bold bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <UserMinus size={13} weight="bold" />
+                          <span>{fi ? 'Poista MOD' : 'Remove Mod'}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={adminBusy}
+                          onClick={() => void runModAction('promote_mod', { targetHandle: msg.handle })}
+                          className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-bold bg-[var(--signal-best-bg)] border border-[var(--signal-best)] text-[var(--signal-best)] cursor-pointer"
+                        >
+                          <UserPlus size={13} weight="bold" />
+                          <span>{fi ? 'Ylennä MOD' : 'Promote Mod'}</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
               </article>
             );
           })
@@ -710,7 +1070,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
 
       {/* Bottom-Docked Composer */}
       <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
-        {feed && !feed.chatEnabled && !feed.isAdmin ? (
+        {feed && !feed.chatEnabled && !isStaff ? (
           <div className="px-3 py-2.5 rounded-xl bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-xs font-medium text-[var(--signal-warn)]">
             {fi
               ? 'Bensabaari on tilapäisesti tauolla. Palaa pian!'
@@ -724,13 +1084,19 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
           >
             {fi ? 'Kirjaudu sisään osallistuaksesi' : 'Sign in to join the chat'}
           </button>
+        ) : banned ? (
+          <div className="px-3 py-2.5 rounded-xl bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-xs font-medium text-[var(--signal-danger)]">
+            {fi
+              ? 'Sinut on estetty Bensabaarista.'
+              : 'You have been banned from the Driver Lounge.'}
+          </div>
         ) : feed && !feed.emailVerified ? (
           <div className="px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]">
             {fi
               ? 'Vahvista sähköpostiosoitteesi ennen ensimmäistä viestiä.'
               : 'Verify your email address before posting.'}
           </div>
-        ) : feed && !feed.isAdmin && feed.reportsCount < 1 ? (
+        ) : feed && !isStaff && feed.reportsCount < 1 ? (
           <div className="px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] leading-relaxed">
             {fi
               ? 'Ilmoita vähintään 1 hinta avataksesi Bensabaarin — näin pidämme trollibotit poissa.'
@@ -793,11 +1159,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                   void submitDraft();
                 }
               }}
-              placeholder={
-                fi
-                  ? 'Kirjoita viesti...'
-                  : 'Say something...'
-              }
+              placeholder={fi ? 'Kirjoita viesti...' : 'Say something...'}
               className="w-full px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] resize-none"
             />
 
