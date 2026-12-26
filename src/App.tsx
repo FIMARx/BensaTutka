@@ -438,6 +438,19 @@ export function App() {
   const resolvedTheme: 'dark' | 'light' = theme === 'system' ? systemTheme : theme;
 
   useEffect(() => {
+    try {
+      const raw = localStorage.getItem('bensatutka_v1_appearance_css');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Record<'dark' | 'light', Record<string, string>>;
+      const vars = parsed?.[resolvedTheme];
+      if (!vars) return;
+      for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
+    } catch {
+      // Ignore storage/parse errors
+    }
+  }, [resolvedTheme]);
+
+  useEffect(() => {
     localStore.write(STORAGE_KEYS.easyRead, easyRead);
     localStore.write(STORAGE_KEYS.navApp, navApp);
     localStore.write(STORAGE_KEYS.mapLayer, mapLayerMode);
@@ -1707,6 +1720,7 @@ export function App() {
     setLangState(detectedLang);
     localStore.remove(STORAGE_KEYS.lang);
     applyTheme('system');
+    void import('./engine/appearance').then((m) => m.clearStoredAppearance()).catch(() => {});
     showToast(detectedLang === 'fi' ? 'Asetukset palautettu' : 'Preferences reset');
   };
 

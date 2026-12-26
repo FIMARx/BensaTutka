@@ -11,6 +11,13 @@
           document.querySelector('meta[name="color-scheme"]').content = saved;
           document.documentElement.dataset.theme = saved;
         }
+        var appCssRaw = localStorage.getItem('bensatutka_v1_appearance_css');
+        if (appCssRaw) {
+          var appCss = JSON.parse(appCssRaw);
+          var mode = saved === 'light' || saved === 'dark' ? saved : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          var vars = appCss && appCss[mode];
+          if (vars) { for (var k in vars) document.documentElement.style.setProperty(k, vars[k]); }
+        }
         var savedLangRaw = localStorage.getItem('bensatutka_v1_lang');
         var savedLang = savedLangRaw ? JSON.parse(savedLangRaw) : null;
         if (savedLang === 'fi' || savedLang === 'en') {

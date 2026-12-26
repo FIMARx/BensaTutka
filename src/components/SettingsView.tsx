@@ -37,6 +37,13 @@ import { DriverAvatar, RankCrest } from './RankBadges';
 import { isAppleDevice } from '../services/externalGeo';
 import { buildBugReportUrl } from '../services/bugReport';
 import { deleteMyAccount, exportMyDriverData } from '../services/driverProfileDb';
+import {
+  applyAppearance,
+  readStoredAppearance,
+  saveAppearance,
+  type AppearancePrefs,
+} from '../engine/appearance';
+import { AppearanceCustomizer } from './AppearanceCustomizer';
 import { ToggleSwitch } from './ToggleSwitch';
 
 interface SettingsViewProps {
@@ -141,8 +148,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [exportingData, setExportingData] = useState(false);
+  const [appearance, setAppearance] = useState<AppearancePrefs>(() => readStoredAppearance());
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const avatar = useAvatarPicker(onUpdateAvatar, lang);
+
+  const resolvedMode: 'dark' | 'light' = theme === 'system' ? systemTheme : theme;
+  const handleChangeAppearance = (next: AppearancePrefs) => {
+    setAppearance(next);
+    saveAppearance(next);
+    applyAppearance(next, resolvedMode);
+  };
 
   const handleDeleteMyAccount = async () => {
     if (!account || deletingAccount) return;
@@ -661,6 +676,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ))}
           </div>
         </fieldset>
+
+        <AppearanceCustomizer
+          value={appearance}
+          onChange={handleChangeAppearance}
+          lang={lang}
+        />
       </section>
 
       {/* Navigation, Location, Alerts & Map Defaults */}
