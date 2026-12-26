@@ -9,6 +9,7 @@ export const PAGES = {
   check: page(() => import('./PriceCheckDialog').then((m) => m.PriceCheckDialog)),
   signIn: page(() => import('./AuthDialog').then((m) => m.AuthDialog)),
   ranks: page(() => import('./CommunityView').then((m) => m.CommunityView)),
+  lounge: page(() => import('./LoungeChatView').then((m) => m.LoungeChatView)),
   garage: page(() => import('./GarageView').then((m) => m.GarageView)),
   discounts: page(() => import('./DiscountsView').then((m) => m.DiscountsView)),
   radar: page(() => import('./RadarView').then((m) => m.RadarView)),

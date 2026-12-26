@@ -13,6 +13,7 @@ const PATHS: Record<ActiveTab, string> = {
   route: '/reitti',
   radar: '/tutka',
   ranks: '/liiga',
+  lounge: '/baari',
   discounts: '/edut',
   garage: '/auto',
   settings: '/asetukset',

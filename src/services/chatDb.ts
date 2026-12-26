@@ -61,9 +61,15 @@ function normalizeMessage(raw: Record<string, unknown>): ChatMessage {
   };
 }
 
-export async function fetchChatFeed(limit = 50): Promise<ChatServerAnswer<{ feed: ChatFeedState }>> {
+export async function fetchChatFeed(
+  limit = 50,
+  sessionId?: string | null
+): Promise<ChatServerAnswer<{ feed: ChatFeedState }>> {
   if (!supabase) return { ok: false, error: 'no_answer' };
-  const { data, error, status } = await supabase.rpc('list_chat_messages', { p_limit: limit });
+  const { data, error, status } = await supabase.rpc('list_chat_messages', {
+    p_limit: limit,
+    p_session_id: sessionId ?? null,
+  });
   if (error) {
     if (status === 0) return { ok: false, error: 'no_answer' };
     return { ok: false, error: 'server_error' };
@@ -77,6 +83,7 @@ export async function fetchChatFeed(limit = 50): Promise<ChatServerAnswer<{ feed
     ok: true,
     feed: {
       chatEnabled: ans.chatEnabled !== false,
+      onlineCount: Math.max(0, Number(ans.onlineCount ?? 0)),
       isAdmin: Boolean(ans.isAdmin),
       emailVerified: Boolean(ans.emailVerified),
       reportsCount: Number(ans.reportsCount ?? 0),
@@ -84,6 +91,15 @@ export async function fetchChatFeed(limit = 50): Promise<ChatServerAnswer<{ feed
       messages: list,
     },
   };
+}
+
+export async function leaveChatPresence(sessionId: string): Promise<void> {
+  if (!supabase || !sessionId) return;
+  try {
+    await supabase.rpc('leave_chat_presence', { p_session_id: sessionId });
+  } catch {
+    // Best-effort cleanup; server expires presence after 45s anyway
+  }
 }
 
 export async function postChatMessage(

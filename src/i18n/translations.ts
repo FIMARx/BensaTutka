@@ -8,6 +8,7 @@ export interface Translations {
   navRoute: string;
   navRadar: string;
   navRanks: string;
+  navLounge: string;
   navDiscounts: string;
   navGarage: string;
   navSettings: string;
@@ -138,6 +139,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     navRoute: 'Route',
     navRadar: 'Radar',
     navRanks: 'Ranks',
+    navLounge: 'Lounge',
     navDiscounts: 'Discounts',
     navGarage: 'Garage',
     navSettings: 'Settings',
@@ -280,6 +282,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     navRoute: 'Reitti',
     navRadar: 'Tutka',
     navRanks: 'Kuskit',
+    navLounge: 'Baari',
     navDiscounts: 'Edut',
     navGarage: 'Autotalli',
     navSettings: 'Asetukset',

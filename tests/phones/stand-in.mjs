@@ -145,6 +145,7 @@ function rows(path, wantsOne) {
     return {
       ok: true,
       chatEnabled: true,
+      onlineCount: 7,
       isAdmin: false,
       emailVerified: true,
       reportsCount: 5,

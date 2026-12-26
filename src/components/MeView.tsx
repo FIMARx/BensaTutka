@@ -2,6 +2,7 @@ import React from 'react';
 import {
   CarProfile,
   CaretRight,
+  ChatCircleDots,
   DeviceMobile,
   Gauge,
   GearSix,
@@ -38,6 +39,7 @@ export const MeView: React.FC<MeViewProps> = ({
   const { kind, install } = useInstall();
   const rows: Array<{ id: ActiveTab; label: string; Icon: typeof Gauge }> = [
     ...(account ? [{ id: 'points' as const, label: fi ? 'Pisteet' : 'Points', Icon: Sparkle }] : []),
+    { id: 'lounge', label: fi ? 'Bensabaari (chat)' : 'Driver Lounge (chat)', Icon: ChatCircleDots },
     { id: 'garage', label: fi ? 'Autot ja tankkaukset' : 'My cars and fill-ups', Icon: CarProfile },
     { id: 'discounts', label: fi ? 'Kortit ja edut' : 'Cards and discounts', Icon: SealPercent },
     { id: 'radar', label: fi ? 'Hintatutka ja hälytykset' : 'Price radar and alerts', Icon: Gauge },

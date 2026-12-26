@@ -17,7 +17,7 @@ import {
   Trophy,
   UserCircle,
 } from '@phosphor-icons/react';
-import type { DriverAccount, EvaluatedStation, FuelType, Station } from '../types/fuel';
+import type { DriverAccount, EvaluatedStation, Station } from '../types/fuel';
 import {
   BADGE_DEFINITIONS,
   RANK_TIERS,
@@ -43,14 +43,12 @@ import { computeTownFreshness } from '../engine/townFreshness';
 import { fetchBlockedHandles } from '../services/driverProfileDb';
 import { fetchAreaBoard, fetchMyLeague, setAreaBoardOptIn } from '../services/leaguesDb';
 import { ChainBadge } from './BrandIcons';
-import { LoungeChatView } from './LoungeChatView';
 import { AchievementBadgeTile, DriverAvatar, RankCrest } from './RankBadges';
 
 const BOUNTY_RADIUS_KM = 25;
 
 interface CommunityViewProps {
   account: DriverAccount | null;
-  fuelType: FuelType;
   driverStats: DriverStats;
   userStanding: ReporterStandingSummary;
   allStations: Station[];
@@ -68,14 +66,12 @@ interface CommunityViewProps {
   onOpenPoints: () => void;
   onOpenDriverProfile?: (handle: string) => void;
   onOpenTown?: (slug: string) => void;
-  onSelectStation?: (stationId: string) => void;
-  onNotify?: (fiText: string, enText: string) => void;
+  onOpenLounge?: () => void;
   onSignIn: () => void;
 }
 
 export const CommunityView: React.FC<CommunityViewProps> = ({
   account,
-  fuelType,
   driverStats,
   userStanding,
   allStations,
@@ -92,14 +88,12 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   onOpenPoints,
   onOpenDriverProfile,
   onOpenTown,
-  onSelectStation,
-  onNotify,
+  onOpenLounge,
   onSignIn,
 }) => {
   const fi = lang === 'fi';
   const avatar = useAvatarPicker(onChangeAvatar, lang);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [sectionTab, setSectionTab] = useState<'league' | 'lounge'>('league');
   const [blockedSet, setBlockedSet] = useState<Set<string>>(() => new Set());
   const [boardTab, setBoardTab] = useState<'group' | 'town' | 'country'>(account ? 'group' : 'country');
   const [myLeague, setMyLeague] = useState<MyLeagueSnapshot | null>(null);
@@ -206,57 +200,37 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
   return (
     <div className="divide-y divide-[var(--border-subtle)]">
-      {/* Top switcher: League vs Driver Lounge (Bensabaari) */}
-      <div className="px-4 pt-2 wide:pt-1 pb-2">
-        <div
-          role="tablist"
-          aria-label={fi ? 'Kuskien näkymä' : 'Drivers section'}
-          className="grid grid-cols-2 p-0.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sectionTab === 'league'}
-            onClick={() => setSectionTab('league')}
-            className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              sectionTab === 'league'
-                ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-sm)]'
-                : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
+      {/* Mobile switcher to Driver Lounge (desktop has Lounge directly under Ranks in the left rail) */}
+      {onOpenLounge && (
+        <div className="wide:hidden px-4 pt-2 pb-2">
+          <div
+            role="tablist"
+            aria-label={fi ? 'Kuskien näkymä' : 'Drivers section'}
+            className="grid grid-cols-2 p-0.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
           >
-            <Trophy size={15} weight="duotone" className="text-[var(--signal-gold)]" />
-            <span>{fi ? 'Liiga' : 'League'}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sectionTab === 'lounge'}
-            onClick={() => setSectionTab('lounge')}
-            className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              sectionTab === 'lounge'
-                ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-sm)]'
-                : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <ChatCircleDots size={15} weight="duotone" className="text-[var(--accent-text)]" />
-            <span>{fi ? 'Bensabaari' : 'Lounge'}</span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={true}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-bold bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-sm)] cursor-default"
+            >
+              <Trophy size={15} weight="duotone" className="text-[var(--signal-gold)]" />
+              <span>{fi ? 'Liiga' : 'League'}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={false}
+              onClick={onOpenLounge}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-bold border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              <ChatCircleDots size={15} weight="duotone" className="text-[var(--accent-text)]" />
+              <span>{fi ? 'Bensabaari' : 'Lounge'}</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
-      {sectionTab === 'lounge' ? (
-        <LoungeChatView
-          account={account}
-          fuelType={fuelType}
-          nearbyEvaluated={nearbyEvaluated}
-          lang={lang}
-          onOpenDriverProfile={onOpenDriverProfile}
-          onSelectStation={onSelectStation}
-          onSignIn={onSignIn}
-          onNotify={onNotify}
-        />
-      ) : (
-        <>
       {/* Section 1: Driver Rank Crest, Avatar Upload, 10-League Ladder & Impact */}
       <section className="px-4 py-4 space-y-3.5">
         {account ? (
@@ -1118,8 +1092,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           ))}
         </div>
       </section>
-        </>
-      )}
     </div>
   );
 };

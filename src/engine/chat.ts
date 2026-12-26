@@ -26,6 +26,7 @@ export interface ChatMessage {
 
 export interface ChatFeedState {
   chatEnabled: boolean;
+  onlineCount: number;
   isAdmin: boolean;
   emailVerified: boolean;
   reportsCount: number;

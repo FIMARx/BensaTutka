@@ -21,6 +21,7 @@ export type ActiveTab =
   | 'route'
   | 'radar'
   | 'ranks'
+  | 'lounge'
   | 'discounts'
   | 'garage'
   | 'settings'

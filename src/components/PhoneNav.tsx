@@ -14,9 +14,9 @@ interface PhoneNavProps {
 
 /** The five buttons for the thumb: below the page, or at the left when the phone lies on its side. */
 export const PhoneNav: React.FC<PhoneNavProps> = ({ activeTab, hasRoute, lang, t, onOpen, onReport }) => {
-  // The pages that are opened from "Me" belong to it; public driver profiles belong to Ranks
+  // The pages that are opened from "Me" belong to it; public driver profiles and Lounge belong to Ranks
   const current =
-    activeTab === 'driver'
+    activeTab === 'driver' || activeTab === 'lounge'
       ? 'ranks'
       : activeTab === 'map' || activeTab === 'route' || activeTab === 'ranks'
       ? activeTab

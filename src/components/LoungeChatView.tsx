@@ -12,6 +12,7 @@ import {
   Prohibit,
   ShieldCheck,
   Trash,
+  Trophy,
   X,
 } from '@phosphor-icons/react';
 import { FUEL_LABELS, type DriverAccount, type EvaluatedStation, type FuelType } from '../types/fuel';
@@ -35,6 +36,7 @@ import {
   adminModerateChat,
   deleteOwnChatMessage,
   fetchChatFeed,
+  leaveChatPresence,
   postChatMessage,
   reportChatMessage,
   toggleChatReaction,
@@ -46,6 +48,7 @@ interface LoungeChatViewProps {
   fuelType: FuelType;
   nearbyEvaluated: EvaluatedStation[];
   lang: Language;
+  onOpenLeague?: () => void;
   onOpenDriverProfile?: (handle: string) => void;
   onSelectStation?: (stationId: string) => void;
   onSignIn: () => void;
@@ -54,17 +57,30 @@ interface LoungeChatViewProps {
 
 const POLL_MS = 8_000;
 
+function createSessionId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+  } catch {
+    // fallback below
+  }
+  return `bt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
   account,
   fuelType,
   nearbyEvaluated,
   lang,
+  onOpenLeague,
   onOpenDriverProfile,
   onSelectStation,
   onSignIn,
   onNotify,
 }) => {
   const fi = lang === 'fi';
+  const sessionIdRef = useRef<string>(createSessionId());
   const [feed, setFeed] = useState<ChatFeedState | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -79,7 +95,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
 
   const loadFeed = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
-    const res = await fetchChatFeed(50);
+    const res = await fetchChatFeed(50, sessionIdRef.current);
     if (!mountedRef.current) return;
     if (res.ok) {
       setFeed(res.feed);
@@ -92,6 +108,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
 
   useEffect(() => {
     mountedRef.current = true;
+    const sid = sessionIdRef.current;
     void loadFeed(false);
 
     const tick = () => {
@@ -103,12 +120,18 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     const onVisible = () => {
       if (document.visibilityState === 'visible') void loadFeed(true);
     };
+    const onPageHide = () => {
+      void leaveChatPresence(sid);
+    };
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pagehide', onPageHide);
 
     return () => {
       mountedRef.current = false;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pagehide', onPageHide);
+      void leaveChatPresence(sid);
     };
   }, [loadFeed, account?.id]);
 
@@ -277,6 +300,37 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
 
   return (
     <div className="divide-y divide-[var(--border-subtle)]">
+      {/* Mobile switcher back to League (desktop uses the left nav rail) */}
+      {onOpenLeague && (
+        <div className="wide:hidden px-4 pt-2 pb-2">
+          <div
+            role="tablist"
+            aria-label={fi ? 'Kuskien näkymä' : 'Drivers section'}
+            className="grid grid-cols-2 p-0.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={false}
+              onClick={onOpenLeague}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-bold border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              <Trophy size={15} weight="duotone" className="text-[var(--signal-gold)]" />
+              <span>{fi ? 'Liiga' : 'League'}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={true}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-bold bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-sm)] cursor-default"
+            >
+              <ChatCircleDots size={15} weight="duotone" className="text-[var(--accent-text)]" />
+              <span>{fi ? 'Bensabaari' : 'Lounge'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Header & Rules */}
       <section className="px-4 py-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -285,11 +339,22 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
             <h2 className="text-[15px] font-bold text-[var(--text-primary)] truncate">
               {fi ? 'Bensabaari' : 'Driver Lounge'}
             </h2>
-            {feed?.chatEnabled && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[var(--signal-best-faint)] text-[12px] font-semibold text-[var(--signal-best)] shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--signal-best)]" aria-hidden="true" />
-                {fi ? 'Auki' : 'Live'}
-              </span>
+            {feed && (
+              feed.chatEnabled ? (
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--signal-best-faint)] text-[12px] font-telemetry font-bold text-[var(--signal-best)] shrink-0">
+                  <span
+                    className="w-1.5 h-1.5 rounded-full bg-[var(--signal-best)] animate-pulse"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {Math.max(1, feed.onlineCount)} {fi ? 'paikalla' : 'online'}
+                  </span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--signal-warn-bg)] text-[12px] font-semibold text-[var(--signal-warn)] shrink-0">
+                  {fi ? 'Tauolla' : 'Paused'}
+                </span>
+              )
             )}
           </div>
 

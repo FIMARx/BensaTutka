@@ -15,6 +15,7 @@ import {
   CaretLeft,
   CaretRight,
   CarProfile as CarProfileIcon,
+  ChatCircleDots,
   Clock,
   CurrencyEur,
   GasPump,
@@ -193,7 +194,7 @@ const NO_HISTORY: CycleDayPoint[] = [];
 const NO_STATIONS: Station[] = [];
 
 /** These pages work without the station list. */
-const NEEDS_NO_STATIONS: ActiveTab[] = ['garage', 'settings', 'me', 'points', 'driver', 'privacy', 'terms'];
+const NEEDS_NO_STATIONS: ActiveTab[] = ['lounge', 'garage', 'settings', 'me', 'points', 'driver', 'privacy', 'terms'];
 
 /** OpenStreetMap and our own list can place the same station a few dozen metres apart. */
 const isSameStation = (a: Station, b: Station) =>
@@ -1729,6 +1730,7 @@ export function App() {
     { id: 'route', label: t.navRoute, Icon: RoadHorizon, dot: Boolean(activeRoute) },
     { id: 'radar', label: t.navRadar, Icon: Gauge, dot: radarAnalysis.verdict === 'fill_now' },
     { id: 'ranks', label: t.navRanks, Icon: Trophy },
+    { id: 'lounge', label: t.navLounge, Icon: ChatCircleDots },
     { id: 'discounts', label: t.navDiscounts, Icon: SealPercent },
     { id: 'garage', label: t.navGarage, Icon: CarProfileIcon },
   ];
@@ -2914,7 +2916,6 @@ export function App() {
                 lang={lang}
                 props={{
                   account,
-                  fuelType,
                   driverStats,
                   userStanding: currentUserStanding,
                   allStations: stations,
@@ -2934,9 +2935,26 @@ export function App() {
                     go({ tab: 'town', stationId: null, townSlug: slug });
                     setPanelCollapsed(false);
                   },
-                  onSelectStation: showStationOnMap,
-                  onNotify: say,
+                  onOpenLounge: () => openTab('lounge'),
                   onSignIn: () => askToSignIn('general'),
+                }}
+              />
+            )}
+
+            {activeTab === 'lounge' && (
+              <LazyTab
+                page={PAGES.lounge}
+                lang={lang}
+                props={{
+                  account,
+                  fuelType,
+                  nearbyEvaluated: allEvaluated,
+                  lang,
+                  onOpenLeague: () => openTab('ranks'),
+                  onOpenDriverProfile: openDriverProfile,
+                  onSelectStation: showStationOnMap,
+                  onSignIn: () => askToSignIn('general'),
+                  onNotify: say,
                 }}
               />
             )}
