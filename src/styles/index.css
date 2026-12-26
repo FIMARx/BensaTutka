@@ -639,3 +639,9 @@ html.bt-easy-read .bt-hide-easy {
   background: var(--bg-elevated);
 }
 
+/* Hide Edge's built-in password eye icon so it never doubles up next to our toggle. */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
+

@@ -45,6 +45,13 @@ const SEG_ACTIVE =
 const SEG_IDLE =
   'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]';
 
+/** Firefox / LibreWolf 148+ renders a native reveal eye inside password fields that CSS cannot hide. */
+function browserHasNativePasswordReveal(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const match = navigator.userAgent.match(/Firefox\/(\d+)/i);
+  return match !== null && Number(match[1]) >= 148;
+}
+
 export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
   lang,
   initialMode = 'signin',
@@ -59,6 +66,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [handle, setHandle] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const nativePasswordReveal = browserHasNativePasswordReveal();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -571,24 +579,26 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
               }
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full pl-3 pr-10 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none text-sm placeholder:text-[var(--text-muted)]"
+              className={`w-full pl-3 ${nativePasswordReveal ? 'pr-3' : 'pr-10'} h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none text-sm placeholder:text-[var(--text-muted)]`}
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              aria-label={
-                showPassword
-                  ? fi
-                    ? 'Piilota salasana'
-                    : 'Hide password'
-                  : fi
-                  ? 'Näytä salasana'
-                  : 'Show password'
-              }
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              {showPassword ? <EyeSlash size={15} /> : <Eye size={15} />}
-            </button>
+            {!nativePasswordReveal && (
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={
+                  showPassword
+                    ? fi
+                      ? 'Piilota salasana'
+                      : 'Hide password'
+                    : fi
+                    ? 'Näytä salasana'
+                    : 'Show password'
+                }
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                {showPassword ? <EyeSlash size={15} /> : <Eye size={15} />}
+              </button>
+            )}
           </div>
         </div>
       )}

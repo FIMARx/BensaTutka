@@ -160,7 +160,8 @@ type ExperienceMode = 'simple' | 'pro';
 type FillScaleMode = 'full' | 'half';
 
 /** A permission question can stay unanswered for ever, so the app stops waiting for it after this. */
-const LOCATE_GIVE_UP_MS = 8000;
+const LOCATE_STARTUP_GIVE_UP_MS = 10_000;
+const LOCATE_TAP_GIVE_UP_MS = 18_000;
 
 const ACTIVE_BRANDS: StationBrand[] = ['Neste', 'Neste Express', 'ABC', 'St1', 'SEO'];
 
@@ -916,7 +917,7 @@ export function App() {
 
       const stop = startLocating({
         geolocation: navigator.geolocation,
-        giveUpMs: LOCATE_GIVE_UP_MS,
+        giveUpMs: interactive ? LOCATE_TAP_GIVE_UP_MS : LOCATE_STARTUP_GIVE_UP_MS,
         onPosition: async ({ lat, lng, accuracyM }) => {
           hasGps = true;
           setGpsFix({ lat, lng, at: Date.now(), accuracyM });
@@ -930,7 +931,15 @@ export function App() {
             say(`Sijainti: ${placeLabel(place, 'fi')}`, `Location: ${placeLabel(place, 'en')}`);
           }
         },
-        onGiveUp: async () => {
+        onGiveUp: async (reason) => {
+          if (interactive && reason === 'denied') {
+            setLocationMode('fallback');
+            say(
+              'Sijaintilupa on estetty. Salli sijainti selaimen tai puhelimen asetuksista.',
+              'Location permission is blocked. Allow location in your browser or phone settings.'
+            );
+            return;
+          }
           const approx = await fetchApproximateFinlandLocation();
           if (!active || hasGps) return;
           if (approx) {
@@ -946,10 +955,17 @@ export function App() {
           } else {
             setLocationMode('fallback');
             if (interactive) {
-              say(
-                'Salli sijainti selaimessa, niin löydämme lähimmät asemat',
-                'Allow location access in the browser to find the nearest stations'
-              );
+              if (reason === 'unavailable' || reason === 'timeout') {
+                say(
+                  'Sijaintia ei saatu — tarkista että puhelimen sijaintipalvelut ovat päällä.',
+                  'Could not get your location — check that Location Services are enabled on your device.'
+                );
+              } else {
+                say(
+                  'Salli sijainti selaimessa, niin löydämme lähimmät asemat',
+                  'Allow location access in the browser to find the nearest stations'
+                );
+              }
             }
           }
         },
