@@ -1,12 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <rect width="128" height="128" rx="28" fill="#0D1117"/>
-  <circle cx="64" cy="64" r="46" stroke="#1E293B" stroke-width="3"/>
-  <circle cx="64" cy="64" r="32" stroke="#10B981" stroke-opacity="0.35" stroke-width="2.5"/>
-  <path d="M64 64 L96 34 A46 46 0 0 1 110 64 Z" fill="#10B981" fill-opacity="0.22"/>
-  <line x1="64" y1="64" x2="96" y2="34" stroke="#10B981" stroke-width="3.5" stroke-linecap="round"/>
-  <path d="M46 42 C46 39 48.5 37 51.5 37 H68.5 C71.5 37 74 39 74 42 V88 H46 V42 Z" fill="#F0F4F8"/>
-  <rect x="52" y="45" width="16" height="14" rx="3" fill="#0D1117"/>
-  <path d="M74 52 H79 C82 52 84 54 84 57 V74 C84 77 86 79 88.5 79 C91 79 93 77 93 74 V55 L86 46" stroke="#3B82F6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="42" y="86" width="36" height="6" rx="3" fill="#F0F4F8"/>
-  <circle cx="64" cy="64" r="5" fill="#10B981"/>
+  <defs>
+    <radialGradient id="bt-bg" cx="50%" cy="46%" r="65%">
+      <stop offset="0%" stop-color="#191D26"/>
+      <stop offset="100%" stop-color="#0E1117"/>
+    </radialGradient>
+    <linearGradient id="bt-amber" x1="36" y1="24" x2="96" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFA538"/>
+      <stop offset="55%" stop-color="#FF7A1A"/>
+      <stop offset="100%" stop-color="#F05A0A"/>
+    </linearGradient>
+    <linearGradient id="bt-sweep" x1="94" y1="42" x2="72" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF8F2E" stop-opacity="0.62"/>
+      <stop offset="62%" stop-color="#FF6B1A" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FF6B1A" stop-opacity="0.03"/>
+    </linearGradient>
+    <radialGradient id="bt-pivot" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#C8D1DC"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="128" height="128" rx="28" fill="url(#bt-bg)"/>
+
+  <!-- Concentric telemetry rings -->
+  <circle cx="64" cy="68" r="42" stroke="#364050" stroke-width="1.6"/>
+  <circle cx="64" cy="68" r="31" stroke="#364050" stroke-opacity="0.72" stroke-width="1.4"/>
+  <circle cx="64" cy="68" r="12" stroke="#364050" stroke-opacity="0.68" stroke-width="1.4"/>
+
+  <!-- Radar sweep wedge & sharp outer arc -->
+  <path d="M64 68 L95.21 39.90 A42 42 0 0 1 92.10 99.21 Z" fill="url(#bt-sweep)"/>
+  <path d="M95.21 39.90 A42 42 0 0 1 92.10 99.21" stroke="url(#bt-amber)" stroke-width="2.8" stroke-linecap="butt"/>
+
+  <!-- Geometric fuel droplet with clean radar-beam break -->
+  <path d="M81.6 58.3 A20 20 0 1 1 44 68 C44 56.5 54 42 64 26 C69.2 34.2 74 42 77.6 49" stroke="url(#bt-amber)" stroke-width="4.8" stroke-linejoin="miter" stroke-linecap="butt"/>
+
+  <!-- Tapered precision radar needle -->
+  <path d="M62.4 66.3 L96.25 38.96 L66.1 70.1 Z" fill="url(#bt-amber)"/>
+
+  <!-- Titanium center pivot -->
+  <circle cx="64" cy="68" r="4.6" fill="url(#bt-pivot)"/>
 </svg>

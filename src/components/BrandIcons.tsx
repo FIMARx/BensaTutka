@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { BRAND_COLORS, type StationBrand } from '../types/fuel';
 
 export const BRAND_LOGO_MAP: Record<
@@ -12,22 +12,72 @@ export const BRAND_LOGO_MAP: Record<
   SEO: { src: '/logos/seo.png', alt: 'SEO', padClass: 'px-1.5 py-1', bg: '#FFFFFF' },
 };
 
-export const BensaTutkaLogo: React.FC<{ size?: number }> = ({ size = 26 }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 32 32"
-    fill="none"
-    aria-hidden="true"
-    className="shrink-0"
-  >
-    <rect width="32" height="32" rx="8" fill="#181B1F" stroke="rgba(255,255,255,0.12)" />
-    <circle cx="16" cy="16" r="10.5" stroke="rgba(255,255,255,0.16)" strokeWidth="1.5" />
-    <path d="M16 16 L24 9.5 A10.5 10.5 0 0 1 26.5 16 Z" fill="#FF6B1A" fillOpacity="0.28" />
-    <line x1="16" y1="16" x2="23.5" y2="9.5" stroke="#FF6B1A" strokeWidth="2" strokeLinecap="round" />
-    <circle cx="16" cy="16" r="2.6" fill="#F3F4F6" />
-  </svg>
-);
+export const BensaTutkaLogo: React.FC<{ size?: number }> = ({ size = 26 }) => {
+  const uid = useId();
+  const bgId = `${uid}-bg`;
+  const amberId = `${uid}-amber`;
+  const sweepId = `${uid}-sweep`;
+  const pivotId = `${uid}-pivot`;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 128 128"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <defs>
+        <radialGradient id={bgId} cx="50%" cy="46%" r="65%">
+          <stop offset="0%" stopColor="#1B202A" />
+          <stop offset="100%" stopColor="#0E1117" />
+        </radialGradient>
+        <linearGradient id={amberId} x1="36" y1="24" x2="96" y2="100" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFA538" />
+          <stop offset="55%" stopColor="#FF7A1A" />
+          <stop offset="100%" stopColor="#F05A0A" />
+        </linearGradient>
+        <linearGradient id={sweepId} x1="94" y1="42" x2="72" y2="96" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FF8F2E" stopOpacity="0.65" />
+          <stop offset="62%" stopColor="#FF6B1A" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="#FF6B1A" stopOpacity="0.04" />
+        </linearGradient>
+        <radialGradient id={pivotId} cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="100%" stopColor="#C8D1DC" />
+        </radialGradient>
+      </defs>
+      <rect width="128" height="128" rx="28" fill={`url(#${bgId})`} />
+      <rect
+        x="1"
+        y="1"
+        width="126"
+        height="126"
+        rx="27"
+        stroke="rgba(255,255,255,0.12)"
+        strokeWidth="2"
+      />
+      <circle cx="64" cy="68" r="42" stroke="#364050" strokeWidth="2.4" />
+      <circle cx="64" cy="68" r="30.5" stroke="#364050" strokeOpacity="0.7" strokeWidth="1.8" />
+      <path d="M64 68 L95.21 39.90 A42 42 0 0 1 92.10 99.21 Z" fill={`url(#${sweepId})`} />
+      <path
+        d="M95.21 39.90 A42 42 0 0 1 92.10 99.21"
+        stroke={`url(#${amberId})`}
+        strokeWidth="3.6"
+        strokeLinecap="butt"
+      />
+      <path
+        d="M81.6 58.3 A20 20 0 1 1 44 68 C44 56.5 54 42 64 26 C69.2 34.2 74 42 77.6 49"
+        stroke={`url(#${amberId})`}
+        strokeWidth="6.2"
+        strokeLinejoin="miter"
+        strokeLinecap="butt"
+      />
+      <path d="M62 66 L96.25 38.96 L66.5 70.5 Z" fill={`url(#${amberId})`} />
+      <circle cx="64" cy="68" r="5.6" fill={`url(#${pivotId})`} />
+    </svg>
+  );
+};
 
 export const WazeIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
