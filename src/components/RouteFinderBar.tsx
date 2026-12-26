@@ -651,7 +651,7 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
                     key={`chip-${corridor.roadCode}`}
                     type="button"
                     onClick={() => onBuildRoute(from, to, maxDetourKm)}
-                    className="min-h-[36px] px-2.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] font-telemetry text-xs font-bold text-[var(--text-primary)] cursor-pointer transition-colors"
+                    className="min-h-[44px] min-w-[44px] px-3 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] font-telemetry text-xs font-bold text-[var(--text-primary)] cursor-pointer transition-colors"
                   >
                     {corridor.roadCode}
                   </button>

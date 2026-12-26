@@ -751,7 +751,7 @@ const PriceCheckFlow: React.FC<
                         <button
                           type="button"
                           onClick={onSignIn}
-                          className="shrink-0 inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg font-semibold text-[var(--accent-text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                          className="shrink-0 inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg font-semibold text-[var(--accent-text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
                         >
                           <UserPlus className="w-3.5 h-3.5" />
                           <span>{fi ? 'Kirjaudu' : 'Sign in'}</span>

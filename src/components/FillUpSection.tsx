@@ -295,9 +295,9 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
             onClick={() => importRef.current?.click()}
             title={fi ? 'Tuo CSV (esim. Tankkaus.com)' : 'Import fill-up CSV'}
             aria-label={fi ? 'Tuo tankkaukset CSV-tiedostosta' : 'Import fill-ups from CSV'}
-            className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer"
+            className="inline-flex items-center justify-center w-11 h-11 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer"
           >
-            <Upload className="w-3.5 h-3.5" />
+            <Upload className="w-4 h-4" />
           </button>
           {carLogs.length > 0 && (
             <button
@@ -305,16 +305,16 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
               onClick={handleExportCsv}
               title={fi ? 'Vie CSV-tiedostoon' : 'Export to CSV'}
               aria-label={fi ? 'Vie tankkaukset CSV-tiedostoon' : 'Export fill-ups to CSV'}
-              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer"
+              className="inline-flex items-center justify-center w-11 h-11 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-4 h-4" />
             </button>
           )}
           <button
             type="button"
             aria-expanded={isAdding}
             onClick={() => setIsAdding((v) => !v)}
-            className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-bold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 min-h-[44px] rounded-lg text-xs font-bold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] cursor-pointer"
           >
             {!isAdding && <Plus className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
             <span>{isAdding ? (fi ? 'Sulje' : 'Close') : fi ? 'Kirjaa' : 'Log fill'}</span>

@@ -1192,7 +1192,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
             type="button"
             onClick={() => setTripRoundTrip((v) => !v)}
             aria-pressed={tripRoundTrip}
-            className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+            className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors shrink-0 ${
               tripRoundTrip
                 ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)]/40 text-[var(--accent-text)]'
                 : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
@@ -1209,7 +1209,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
               type="button"
               onClick={() => setTripKm(km)}
               aria-pressed={tripKm === km}
-              className={`min-h-[36px] px-2.5 rounded-lg text-xs font-telemetry font-bold border cursor-pointer transition-colors ${
+              className={`min-h-[44px] px-3 rounded-lg text-xs font-telemetry font-bold border cursor-pointer transition-colors ${
                 tripKm === km
                   ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)]/40 text-[var(--accent-text)]'
                   : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
@@ -1220,7 +1220,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="space-y-2.5">
           <div>
             <label
               htmlFor="bt-trip-km"
@@ -1249,7 +1249,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
             >
               {isFi ? 'Jakajat (hlö)' : 'Split (people)'}
             </label>
-            <div className="grid grid-cols-5 gap-1">
+            <div className="grid grid-cols-5 gap-1.5">
               {[1, 2, 3, 4, 5].map((n) => (
                 <button
                   key={n}
@@ -1257,7 +1257,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                   type="button"
                   onClick={() => setTripPeople(n)}
                   aria-pressed={tripPeople === n}
-                  className={`h-11 rounded-xl font-telemetry text-xs font-bold border cursor-pointer transition-colors ${
+                  className={`min-h-[44px] min-w-[44px] rounded-xl font-telemetry text-xs font-bold border cursor-pointer transition-colors ${
                     tripPeople === n
                       ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-[var(--on-accent)]'
                       : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
