@@ -120,6 +120,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   };
 
   const isTroll = hasPrice && antiTroll.status === 'suspected_troll';
+  const isDisputed = hasPrice && !isTroll && priceEntry?.status === 'disputed';
   const isCaution = hasPrice && antiTroll.status === 'caution';
   const apple = isAppleDevice();
   const driveMins = estimateOneWayMinutes(routeMode ? item.detourDistanceKm / 2 : item.distanceKm);
@@ -271,6 +272,19 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
             </div>
           )}
 
+          {isDisputed && (
+            <div className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs space-y-0.5">
+              <div className="font-bold text-[var(--text-secondary)]">
+                {lang === 'fi' ? 'Tarkista taulusta' : 'Check the sign'}
+              </div>
+              <p className="text-[var(--text-muted)]">
+                {lang === 'fi'
+                  ? 'Useampi kuski epäilee tätä hintaa. Hinta voi olla muuttunut.'
+                  : 'Drivers flagged this price as doubtful. The sign may have changed.'}
+              </p>
+            </div>
+          )}
+
           {item.isDetourTrap && item.detourTrapReason && !isTroll && (
             <div className="p-3 rounded-xl bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-xs space-y-1">
               <div className="flex items-center gap-1.5 text-[var(--signal-warn)] font-bold">
@@ -293,6 +307,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                       className={`font-telemetry text-[34px] font-extrabold leading-none ${
                         isTroll
                           ? 'text-[var(--signal-danger)] line-through'
+                          : isDisputed
+                          ? 'text-[var(--text-muted)]'
                           : 'text-[var(--text-primary)]'
                       }`}
                     >
@@ -308,7 +324,10 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                     {formatPriceNum(item.pumpPrice, lang)} €/L
                   </div>
                   {(() => {
-                    const freshness = getPriceFreshness(priceEntry.updatedAt, lang);
+                    const freshness = getPriceFreshness(
+                      priceEntry.checkedAt ?? priceEntry.updatedAt,
+                      lang
+                    );
                     return (
                       <div
                         className={`inline-flex items-center justify-end gap-1 text-[12px] mt-0.5 whitespace-nowrap ${
@@ -344,8 +363,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                 </div>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                   {lang === 'fi'
-                    ? 'Ajatko tästä ohi? Ilmoita ensimmäinen tolppahinta ja ansaitse vähintään +53 XP.'
-                    : 'Passing by? Report the first pump sign price and earn at least +53 XP.'}
+                    ? 'Ajatko tästä ohi? Ilmoita ensimmäinen tolppahinta ja ansaitse enintään 65 pistettä.'
+                    : 'Passing by? Report the first pump sign price and earn up to 65 points.'}
                 </p>
               </div>
               <button
@@ -506,7 +525,9 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                       <span>{t.photoOcrBadge}</span>
                     </span>
                   )}
-                  <span>{formatRelativeTime(priceEntry.updatedAt, lang)}</span>
+                  <span>
+                    {formatRelativeTime(priceEntry.checkedAt ?? priceEntry.updatedAt, lang)}
+                  </span>
                 </div>
               </div>
 
@@ -746,7 +767,11 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
             disabled={busy}
             onClick={() => void run(onQuickLogFillUp(item))}
             title={`${lang === 'fi' ? 'Kirjaa tankkaus Autotalliin' : 'Log this fill-up in Garage'}${
-              isSignedIn ? ' (+15 XP)' : ''
+              isSignedIn
+                ? lang === 'fi'
+                  ? ' (+5, kerran päivässä)'
+                  : ' (+5, once a day)'
+                : ''
             }`}
             className="inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl text-xs font-bold bg-[var(--signal-best-bg)] hover:brightness-110 text-[var(--signal-best)] border border-[var(--signal-best)]/30 transition cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50"
           >

@@ -4,28 +4,34 @@ import { getReporterStanding } from './moderation';
 const now = new Date('2026-12-21T01:00:00Z');
 
 describe('getReporterStanding', () => {
-  it('starts in good standing', () => {
+  it('starts in good standing and ignores old strike counts', () => {
     expect(getReporterStanding(undefined, 'en', now).level).toBe('good');
+    expect(getReporterStanding({ strikes: 2, falseReports: 2 }, 'en', now)).toMatchObject({
+      level: 'good',
+      canReportManual: true,
+      canReportPhotoOcr: true,
+    });
   });
 
-  it('goes from a warning to photos only to a 24 hour ban', () => {
-    const first = getReporterStanding({ strikes: 1, falseReports: 1 }, 'en', now);
-    expect(first).toMatchObject({ level: 'warning', canReportManual: true });
-
-    const second = getReporterStanding({ strikes: 2, falseReports: 2 }, 'en', now);
-    expect(second).toMatchObject({ level: 'photo_only', canReportManual: false, canReportPhotoOcr: true });
-
-    const third = { strikes: 3, falseReports: 3, restrictedUntilIso: '2026-12-22T00:30:00Z' };
-    expect(getReporterStanding(third, 'en', now)).toMatchObject({
+  it('pauses reporting whenever restrictedUntilIso is in the future, even with 0 strikes', () => {
+    const paused = { strikes: 0, falseReports: 0, restrictedUntilIso: '2026-12-22T00:30:00Z' };
+    expect(getReporterStanding(paused, 'en', now)).toMatchObject({
       level: 'restricted',
+      canReportManual: false,
       canReportPhotoOcr: false,
       remainingMinutes: 1410,
     });
-    expect(getReporterStanding(third, 'fi', now).title).toContain('Ilmoituskielto');
+    expect(getReporterStanding(paused, 'fi', now).title).toContain('Ilmoitustauko');
+    expect(getReporterStanding(paused, 'en', now).title).not.toMatch(/strike|1\/3|3\/3/i);
   });
 
-  it('goes back to photos only when the ban has run out, as the server does', () => {
-    const served = { strikes: 3, falseReports: 3, restrictedUntilIso: '2026-12-21T00:59:00Z' };
-    expect(getReporterStanding(served, 'en', now).level).toBe('photo_only');
+  it('returns to good standing once the pause has run out', () => {
+    const served = { strikes: 0, falseReports: 0, restrictedUntilIso: '2026-12-21T00:59:00Z' };
+    expect(getReporterStanding(served, 'en', now)).toMatchObject({
+      level: 'good',
+      canReportManual: true,
+      canReportPhotoOcr: true,
+      remainingMinutes: 0,
+    });
   });
 });

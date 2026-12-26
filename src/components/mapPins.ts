@@ -35,10 +35,19 @@ function pinLabel(item: EvaluatedStation, { lang, level }: PinState): string {
   }
   const price = `${formatPriceNum(item.effectivePrice, lang)} ${fi ? 'euroa litralta' : 'euros per liter'}`;
   const suspicious =
-    item.antiTroll.status === 'suspected_troll' ? (fi ? ', epäilyttävä hinta' : ', suspicious price') : '';
+    item.antiTroll.status === 'suspected_troll'
+      ? fi
+        ? ', epäilyttävä hinta'
+        : ', suspicious price'
+      : item.priceEntry?.status === 'disputed'
+      ? fi
+        ? ', tarkista taulusta'
+        : ', check the sign'
+      : '';
   const words = suspicious ? '' : LEVEL_WORDS[level][lang];
-  const age = item.priceEntry ? shortAge(item.priceEntry.updatedAt, Date.now(), lang) : '';
-  const updated = age && (fi ? `päivitetty ${age} sitten` : `updated ${age} ago`);
+  const checkedAt = item.priceEntry ? item.priceEntry.checkedAt ?? item.priceEntry.updatedAt : '';
+  const age = checkedAt ? shortAge(checkedAt, Date.now(), lang) : '';
+  const updated = age && (fi ? `tarkistettu ${age} sitten` : `checked ${age} ago`);
   return [`${item.station.name}, ${price}${suspicious}`, words, updated].filter(Boolean).join(', ');
 }
 
@@ -85,7 +94,11 @@ export function createPinButton(
   if (state.showAge && item.priceEntry && state.level !== 'none') {
     const age = document.createElement('span');
     age.className = 'bt-pin__age';
-    age.textContent = shortAge(item.priceEntry.updatedAt, Date.now(), state.lang);
+    age.textContent = shortAge(
+      item.priceEntry.checkedAt ?? item.priceEntry.updatedAt,
+      Date.now(),
+      state.lang
+    );
     btn.append(age);
   }
   btn.addEventListener('click', (e) => {

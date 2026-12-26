@@ -51,8 +51,8 @@ const MESSAGES = new Map<string, { fi: string; en: string }>([
   [
     'troll_rejected',
     {
-      fi: 'Hinta ei voi pitää paikkaansa, joten sitä ei julkaistu ja sait siitä varoituksen.',
-      en: 'That price cannot be right, so it was not published and you received a warning.',
+      fi: 'Hinta ei voi pitää paikkaansa, joten sitä ei julkaistu.',
+      en: 'That price cannot be right, so it was not published.',
     },
   ],
   ['no_updates', { fi: 'Syötä vähintään yksi hinta.', en: 'Enter at least one price.' }],

@@ -86,6 +86,7 @@ import {
   createCheckQueueFlusher,
   enqueueCheck,
 } from './engine/checkQueue';
+import { summarizeEarned, type WeeklyTask, type XpEventRow } from './engine/points';
 import type { GpsFix } from './engine/priceReport';
 import { describeServerError } from './engine/serverMessages';
 import { playCelebrationFeedback } from './engine/soundFx';
@@ -103,6 +104,8 @@ import {
   fetchLeaderboard,
   fetchReportedPrices,
   fetchStationMayors,
+  fetchWeeklyTasks,
+  fetchXpEvents,
   saveAvatar,
   saveHandle,
   toggleStationPerk,
@@ -182,7 +185,7 @@ const NO_HISTORY: CycleDayPoint[] = [];
 const NO_STATIONS: Station[] = [];
 
 /** These pages work without the station list. */
-const NEEDS_NO_STATIONS: ActiveTab[] = ['garage', 'settings', 'me'];
+const NEEDS_NO_STATIONS: ActiveTab[] = ['garage', 'settings', 'me', 'points'];
 
 /** OpenStreetMap and our own list can place the same station a few dozen metres apart. */
 const isSameStation = (a: Station, b: Station) =>
@@ -395,6 +398,9 @@ export function App() {
     reportOpenRef.current = reportOpen;
   }, [reportOpen]);
   const [reportStationId, setReportStationId] = useState<string | null>(null);
+  const [weeklyTasks, setWeeklyTasks] = useState<WeeklyTask[]>([]);
+  const [xpEvents, setXpEvents] = useState<XpEventRow[]>([]);
+  const [xpEventsLoading, setXpEventsLoading] = useState(false);
   /** Where the device really was, unlike userLocation, which can also be a guess */
   const [gpsFix, setGpsFix] = useState<GpsFix | null>(null);
   const atStationResult = useAtStation(gpsFix, allStations ?? NO_STATIONS);
@@ -466,6 +472,31 @@ export function App() {
     setLiveMayors(mayors);
     return mayors;
   }, []);
+  const loadWeeklyTasks = useCallback(async () => {
+    setWeeklyTasks(await fetchWeeklyTasks());
+  }, []);
+  const loadXpEvents = useCallback(async () => {
+    setXpEventsLoading(true);
+    try {
+      setXpEvents(await fetchXpEvents(50));
+    } finally {
+      setXpEventsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!account) {
+      setWeeklyTasks([]);
+      setXpEvents([]);
+      return;
+    }
+    void loadWeeklyTasks().catch(() => {});
+  }, [account, loadWeeklyTasks]);
+
+  useEffect(() => {
+    if (!account || activeTab !== 'points') return;
+    void loadXpEvents().catch(() => {});
+  }, [account, activeTab, loadXpEvents]);
 
   // Rankings and history come after the prices: at the start and when a lost connection is back.
   // When reading them fails, what was read before stays, and they are tried again.
@@ -1501,42 +1532,26 @@ export function App() {
     handleSelectStation(req.stationId);
     setOwnReportCount((n) => n + 1);
     void loadLeaderboard().catch(() => {});
+    void loadWeeklyTasks().catch(() => {});
+    if (activeTab === 'points') void loadXpEvents().catch(() => {});
 
     const stationLabel = getCleanStationTitle(meta.station);
-    const hasCountedPoints = answer.points > 0 || answer.waiting > 0;
-    if (!hasCountedPoints) {
-      say('Kiitos tarkistuksesta!', 'Thanks for checking!');
+    const pointLines = summarizeEarned(answer.earned, lang);
+    const hasSummary = answer.points > 0 || answer.waiting > 0 || answer.dailyLimit;
+    if (!hasSummary) {
+      say('Kiitos tarkistuksesta!', 'Thank you!');
       return { message: null };
-    }
-
-    const reasons: string[] = [];
-    for (const item of answer.earned) {
-      if (item.waiting || item.points <= 0) continue;
-      reasons.push(
-        lang === 'fi'
-          ? `${item.detail || item.reason} (+${item.points})`
-          : `${item.detail || item.reason} (+${item.points})`
-      );
-    }
-    if (answer.waiting > 0) {
-      reasons.push(
-        lang === 'fi'
-          ? `Saat ${answer.waiting} lisää, kun toinen kuski vahvistaa hintasi vuorokauden sisällä.`
-          : `${answer.waiting} more when another driver confirms your price within 24 hours.`
-      );
-    }
-    if (answer.dailyLimit) {
-      reasons.push(
-        lang === 'fi' ? 'Päivän pisteraja tuli täyteen.' : "You have reached today's point limit."
-      );
     }
 
     void celebrate(
       {
         xpGained: answer.points,
-        title: lang === 'fi' ? 'Kiitos tarkistuksesta!' : 'Thank you!',
+        title: lang === 'fi' ? 'Kiitos!' : 'Thank you!',
         subtitle: stationLabel,
-        reasons,
+        reasons: [],
+        pointLines,
+        waitingPoints: answer.waiting,
+        dailyLimitReached: answer.dailyLimit,
         newTownUnlocked: answer.newTown ?? undefined,
         isBounty: answer.wasOld,
       },
@@ -1656,6 +1671,7 @@ export function App() {
     return { ...NOT_COVERED, top: phoneTop, bottom: heights[stop === 'full' ? 'half' : stop] };
   }, [layout, selectedStation !== null, stationStop, sheetStop, bodyHeight, phoneTop, easyRead]);
   const pagesOfMe: Partial<Record<ActiveTab, string>> = {
+    points: lang === 'fi' ? 'Pisteet' : 'Points',
     garage: t.navGarage,
     discounts: t.navDiscounts,
     radar: t.navRadar,
@@ -2207,7 +2223,10 @@ export function App() {
                                         {t.minDrive(mins)} · {formatKm(item.distanceKm, lang)}
                                       </span>
                                       {item.priceEntry && (() => {
-                                        const f = getPriceFreshness(item.priceEntry.updatedAt, lang);
+                                        const f = getPriceFreshness(
+                                          item.priceEntry.checkedAt ?? item.priceEntry.updatedAt,
+                                          lang
+                                        );
                                         return (
                                           <span
                                             className={
@@ -2299,8 +2318,8 @@ export function App() {
                         <Plus className="w-4 h-4" />
                         <span>
                           {lang === 'fi'
-                            ? 'Ilmoita lähimmän aseman hinta (+53 XP)'
-                            : 'Report nearest pump price (+53 XP)'}
+                            ? 'Ilmoita lähimmän aseman hinta'
+                            : 'Report nearest pump price'}
                         </span>
                       </button>
                     </section>
@@ -2731,6 +2750,7 @@ export function App() {
                   allStations: stations,
                   nearbyEvaluated: allEvaluated,
                   liveLeaderboardDrivers: leaderboard,
+                  weeklyTasks,
                   crownsHeld,
                   pricesLoaded: live.status === 'connected' || livePriceCount > 0,
                   soundEnabled,
@@ -2738,6 +2758,23 @@ export function App() {
                   lang,
                   onChangeAvatar: handleChangeAvatar,
                   onOpenReportForStation: openReportFlow,
+                  onOpenPoints: () => openTab('points'),
+                  onSignIn: () => askToSignIn('general'),
+                }}
+              />
+            )}
+
+            {activeTab === 'points' && (
+              <LazyTab
+                page={PAGES.points}
+                lang={lang}
+                props={{
+                  account,
+                  progress: driverProgress,
+                  events: xpEvents,
+                  loading: xpEventsLoading,
+                  stations,
+                  lang,
                   onSignIn: () => askToSignIn('general'),
                 }}
               />

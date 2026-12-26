@@ -9,9 +9,10 @@ const map = { tab: 'map', stationId: null };
 
 describe('appAddress', () => {
   it('knows every page both ways', () => {
-    for (const tab of ['map', 'route', 'radar', 'ranks', 'discounts', 'garage', 'settings', 'me'] as const) {
+    for (const tab of ['map', 'route', 'radar', 'ranks', 'discounts', 'garage', 'settings', 'me', 'points'] as const) {
       expect(read(writeAddress({ tab, stationId: null })).place).toEqual({ tab, stationId: null });
     }
+    expect(writeAddress({ tab: 'points', stationId: null })).toBe('/pisteet');
   });
 
   it('opens stations from new and old links', () => {

@@ -115,6 +115,44 @@ function rows(path, wantsOne) {
       { task_key: 'towns_2', kind: 'towns', goal: 2, points: 40, progress: 1, done: false },
     ];
   }
+  if (path === '/rest/v1/xp_events') {
+    const now = Date.now();
+    return [
+      {
+        id: 101,
+        reason: 'price',
+        points: 10,
+        station_id: 'fi-n-404475753',
+        fuel_type: '95E10',
+        detail: null,
+        created_at: new Date(now - 25 * 60_000).toISOString(),
+        confirmed_at: new Date(now - 25 * 60_000).toISOString(),
+        revoked_at: null,
+      },
+      {
+        id: 102,
+        reason: 'confirmed',
+        points: 10,
+        station_id: 'fi-n-404475753',
+        fuel_type: '95E10',
+        detail: null,
+        created_at: new Date(now - 25 * 60_000).toISOString(),
+        confirmed_at: null,
+        revoked_at: null,
+      },
+      {
+        id: 103,
+        reason: 'price',
+        points: 10,
+        station_id: 'fi-n-60067916',
+        fuel_type: '95E10',
+        detail: null,
+        created_at: new Date(now - 6 * 3_600_000).toISOString(),
+        confirmed_at: new Date(now - 6 * 3_600_000).toISOString(),
+        revoked_at: new Date(now - 3 * 3_600_000).toISOString(),
+      },
+    ];
+  }
   return wantsOne ? null : [];
 }
 

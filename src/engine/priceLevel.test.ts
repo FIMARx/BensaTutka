@@ -6,12 +6,23 @@ const NOW = Date.parse('2026-12-25T12:00:00Z');
 const hoursAgo = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
 
 /** Only what the levels look at. All stations are close together unless `lat` says otherwise. */
-function station(id: string, price: number | null, more: { hours?: number; lat?: number; best?: boolean; troll?: boolean } = {}) {
+function station(
+  id: string,
+  price: number | null,
+  more: { hours?: number; checkedHours?: number; lat?: number; best?: boolean; troll?: boolean; disputed?: boolean } = {}
+) {
   return {
     station: { id, lat: more.lat ?? 60.17, lng: 24.94 },
     hasPrice: price !== null,
     effectivePrice: price ?? 0,
-    priceEntry: price === null ? null : { updatedAt: hoursAgo(more.hours ?? 1) },
+    priceEntry:
+      price === null
+        ? null
+        : {
+            updatedAt: hoursAgo(more.hours ?? 1),
+            ...(more.checkedHours !== undefined ? { checkedAt: hoursAgo(more.checkedHours) } : {}),
+            ...(more.disputed ? { status: 'disputed' } : {}),
+          },
     antiTroll: { status: more.troll ? 'suspected_troll' : 'verified' },
     isBestDeal: more.best ?? false,
   } as unknown as EvaluatedStation;
@@ -43,14 +54,21 @@ describe('priceLevels', () => {
       ])
     ).toEqual(['best', 'old', 'none', 'none']));
 
-  it('compares only with stations nearby, and never with suspicious or old prices', () => {
+  it('compares only with stations nearby, and never with suspicious, disputed or old prices', () => {
     const far = row(EIGHT.map((p) => p - 0.5)).map((s, i) => station(`far${i}`, s.effectivePrice, { lat: 65 }));
-    const odd = [station('troll', 1.1, { troll: true }), station('old', 1.1, { hours: 30 })];
+    const odd = [
+      station('troll', 1.1, { troll: true }),
+      station('old', 1.1, { hours: 30 }),
+      station('disputed', 1.1, { disputed: true }),
+      station('rechecked', 1.88, { hours: 40, checkedHours: 2 }),
+    ];
     const found = priceLevels([...row(EIGHT), ...far, ...odd], NOW);
     expect(found.get('s0')).toBe('low');
     expect(found.get('s2')).toBe('normal');
     expect(found.get('far7')).toBe('high');
     expect(found.get('troll')).toBe('normal');
+    expect(found.get('disputed')).toBe('old');
+    expect(found.get('rechecked')).toBe('normal');
   });
 });
 

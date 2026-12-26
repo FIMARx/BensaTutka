@@ -13,5 +13,6 @@ export const PAGES = {
   discounts: page(() => import('./DiscountsView').then((m) => m.DiscountsView)),
   radar: page(() => import('./RadarView').then((m) => m.RadarView)),
   settings: page(() => import('./SettingsView').then((m) => m.SettingsView)),
+  points: page(() => import('./PointsView').then((m) => m.PointsView)),
   celebration: page(() => import('./ConfettiBurst').then((m) => m.ConfettiBurst)),
 };

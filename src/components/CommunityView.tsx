@@ -17,9 +17,7 @@ import type { DriverAccount, EvaluatedStation, Station } from '../types/fuel';
 import {
   BADGE_DEFINITIONS,
   RANK_TIERS,
-  SERVER_PAYS_BONUS_XP,
   buildWeeklyLeaderboard,
-  evaluateActiveQuests,
   findNearbyStaleBounties,
   getBadgeStarProgress,
   getDriverProgress,
@@ -28,6 +26,7 @@ import {
   type LeaderboardDriver,
 } from '../engine/gamification';
 import type { ReporterStandingSummary } from '../engine/moderation';
+import { describeWeeklyTask, type WeeklyTask } from '../engine/points';
 import { getCleanStationTitle } from '../engine/stationDisplay';
 import { useAvatarPicker } from '../hooks/useAvatarPicker';
 import { formatKm, getPriceFreshness, type Language } from '../i18n/translations';
@@ -43,6 +42,7 @@ interface CommunityViewProps {
   allStations: Station[];
   nearbyEvaluated: EvaluatedStation[];
   liveLeaderboardDrivers: LeaderboardDriver[];
+  weeklyTasks: WeeklyTask[];
   crownsHeld: number;
   /** Until then no station is known to be without a price */
   pricesLoaded: boolean;
@@ -51,6 +51,7 @@ interface CommunityViewProps {
   lang: Language;
   onChangeAvatar: (image: Blob) => Promise<void>;
   onOpenReportForStation: (stationId: string) => void;
+  onOpenPoints: () => void;
   onSignIn: () => void;
 }
 
@@ -61,6 +62,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   allStations,
   nearbyEvaluated,
   liveLeaderboardDrivers,
+  weeklyTasks,
   crownsHeld,
   pricesLoaded,
   soundEnabled,
@@ -68,6 +70,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   lang,
   onChangeAvatar,
   onOpenReportForStation,
+  onOpenPoints,
   onSignIn,
 }) => {
   const fi = lang === 'fi';
@@ -84,8 +87,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     }
     return Math.max(1, set.size);
   }, [allStations]);
-
-  const quests = useMemo(() => evaluateActiveQuests(driverStats), [driverStats]);
 
   const badgeProgressList = useMemo(
     () =>
@@ -222,6 +223,16 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   style={{ width: `${Math.max(6, progress.tierPercent)}%` }}
                 />
               </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={onOpenPoints}
+                  className="text-xs font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
+                >
+                  {fi ? 'Näytä pistehistoria →' : 'View points history →'}
+                </button>
+              </div>
             </div>
 
             {/* 3-Column Flat Telemetry Strip */}
@@ -347,82 +358,67 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         </div>
       </section>
 
-      {/* Section 2: Daily & Weekly Quests (signed-in drivers) */}
-      {account && (
+      {/* Section 2: Weekly Tasks from the server (signed-in drivers) */}
+      {account && weeklyTasks.length > 0 && (
         <section className="px-4 py-4 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <Scroll size={16} weight="duotone" className="text-[var(--signal-gold)]" />
-            <h3 className="text-sm font-bold">
-              {fi ? 'Päivä- ja viikkotehtävät' : 'Daily & Weekly Quests'}
-            </h3>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Scroll size={16} weight="duotone" className="text-[var(--signal-gold)]" />
+              <h3 className="text-sm font-bold">
+                {fi ? 'Viikon tehtävät' : "This week's tasks"}
+              </h3>
+            </div>
+            <span className="font-telemetry text-[12px] font-semibold text-[var(--text-muted)]">
+              {weeklyTasks.filter((task) => task.done).length}/{weeklyTasks.length}
+            </span>
           </div>
-          <span className="font-telemetry text-[12px] font-semibold text-[var(--text-muted)]">
-            {quests.filter((q) => q.completed).length}/{quests.length}
-          </span>
-        </div>
 
-        <div className="space-y-2">
-          {quests.map((q) => {
-            const pct = Math.min(100, Math.round((q.current / q.target) * 100));
-            return (
-              <div
-                key={q.id}
-                className={`p-2.5 rounded-xl border transition-colors ${
-                  q.completed
-                    ? 'bg-[var(--signal-best-faint)] border-[var(--signal-best)]/25'
-                    : 'bg-[var(--bg-elevated)]/55 border-[var(--border-subtle)]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
+          <div className="space-y-2">
+            {weeklyTasks.map((task) => {
+              const pct = Math.min(100, Math.round((task.progress / Math.max(1, task.goal)) * 100));
+              return (
+                <div
+                  key={task.taskKey}
+                  className={`p-2.5 rounded-xl border transition-colors ${
+                    task.done
+                      ? 'bg-[var(--signal-best-faint)] border-[var(--signal-best)]/25'
+                      : 'bg-[var(--bg-elevated)]/55 border-[var(--border-subtle)]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[var(--text-primary)] leading-snug">
+                      {describeWeeklyTask(task, lang)}
+                    </span>
+
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[12px] font-bold uppercase tracking-wider shrink-0 ${
-                        q.cycle === 'daily'
-                          ? 'bg-sky-500/15 text-[var(--signal-sky)]'
-                          : 'bg-amber-400/15 text-[var(--signal-gold)]'
+                      className={`font-telemetry text-[12px] font-extrabold shrink-0 ${
+                        task.done ? 'text-[var(--signal-best)]' : 'text-[var(--accent-text)]'
                       }`}
                     >
-                      {q.cycle === 'daily' ? (fi ? 'Päivä' : 'Daily') : fi ? 'Viikko' : 'Weekly'}
-                    </span>
-                    <span className="text-xs font-bold text-[var(--text-primary)] truncate">
-                      {fi ? q.titleFi : q.titleEn}
+                      {task.done ? (fi ? '✓ Valmis' : '✓ Done') : `+${task.points}`}
                     </span>
                   </div>
 
-                  <span
-                    className={`font-telemetry text-[12px] font-extrabold shrink-0 ${
-                      q.completed ? 'text-[var(--signal-best)]' : 'text-[var(--accent-text)]'
-                    }`}
-                  >
-                    {q.completed
-                      ? fi
-                        ? '✓ Valmis'
-                        : '✓ Done'
-                      : SERVER_PAYS_BONUS_XP && `+${q.rewardXp} XP`}
-                  </span>
-                </div>
+                  <div className="flex items-center justify-between gap-2 mt-1 text-[12px] text-[var(--text-muted)]">
+                    <span>{fi ? 'Edistyminen' : 'Progress'}</span>
+                    <span className="font-telemetry font-semibold shrink-0">
+                      {task.progress}/{task.goal}
+                    </span>
+                  </div>
 
-                <div className="flex items-center justify-between gap-2 mt-1 text-[12px] text-[var(--text-muted)]">
-                  <span className="truncate">{fi ? q.descFi : q.descEn}</span>
-                  <span className="font-telemetry font-semibold shrink-0">
-                    {q.current}/{q.target}
-                  </span>
+                  <div className="h-1.5 rounded-full bg-[var(--bg-surface)] overflow-hidden mt-1.5">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        task.done ? 'bg-[var(--signal-best)]' : 'bg-[var(--accent-primary)]'
+                      }`}
+                      style={{ width: `${Math.max(task.progress > 0 ? 10 : 0, pct)}%` }}
+                    />
+                  </div>
                 </div>
-
-                <div className="h-1.5 rounded-full bg-[var(--bg-surface)] overflow-hidden mt-1.5">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      q.completed ? 'bg-[var(--signal-best)]' : 'bg-[var(--accent-primary)]'
-                    }`}
-                    style={{ width: `${Math.max(q.current > 0 ? 10 : 0, pct)}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {/* Section 3: Finland Explorer Dex & Pump Crowns (signed-in drivers) */}
@@ -436,7 +432,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </h3>
           </div>
           <span className="text-[12px] font-semibold text-[var(--signal-best)]">
-            {fi ? '+75 XP uusi kunta' : '+75 XP new town'}
+            {fi ? '+25 uusi kunta' : '+25 new town'}
           </span>
         </div>
 
@@ -514,7 +510,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             {bounties.map((item) => {
               const freshness =
                 item.hasPrice && item.priceEntry
-                  ? getPriceFreshness(item.priceEntry.updatedAt, lang)
+                  ? getPriceFreshness(item.priceEntry.checkedAt ?? item.priceEntry.updatedAt, lang)
                   : null;
               return (
                 <button
@@ -540,7 +536,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   </div>
 
                   <span className="font-telemetry text-[12px] font-extrabold px-2 py-1 rounded-lg bg-[var(--accent-primary-soft)] text-[var(--accent-text)] border border-[var(--accent-primary)]/30 shrink-0 whitespace-nowrap">
-                    +53 XP
+                    {fi ? 'Tarkista' : 'Check'}
                   </span>
                 </button>
               );

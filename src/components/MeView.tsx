@@ -7,6 +7,7 @@ import {
   GearSix,
   SealPercent,
   SignIn,
+  Sparkle,
 } from '@phosphor-icons/react';
 import type { DriverProgress } from '../engine/gamification';
 import { useInstall } from '../hooks/useInstall';
@@ -27,6 +28,7 @@ export const MeView: React.FC<MeViewProps> = ({ account, progress, lang, onOpen,
   const fi = lang === 'fi';
   const { kind, install } = useInstall();
   const rows: Array<{ id: ActiveTab; label: string; Icon: typeof Gauge }> = [
+    ...(account ? [{ id: 'points' as const, label: fi ? 'Pisteet' : 'Points', Icon: Sparkle }] : []),
     { id: 'garage', label: fi ? 'Autot ja tankkaukset' : 'My cars and fill-ups', Icon: CarProfile },
     { id: 'discounts', label: fi ? 'Kortit ja edut' : 'Cards and discounts', Icon: SealPercent },
     { id: 'radar', label: fi ? 'Hintatutka ja hälytykset' : 'Price radar and alerts', Icon: Gauge },

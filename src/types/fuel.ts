@@ -24,7 +24,8 @@ export type ActiveTab =
   | 'discounts'
   | 'garage'
   | 'settings'
-  | 'me';
+  | 'me'
+  | 'points';
 
 export type RankTierId =
   | 'bronze'
@@ -79,6 +80,9 @@ export interface XpCelebrationEvent {
   title: string;
   subtitle: string;
   reasons: string[];
+  pointLines?: Array<{ key: string; label: string; points: number }>;
+  waitingPoints?: number;
+  dailyLimitReached?: boolean;
   leveledUp?: boolean;
   newLevel?: number;
   promotedTier?: RankTierId;

@@ -509,7 +509,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
             htmlFor="auth-handle"
             className="block text-xs font-medium text-[var(--text-secondary)] mb-1"
           >
-            {fi ? 'Nimimerkki (näkyy muille kuskeille)' : 'Driver handle (shown on reports)'}
+            {fi ? 'Nimimerkki (näkyy viikkolistalla)' : 'Driver handle (shown on the weekly board)'}
           </label>
           <input
             id="auth-handle"

@@ -39,6 +39,7 @@ const PAGES = [
   { name: 'league', path: '/liiga' },
   { name: 'me', path: '/mina' },
   { name: 'me-out', path: '/mina', signedOut: true },
+  { name: 'points', path: '/pisteet' },
   { name: 'garage', path: '/auto' },
   { name: 'discounts', path: '/edut' },
   { name: 'radar', path: '/tutka' },
@@ -95,7 +96,9 @@ function inView(pageName) {
   // The size before this one may have left the page scrolled
   for (const area of document.querySelectorAll('.overflow-y-auto')) area.scrollTop = 0;
 
-  const bar = [...document.querySelectorAll('nav')].find((nav) => nav.querySelectorAll('button').length === 5);
+  const bar = [...document.querySelectorAll('nav')].find(
+    (nav) => !nav.closest('main') && nav.querySelectorAll('button').length === 5
+  );
   if (!bar || ![...bar.querySelectorAll('button')].every(seen)) problems.push('the five buttons are not all in view');
   if (bar && innerWidth > innerHeight) {
     const main = document.querySelector('main').firstElementChild.getBoundingClientRect();

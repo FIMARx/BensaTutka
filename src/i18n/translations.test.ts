@@ -29,7 +29,8 @@ describe('getPriceFreshness', () => {
 
     const staleFi = getPriceFreshness(staleIso, 'fi');
     expect(staleFi.tier).toBe('stale');
-    expect(staleFi.updatedLabel).toContain('Päivitetty');
+    expect(staleFi.updatedLabel).toContain('Tarkistettu');
     expect(staleFi.staleNote).toContain('vanhentunut');
+    expect(staleEn.updatedLabel).toContain('Checked');
   });
 });

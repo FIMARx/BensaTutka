@@ -495,7 +495,7 @@ export function getPriceFreshness(isoDate: string, lang: Language): PriceFreshne
   }
 
   const updatedLabel =
-    lang === 'fi' ? `Päivitetty ${relative}` : `Updated ${relative}`;
+    lang === 'fi' ? `Tarkistettu ${relative}` : `Checked ${relative}`;
   const staleNote =
     tier === 'stale'
       ? lang === 'fi'

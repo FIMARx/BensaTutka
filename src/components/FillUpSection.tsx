@@ -130,7 +130,7 @@ const FillUpForm: React.FC<FillUpFormProps> = ({
         className="w-full h-9 rounded-lg text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] cursor-pointer"
       >
         {fi ? 'Tallenna tankkaus' : 'Save fill-up'}
-        {isSignedIn && ' (+15 XP)'}
+        {isSignedIn && ' (+5)'}
       </button>
     </form>
   );
@@ -197,8 +197,8 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
           </h3>
           <p className="text-[12px] text-[var(--text-muted)]">
             {fi
-              ? `Kirjaa tankkaukset${isSignedIn ? ' (+15 XP)' : ''} ja mittaa todellinen kulutus`
-              : `Log fills${isSignedIn ? ' (+15 XP)' : ''} and track real fuel economy`}
+              ? `Kirjaa tankkaukset${isSignedIn ? ' (+5 / päivä)' : ''} ja mittaa todellinen kulutus`
+              : `Log fills${isSignedIn ? ' (+5 / day)' : ''} and track real fuel economy`}
           </p>
         </div>
         <button

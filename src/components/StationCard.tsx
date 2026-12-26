@@ -55,6 +55,7 @@ export const StationCard: React.FC<StationCardProps> = ({
   const { station, antiTroll, loyalty } = item;
   const hasPrice = item.hasPrice && Boolean(item.priceEntry);
   const isTroll = hasPrice && antiTroll.status === 'suspected_troll';
+  const isDisputed = hasPrice && !isTroll && item.priceEntry?.status === 'disputed';
   const hasDiscount = hasPrice && loyalty.totalDiscountEurPerLiter > 0;
   const savesMoney = hasPrice && item.netSavingsVsLocalMedianEur > 0.05;
   const displayTitle = getCleanStationTitle(station);
@@ -63,7 +64,9 @@ export const StationCard: React.FC<StationCardProps> = ({
   const plainLoyalty = getPlainLoyaltyName(loyalty.labels);
   const discountCents = Math.round(loyalty.totalDiscountEurPerLiter * 100);
   const freshness =
-    hasPrice && item.priceEntry ? getPriceFreshness(item.priceEntry.updatedAt, lang) : null;
+    hasPrice && item.priceEntry
+      ? getPriceFreshness(item.priceEntry.checkedAt ?? item.priceEntry.updatedAt, lang)
+      : null;
 
   const apple = isAppleDevice();
   const nativeMapLabel = apple ? 'Apple Maps' : 'Google Maps';
@@ -117,7 +120,11 @@ export const StationCard: React.FC<StationCardProps> = ({
               <>
                 <span
                   className={`font-telemetry text-[22px] font-extrabold leading-none ${
-                    isTroll ? 'text-[var(--signal-danger)] line-through' : 'text-[var(--text-primary)]'
+                    isTroll
+                      ? 'text-[var(--signal-danger)] line-through'
+                      : isDisputed
+                      ? 'text-[var(--text-muted)]'
+                      : 'text-[var(--text-primary)]'
                   }`}
                 >
                   {formatPriceNum(item.effectivePrice, lang)}
@@ -147,6 +154,14 @@ export const StationCard: React.FC<StationCardProps> = ({
                   <span className="inline-flex items-center gap-1 font-bold text-[var(--signal-danger)]">
                     <ShieldAlert className="w-3.5 h-3.5" />
                     {t.possibleTroll}
+                  </span>
+                  <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
+                </>
+              )}
+              {isDisputed && (
+                <>
+                  <span className="font-semibold text-[var(--text-muted)]">
+                    {lang === 'fi' ? 'Tarkista taulusta' : 'Check the sign'}
                   </span>
                   <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
                 </>

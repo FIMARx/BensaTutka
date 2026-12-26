@@ -12,6 +12,7 @@ import {
   getStationMayor,
   leagueTier,
   rollStatsToNow,
+  xpRequiredForLevel,
   type DriverStats,
 } from './gamification';
 
@@ -20,6 +21,12 @@ const stats = (over: Partial<DriverStats>): DriverStats => ({ ...DEFAULT_DRIVER_
 describe('BensaTutka 10-League Clash Ladder & Retention Engine', () => {
   it('supports 10 leagues with III/II/I sub-divisions and requires 65,000+ XP for Bensa Legend', () => {
     expect(RANK_TIERS).toHaveLength(10);
+
+    expect(xpRequiredForLevel(1)).toBe(0);
+    expect(xpRequiredForLevel(2)).toBe(50);
+    expect(xpRequiredForLevel(10)).toBe(1682);
+    expect(xpRequiredForLevel(20)).toBe(5559);
+    expect(xpRequiredForLevel(50)).toBe(25310);
 
     const bronze = getDriverProgress(20);
     expect(bronze.tier.id).toBe('bronze');
@@ -127,7 +134,7 @@ describe('rollStatsToNow', () => {
 
 describe('describeProgress', () => {
   const now = new Date('2026-12-24T12:00:00Z');
-  const before = stats({ xp: 90, reportsCount: 4, dailyDateKey: '2026-12-24', weeklyResetKey: '2026-12-21' });
+  const before = stats({ xp: 40, reportsCount: 4, dailyDateKey: '2026-12-24', weeklyResetKey: '2026-12-21' });
 
   it('tells what one action changed: level, division, quests and badges', () => {
     const after = { ...before, xp: 143, reportsCount: 5, dailyStaleRescues: 1 };

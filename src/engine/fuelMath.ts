@@ -365,7 +365,7 @@ function scoreAntiTrollFromPeers(
     score < 42 || isImpossible || (deviationEur <= -0.14 && !entry.photoVerified);
 
   // An old price may have changed, which makes it uncertain but not fake
-  const ageHours = (Date.now() - new Date(entry.updatedAt).getTime()) / 3_600_000;
+  const ageHours = (Date.now() - new Date(entry.checkedAt ?? entry.updatedAt).getTime()) / 3_600_000;
   const outdatedAfter = [48, 24, 12].find((hours) => ageHours > hours);
   if (outdatedAfter) {
     score -= outdatedAfter === 48 ? 22 : outdatedAfter === 24 ? 14 : 6;
@@ -718,10 +718,18 @@ export function evaluateStations(params: {
 /** An older price is too uncertain to send a driver there. */
 export const MAX_BEST_AGE_HOURS = 72;
 
-/** Whether a price is trusted and recent enough to be the best choice. */
+/** Whether a price is trusted, undisputed and recent enough to be the best choice. */
 export function canBeBest(item: EvaluatedStation, now: number): boolean {
-  if (!item.hasPrice || !item.priceEntry || item.antiTroll.status === 'suspected_troll') return false;
-  return now - Date.parse(item.priceEntry.updatedAt) <= MAX_BEST_AGE_HOURS * 3_600_000;
+  if (
+    !item.hasPrice ||
+    !item.priceEntry ||
+    item.priceEntry.status === 'disputed' ||
+    item.antiTroll.status === 'suspected_troll'
+  ) {
+    return false;
+  }
+  const ts = item.priceEntry.checkedAt ?? item.priceEntry.updatedAt;
+  return now - Date.parse(ts) <= MAX_BEST_AGE_HOURS * 3_600_000;
 }
 
 /** How far a station can be and still be worth suggesting: further where all stations are far. */
@@ -779,8 +787,8 @@ export const LOCAL_RADIUS_KM = 35;
 const DAY_MS = 86_400_000;
 
 /** Whether a price was reported or confirmed within the last day. */
-export function isNews(entry: Pick<PriceEntry, 'updatedAt'>, now: Date): boolean {
-  return now.getTime() - Date.parse(entry.updatedAt) < DAY_MS;
+export function isNews(entry: Pick<PriceEntry, 'updatedAt' | 'checkedAt'>, now: Date): boolean {
+  return now.getTime() - Date.parse(entry.checkedAt ?? entry.updatedAt) < DAY_MS;
 }
 
 /** The usual price of a fuel: the median nearby or, with too few prices there, in all of Finland. 0 when there are none. */

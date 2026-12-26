@@ -60,7 +60,9 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
   const locationText = getReadableStationLocation(station);
   const plainLoyalty = getPlainLoyaltyName(loyalty.labels);
   const discountCents = Math.round(loyalty.totalDiscountEurPerLiter * 100);
-  const freshness = item.priceEntry && getPriceFreshness(item.priceEntry.updatedAt, lang);
+  const freshness =
+    item.priceEntry &&
+    getPriceFreshness(item.priceEntry.checkedAt ?? item.priceEntry.updatedAt, lang);
   const apple = isAppleDevice();
   const navUrl =
     navApp === 'waze'

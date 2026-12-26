@@ -16,6 +16,7 @@ import type { DriverStats, LeaderboardDriver, LiveStationMayorRecord } from '../
 import { sentFillUpId, type SavedGarage } from '../engine/garage';
 import { applyPriceChanges, type LivePrices, type PriceChange } from '../engine/livePrices';
 import type { ReporterModerationRecord } from '../engine/moderation';
+import type { WeeklyTask, WeeklyTaskKind, XpEventRow } from '../engine/points';
 import type { CheckPricesResult, PriceCheckRequest } from '../engine/priceCheck';
 import type { ReportedPrice } from '../engine/priceHistory';
 import { fetchAllRows } from './paging';
@@ -293,14 +294,13 @@ async function fetchDriverRecord(user: User): Promise<DriverRecord> {
       dailyStaleRescues: row.daily_stale_rescues,
       dailyPhotoScans: row.daily_photo_scans,
     },
-    standing:
-      row.strikes > 0
-        ? {
-            strikes: row.strikes,
-            falseReports: row.false_reports,
-            restrictedUntilIso: row.restricted_until ?? undefined,
-          }
-        : undefined,
+    standing: row.restricted_until
+      ? {
+          strikes: 0,
+          falseReports: row.false_reports,
+          restrictedUntilIso: row.restricted_until,
+        }
+      : undefined,
   };
 }
 
@@ -606,6 +606,43 @@ export const checkPrices = (req: PriceCheckRequest) =>
     p_photo: req.photo,
     ...(req.seenAt ? { p_seen_at: req.seenAt } : {}),
   });
+
+/** The driver's own latest point events. Returns [] safely if unavailable or before migration. */
+export async function fetchXpEvents(limit = 50): Promise<XpEventRow[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('xp_events')
+    .select('id,reason,points,station_id,fuel_type,detail,created_at,confirmed_at,revoked_at')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error || !Array.isArray(data)) return [];
+  return data.map((row) => ({
+    id: Number(row.id),
+    reason: String(row.reason),
+    points: Number(row.points),
+    stationId: (row.station_id as string | null) ?? null,
+    fuelType: (row.fuel_type as string | null) ?? null,
+    detail: (row.detail as string | null) ?? null,
+    createdAt: String(row.created_at),
+    confirmedAt: (row.confirmed_at as string | null) ?? null,
+    revokedAt: (row.revoked_at as string | null) ?? null,
+  }));
+}
+
+/** This week's three tasks with the signed-in driver's progress. Returns [] safely if unavailable. */
+export async function fetchWeeklyTasks(): Promise<WeeklyTask[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc('my_weekly_tasks');
+  if (error || !Array.isArray(data)) return [];
+  return data.map((row: Record<string, unknown>) => ({
+    taskKey: String(row.task_key ?? ''),
+    kind: String(row.kind ?? 'visits') as WeeklyTaskKind,
+    goal: Number(row.goal ?? 1),
+    points: Number(row.points ?? 0),
+    progress: Number(row.progress ?? 0),
+    done: Boolean(row.done),
+  }));
+}
 
 const PERK_REFUSALS: Record<string, string> = {
   'Authentication required': 'auth_required',

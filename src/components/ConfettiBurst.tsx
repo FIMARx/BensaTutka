@@ -189,9 +189,14 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({ event, lang, onDis
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-telemetry text-base font-extrabold text-[var(--accent-text)]">
-                +{event.xpGained} XP
-              </span>
+              {event.xpGained > 0 && (
+                <span className="font-telemetry text-lg font-extrabold text-[var(--accent-text)]">
+                  +{event.xpGained}{' '}
+                  <span className="text-xs font-bold">
+                    {fi ? 'pistettä' : 'points'}
+                  </span>
+                </span>
+              )}
               {event.promotedLabel && (
                 <span className="px-1.5 py-0.5 rounded text-[12px] font-bold uppercase tracking-wider bg-amber-400/15 text-[var(--signal-gold)]">
                   {event.promotedLabel}
@@ -214,6 +219,36 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({ event, lang, onDis
             <div className="text-xs text-[var(--text-secondary)] truncate">{event.subtitle}</div>
           </div>
         </div>
+
+        {event.pointLines && event.pointLines.length > 0 && (
+          <div className="mt-2.5 pt-2 border-t border-[var(--border-subtle)] space-y-1">
+            {event.pointLines.map((line) => (
+              <div
+                key={line.key}
+                className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]"
+              >
+                <span className="truncate">{line.label}</span>
+                <span className="font-telemetry font-bold text-[var(--text-primary)] shrink-0">
+                  +{line.points}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {Boolean(event.waitingPoints && event.waitingPoints > 0) && (
+          <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-[var(--signal-best-bg)] text-xs text-[var(--signal-best)] leading-snug">
+            {fi
+              ? `Saat ${event.waitingPoints} lisää, kun toinen kuski vahvistaa hintasi vuorokauden sisällä.`
+              : `${event.waitingPoints} more when another driver confirms your price within 24 hours.`}
+          </div>
+        )}
+
+        {event.dailyLimitReached && (
+          <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] text-xs text-[var(--text-secondary)] leading-snug">
+            {fi ? 'Päivän pisteraja tuli täyteen.' : "You have reached today's limit."}
+          </div>
+        )}
 
         {(event.reasons.length > 0 ||
           badgeNames.length > 0 ||

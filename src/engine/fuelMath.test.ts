@@ -386,6 +386,15 @@ describe('the best deal', () => {
     expect(best([old, stationAt('fresh', 5, {})])).toBe('fresh');
     expect(best([old])).toBeUndefined();
     expect(best([stationAt('ok', 2, { price: 1.6, updatedAt: hoursAgo(71) })])).toBe('ok');
+    expect(best([stationAt('rechecked', 2, { price: 1.6, updatedAt: hoursAgo(90), checkedAt: hoursAgo(2) })])).toBe(
+      'rechecked'
+    );
+  });
+
+  it('is never a disputed price', () => {
+    const disputed = stationAt('doubtful', 2, { price: 1.6, status: 'disputed' });
+    expect(best([disputed, stationAt('ok', 5, {})])).toBe('ok');
+    expect(best([disputed])).toBeUndefined();
   });
 
   it('may be further away where even the nearest station is far', () => {

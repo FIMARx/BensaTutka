@@ -231,17 +231,12 @@ export interface DriverProgress {
 }
 
 /**
- * Smooth long-term RPG level curve (Levels 1..100).
- * Early levels feel rewarding (Lvl 2 = 100 XP), while high levels scale smoothly
- * all the way past 65,000 XP (Bensa Legend).
+ * Smooth long-term level curve (Levels 1..100): round(50 * (level - 1)^1.6).
+ * Level 1 = 0, Level 2 = 50, Level 10 = 1,682, Level 20 = 5,559, Level 50 = 25,310.
  */
 export function xpRequiredForLevel(level: number): number {
   if (level <= 1) return 0;
-  let total = 0;
-  for (let l = 1; l < level; l++) {
-    total += Math.round(90 + l * 32 + Math.pow(l, 1.45) * 4);
-  }
-  return total;
+  return Math.round(50 * Math.pow(level - 1, 1.6));
 }
 
 export function getDriverProgress(xpInput: number): DriverProgress {
@@ -626,7 +621,7 @@ export function findNearbyStaleBounties(
       if (e.distanceKm > maxRadiusKm) return false;
       if (!e.hasPrice || !e.priceEntry) return true;
       if (e.antiTroll.status === 'suspected_troll') return false;
-      const ageHrs = (nowMs - new Date(e.priceEntry.updatedAt).getTime()) / 3_600_000;
+      const ageHrs = (nowMs - new Date(e.priceEntry.checkedAt ?? e.priceEntry.updatedAt).getTime()) / 3_600_000;
       return ageHrs >= 12;
     })
     .sort((a, b) => a.distanceKm - b.distanceKm)

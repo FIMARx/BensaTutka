@@ -219,7 +219,7 @@ export const PhotoScanner: React.FC<PhotoScannerProps> = ({ lang, progress, onPr
           <span>
             {stream ? (fi ? 'Sulje kamera' : 'Close camera') : fi ? 'Kuvaa hintataulu' : 'Snap the price sign'}
           </span>
-          {!stream && <span className="text-[12px] font-semibold text-[var(--signal-best)]">+30 XP</span>}
+          {!stream && <span className="text-[12px] font-semibold text-[var(--signal-best)]">+5</span>}
         </button>
 
         <button

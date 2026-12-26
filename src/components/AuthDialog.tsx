@@ -56,8 +56,8 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
         : 'Verified password recovery session.'
       : reason === 'report'
       ? fi
-        ? 'Sähköpostivahvistettu tili estää trollihinnat ja tallentaa XP:si sekä asemakruunusi.'
-        : 'A verified email account keeps fake troll prices out and saves your XP & Station Crowns.'
+        ? 'Sähköpostivahvistettu tili estää trollitilit ja tallentaa pisteesi sekä asemakruunusi.'
+        : 'A verified email account keeps fake accounts out and saves your points & Station Crowns.'
       : fi
       ? 'Vahvistettu tili pitää hintatiedot luotettavina kaikille Suomen kuskeille.'
       : 'Verified accounts keep live prices accurate and troll-free across Finland.';

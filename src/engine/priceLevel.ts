@@ -14,11 +14,15 @@ const FEWEST_TO_COMPARE = 6;
 const CLEAR_DIFFERENCE = 0.01 - 1e-9;
 
 const ageHours = (item: EvaluatedStation, now: number) =>
-  (now - Date.parse(item.priceEntry?.updatedAt ?? '')) / HOUR_MS;
+  (now - Date.parse(item.priceEntry?.checkedAt ?? item.priceEntry?.updatedAt ?? '')) / HOUR_MS;
 
 export function priceLevels(items: EvaluatedStation[], now: number): Map<string, PriceLevel> {
   const fresh = items.filter(
-    (e) => e.hasPrice && e.antiTroll.status !== 'suspected_troll' && ageHours(e, now) <= OLD_HOURS
+    (e) =>
+      e.hasPrice &&
+      e.priceEntry?.status !== 'disputed' &&
+      e.antiTroll.status !== 'suspected_troll' &&
+      ageHours(e, now) <= OLD_HOURS
   );
 
   const compared = (item: EvaluatedStation): PriceLevel => {
@@ -43,6 +47,7 @@ export function priceLevels(items: EvaluatedStation[], now: number): Map<string,
       const age = ageHours(item, now);
       let level: PriceLevel = 'normal';
       if (!item.hasPrice || !(age <= GONE_HOURS)) level = 'none';
+      else if (item.priceEntry?.status === 'disputed') level = 'old';
       else if (item.isBestDeal) level = 'best';
       else if (age > OLD_HOURS) level = 'old';
       else if (comparable.has(item)) level = compared(item);

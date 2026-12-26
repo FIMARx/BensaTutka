@@ -15,6 +15,7 @@ const PATHS: Record<ActiveTab, string> = {
   garage: '/auto',
   settings: '/asetukset',
   me: '/mina',
+  points: '/pisteet',
 };
 
 const STATION_ID = /^[\w-]+$/;
