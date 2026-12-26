@@ -9,10 +9,13 @@ import {
   Fire,
   Flag,
   MapPin,
+  Medal,
   PencilSimple,
   Prohibit,
   ShareNetwork,
   ShieldCheck,
+  Sparkle,
+  Trophy,
   X,
 } from '@phosphor-icons/react';
 import {
@@ -23,11 +26,13 @@ import {
   SOCIAL_PLATFORMS,
   buildSocialUrl,
   computeDriverAccuracy,
+  computePrestigeBadges,
   profileLink,
   toPublicBadgeStats,
   validateDriverPageDraft,
   type DriverPageDraft,
   type DriverReportReason,
+  type PrestigeBadgeTone,
   type PublicDriverProfile,
   type SocialPlatformId,
 } from '../engine/driverProfile';
@@ -44,7 +49,17 @@ import {
   saveDriverProfile,
 } from '../services/driverProfileDb';
 import { AchievementBadgeTile, DriverAvatar, RankCrest } from './RankBadges';
+import { SocialBrandIcon, socialBrandBorder } from './SocialBrandBadge';
 import { ToggleSwitch } from './ToggleSwitch';
+
+const PRESTIGE_TONE_CLASS: Record<PrestigeBadgeTone, string> = {
+  gold: 'bg-[var(--bg-elevated)] border-[var(--signal-gold)] text-[var(--signal-gold)]',
+  silver: 'bg-[var(--bg-elevated)] border-[var(--border-strong)] text-[var(--text-primary)]',
+  bronze: 'bg-[var(--signal-warn-bg)] border-[var(--signal-warn-border)] text-[var(--signal-warn)]',
+  emerald: 'bg-[var(--signal-best-faint)] border-[var(--signal-best-border)] text-[var(--signal-best)]',
+  sky: 'bg-[var(--bg-elevated)] border-[var(--signal-sky)] text-[var(--signal-sky)]',
+  violet: 'bg-[var(--accent-primary-faint)] border-[var(--accent-primary)] text-[var(--accent-text)]',
+};
 
 interface DriverProfileViewProps {
   handle: string;
@@ -234,6 +249,11 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
     );
   }, [profile]);
 
+  const prestigeBadges = useMemo(
+    () => (profile ? computePrestigeBadges(profile, lang) : []),
+    [profile, lang]
+  );
+
   const activeSocialEntries = useMemo(() => {
     if (!profile) return [];
     return SOCIAL_PLATFORMS.flatMap((spec) => {
@@ -369,6 +389,36 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                 )}
               </div>
             </div>
+
+            {/* Prestige Honor Badges (Top #1..#100 in Finland, Weekly #1, Crown Legend, Founding 2026) */}
+            {prestigeBadges.length > 0 && !profile.isBlocked && (
+              <div className="flex flex-wrap gap-1.5">
+                {prestigeBadges.map((badge) => {
+                  const Icon =
+                    badge.icon === 'trophy'
+                      ? Trophy
+                      : badge.icon === 'crown'
+                      ? Crown
+                      : badge.icon === 'flame'
+                      ? Fire
+                      : badge.icon === 'sparkle'
+                      ? Sparkle
+                      : Medal;
+                  return (
+                    <span
+                      key={badge.id}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold shadow-[var(--shadow-sm)] ${PRESTIGE_TONE_CLASS[badge.tone]}`}
+                    >
+                      <Icon size={14} weight="fill" className="shrink-0" />
+                      <span>{badge.label}</span>
+                      {badge.sublabel && (
+                        <span className="font-telemetry opacity-80">{badge.sublabel}</span>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
 
             {profile.isBlocked ? (
               <div className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex items-center justify-between gap-3">
@@ -531,9 +581,10 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                         <div key={spec.id} className="flex items-center gap-2">
                           <label
                             htmlFor={`dp-social-${spec.id}`}
-                            className="w-24 text-xs font-semibold text-[var(--text-secondary)] shrink-0"
+                            className="w-28 inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)] shrink-0"
                           >
-                            {spec.label}
+                            <SocialBrandIcon platform={spec.id} size={22} />
+                            <span className="truncate">{spec.label}</span>
                           </label>
                           <input
                             id={`dp-social-${spec.id}`}
@@ -685,23 +736,44 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
 
               {activeSocialEntries.length > 0 ? (
                 <div className="flex flex-wrap gap-2">
-                  {activeSocialEntries.map(({ spec, handle: socialHandle, url }) =>
-                    url ? (
+                  {activeSocialEntries.map(({ spec, handle: socialHandle, url }) => {
+                    const ringColor = socialBrandBorder(spec.id);
+                    const content = (
+                      <>
+                        <SocialBrandIcon platform={spec.id} size={26} />
+                        <span className="flex flex-col leading-tight min-w-0 text-left">
+                          <span className="text-[12px] font-medium text-[var(--text-muted)]">
+                            {spec.label}
+                          </span>
+                          <span className="text-xs font-bold text-[var(--text-primary)] truncate">
+                            {url ? `@${socialHandle}` : socialHandle}
+                          </span>
+                        </span>
+                        {url ? (
+                          <ArrowSquareOut size={14} className="text-[var(--text-muted)] shrink-0 ml-0.5" />
+                        ) : (
+                          <Copy size={14} className="text-[var(--text-muted)] shrink-0 ml-0.5" />
+                        )}
+                      </>
+                    );
+                    const cls =
+                      'inline-flex items-center gap-2 pl-2 pr-3 py-1.5 min-h-[44px] rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border text-xs transition-colors max-w-full';
+                    return url ? (
                       <a
                         key={spec.id}
                         href={url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-xs font-semibold text-[var(--text-primary)] transition-colors"
+                        style={{ borderColor: ringColor }}
+                        className={cls}
                       >
-                        <span className="text-[var(--text-muted)]">{spec.label}</span>
-                        <span>@{socialHandle}</span>
-                        <ArrowSquareOut size={13} className="text-[var(--text-muted)] shrink-0" />
+                        {content}
                       </a>
                     ) : (
                       <button
                         key={spec.id}
                         type="button"
+                        style={{ borderColor: ringColor }}
                         onClick={async () => {
                           try {
                             await navigator.clipboard.writeText(socialHandle);
@@ -710,14 +782,12 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                             // Ignore clipboard error
                           }
                         }}
-                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer transition-colors"
+                        className={`${cls} cursor-pointer`}
                       >
-                        <span className="text-[var(--text-muted)]">{spec.label}</span>
-                        <span>{socialHandle}</span>
-                        <Copy size={13} className="text-[var(--text-muted)] shrink-0" />
+                        {content}
                       </button>
-                    )
-                  )}
+                    );
+                  })}
                 </div>
               ) : (
                 profile.isSelf && (

@@ -100,6 +100,8 @@ export interface PublicDriverProfile {
   stationsCount: number;
   citiesCount: number;
   crownsCount: number;
+  finlandRank?: number | null;
+  weeklyRank?: number | null;
   memberSince: string;
   bio: string;
   homeTown: string;
@@ -225,6 +227,137 @@ export function toPublicBadgeStats(profile: PublicDriverProfile): DriverStats {
     visitedStationIds: syntheticStations,
     visitedCities: syntheticCities,
   };
+}
+
+export type PrestigeBadgeTone = 'gold' | 'silver' | 'bronze' | 'emerald' | 'sky' | 'violet';
+
+export interface PrestigeBadge {
+  id: string;
+  label: string;
+  sublabel?: string;
+  tone: PrestigeBadgeTone;
+  icon: 'trophy' | 'medal' | 'crown' | 'flame' | 'sparkle';
+}
+
+/** Computes prestige honor ribbons (Top #1..#100 in Finland, Weekly Top, Crowns, Founding 2026). */
+export function computePrestigeBadges(
+  profile: PublicDriverProfile,
+  lang: Language
+): PrestigeBadge[] {
+  const fi = lang === 'fi';
+  const badges: PrestigeBadge[] = [];
+
+  const fr = profile.finlandRank;
+  if (typeof fr === 'number' && fr >= 1) {
+    if (fr === 1) {
+      badges.push({
+        id: 'finland_1',
+        label: fi ? '#1 Suomessa' : '#1 in Finland',
+        tone: 'gold',
+        icon: 'trophy',
+      });
+    } else if (fr === 2) {
+      badges.push({
+        id: 'finland_2',
+        label: fi ? '#2 Suomessa' : '#2 in Finland',
+        tone: 'silver',
+        icon: 'medal',
+      });
+    } else if (fr === 3) {
+      badges.push({
+        id: 'finland_3',
+        label: fi ? '#3 Suomessa' : '#3 in Finland',
+        tone: 'bronze',
+        icon: 'medal',
+      });
+    } else if (fr <= 10) {
+      badges.push({
+        id: 'finland_10',
+        label: fi ? 'Top 10 Suomessa' : 'Top 10 Finland',
+        sublabel: `#${fr}`,
+        tone: 'emerald',
+        icon: 'trophy',
+      });
+    } else if (fr <= 25) {
+      badges.push({
+        id: 'finland_25',
+        label: fi ? 'Top 25 Suomessa' : 'Top 25 Finland',
+        sublabel: `#${fr}`,
+        tone: 'sky',
+        icon: 'medal',
+      });
+    } else if (fr <= 50) {
+      badges.push({
+        id: 'finland_50',
+        label: fi ? 'Top 50 Suomessa' : 'Top 50 Finland',
+        sublabel: `#${fr}`,
+        tone: 'violet',
+        icon: 'medal',
+      });
+    } else if (fr <= 100) {
+      badges.push({
+        id: 'finland_100',
+        label: fi ? 'Top 100 Suomessa' : 'Top 100 Finland',
+        sublabel: `#${fr}`,
+        tone: 'silver',
+        icon: 'medal',
+      });
+    }
+  }
+
+  const wr = profile.weeklyRank;
+  if (typeof wr === 'number' && wr >= 1) {
+    if (wr === 1) {
+      badges.push({
+        id: 'weekly_1',
+        label: fi ? 'Viikon #1' : '#1 This Week',
+        tone: 'gold',
+        icon: 'flame',
+      });
+    } else if (wr <= 3) {
+      badges.push({
+        id: 'weekly_3',
+        label: fi ? `Viikon #${wr}` : `#${wr} This Week`,
+        tone: 'bronze',
+        icon: 'flame',
+      });
+    } else if (wr <= 10) {
+      badges.push({
+        id: 'weekly_10',
+        label: fi ? 'Viikon Top 10' : 'Top 10 This Week',
+        tone: 'sky',
+        icon: 'flame',
+      });
+    }
+  }
+
+  if (profile.crownsCount >= 10) {
+    badges.push({
+      id: 'crowns_legend',
+      label: fi ? `Kruunulegenda · ${profile.crownsCount}` : `Crown Legend · ${profile.crownsCount}`,
+      tone: 'gold',
+      icon: 'crown',
+    });
+  } else if (profile.crownsCount >= 3) {
+    badges.push({
+      id: 'crowns_king',
+      label: fi ? `Asemakuningas · ${profile.crownsCount}` : `Station King · ${profile.crownsCount}`,
+      tone: 'bronze',
+      icon: 'crown',
+    });
+  }
+
+  const joinedYear = new Date(profile.memberSince).getUTCFullYear();
+  if (joinedYear === 2026) {
+    badges.push({
+      id: 'founder_2026',
+      label: fi ? 'Perustajakuski 2026' : 'Founding Driver 2026',
+      tone: 'violet',
+      icon: 'sparkle',
+    });
+  }
+
+  return badges;
 }
 
 export function profileLink(origin: string, handle: string): string {

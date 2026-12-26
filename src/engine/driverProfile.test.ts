@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSocialUrl,
   computeDriverAccuracy,
+  computePrestigeBadges,
   normalizeSocialHandle,
   profileLink,
   toPublicBadgeStats,
@@ -110,5 +111,13 @@ describe('driverProfile rules', () => {
     expect(stats.visitedCities).toHaveLength(2);
     expect(stats.visitedStationIds).toHaveLength(4);
     expect(stats.reportsCount).toBe(24);
+
+    const top1 = computePrestigeBadges({ ...profile, finlandRank: 1, weeklyRank: 1, crownsCount: 11 }, 'en');
+    expect(top1.map((b) => b.id)).toEqual(['finland_1', 'weekly_1', 'crowns_legend', 'founder_2026']);
+    expect(top1[0].tone).toBe('gold');
+
+    const top100 = computePrestigeBadges({ ...profile, finlandRank: 74, weeklyRank: 8, crownsCount: 0 }, 'fi');
+    expect(top100.map((b) => b.id)).toEqual(['finland_100', 'weekly_10', 'founder_2026']);
+    expect(top100[0].label).toBe('Top 100 Suomessa');
   });
 });
