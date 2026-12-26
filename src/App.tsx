@@ -88,6 +88,7 @@ import { playCelebrationFeedback } from './engine/soundFx';
 import { withTimeout } from './engine/withTimeout';
 import { driverStore, useDriver } from './hooks/useDriver';
 import { linkedFuel, placeStore, useAppPlace } from './hooks/useAppPlace';
+import { useAtStation } from './hooks/useAtStation';
 import { useHeight } from './hooks/useHeight';
 import { useLayout } from './hooks/useLayout';
 import { useLivePrices } from './hooks/useLivePrices';
@@ -394,6 +395,7 @@ export function App() {
   const [reportStationId, setReportStationId] = useState<string | null>(null);
   /** Where the device really was, unlike userLocation, which can also be a guess */
   const [gpsFix, setGpsFix] = useState<GpsFix | null>(null);
+  useAtStation(gpsFix, allStations ?? NO_STATIONS);
 
   const [theme, setTheme] = useState<ThemePreference>(getStoredTheme);
   const [systemTheme, setSystemTheme] = useState<'dark' | 'light'>(() =>
@@ -881,9 +883,9 @@ export function App() {
       const stop = startLocating({
         geolocation: navigator.geolocation,
         giveUpMs: LOCATE_GIVE_UP_MS,
-        onPosition: async ({ lat, lng }) => {
+        onPosition: async ({ lat, lng, accuracyM }) => {
           hasGps = true;
-          setGpsFix({ lat, lng, at: Date.now() });
+          setGpsFix({ lat, lng, at: Date.now(), accuracyM });
           setLocationMode('gps');
           setLocationPlace(null);
           useAsOrigin({ lat, lng }, 12.2);
@@ -1146,7 +1148,13 @@ export function App() {
       if (gpsFix) {
         // The app may have been opened at home, before the drive to the station
         navigator.geolocation.getCurrentPosition(
-          ({ coords }) => setGpsFix({ lat: coords.latitude, lng: coords.longitude, at: Date.now() }),
+          ({ coords }) =>
+            setGpsFix({
+              lat: coords.latitude,
+              lng: coords.longitude,
+              at: Date.now(),
+              accuracyM: Number.isFinite(coords.accuracy) ? coords.accuracy : undefined,
+            }),
           () => {},
           { enableHighAccuracy: true, timeout: 15_000 }
         );

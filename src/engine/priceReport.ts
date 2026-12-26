@@ -117,6 +117,7 @@ export interface GpsFix {
   lat: number;
   lng: number;
   at: number;
+  accuracyM?: number;
 }
 
 export function isAtStation(fix: GpsFix | null, station: { lat: number; lng: number }, now: number): boolean {
