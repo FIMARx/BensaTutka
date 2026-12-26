@@ -81,6 +81,11 @@ import {
   type DismissedPrompt,
   type PriceCheckRequest,
 } from './engine/priceCheck';
+import {
+  clearQueuedChecks,
+  createCheckQueueFlusher,
+  enqueueCheck,
+} from './engine/checkQueue';
 import type { GpsFix } from './engine/priceReport';
 import { describeServerError } from './engine/serverMessages';
 import { playCelebrationFeedback } from './engine/soundFx';
@@ -1322,6 +1327,7 @@ export function App() {
       if (!signOutAnyway) return;
       await driverStore.signOut({ loseUnsaved: true });
     }
+    clearQueuedChecks(localStore, STORAGE_KEYS.pendingChecks);
     say('Kirjauduttu ulos', 'Signed out');
   };
 
@@ -1372,10 +1378,63 @@ export function App() {
     });
   };
 
+  const checkQueueFlusherRef = useRef<ReturnType<typeof createCheckQueueFlusher> | null>(null);
+  if (!checkQueueFlusherRef.current) {
+    checkQueueFlusherRef.current = createCheckQueueFlusher({
+      store: localStore,
+      key: STORAGE_KEYS.pendingChecks,
+      send: (queuedReq) => checkPrices(queuedReq),
+    });
+  }
+
+  useEffect(() => {
+    const driverId = account?.id;
+    if (!driverId) return;
+
+    const runFlush = async () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      const summary = await checkQueueFlusherRef.current!.flush(driverId);
+      if (summary.stationIds.length > 0) {
+        for (const sid of new Set(summary.stationIds)) {
+          void live.refreshStation(sid);
+        }
+        void driverStore.refreshDriver().catch(() => {});
+        void loadLeaderboard().catch(() => {});
+        say(
+          summary.sent === 1
+            ? 'Tallennettu hintatarkistus lähetettiin.'
+            : `${summary.sent} tallennettua hintatarkistusta lähetettiin.`,
+          summary.sent === 1
+            ? 'Your saved price check was sent.'
+            : `${summary.sent} saved price checks were sent.`
+        );
+      }
+      if (summary.expired > 0) {
+        say(
+          'Odottanut hintatarkistus vanheni yli 30 minuutissa eikä sitä voitu enää lähettää.',
+          'A saved price check expired after 30 minutes and could no longer be sent.'
+        );
+      }
+    };
+
+    void runFlush();
+    const onOnline = () => void runFlush();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void runFlush();
+    };
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [account?.id, live, loadLeaderboard, say]);
+
   const handleCheck = async (
     req: PriceCheckRequest,
     meta: { primaryFuelType: FuelType; station: Station }
   ): Promise<{ message: string | null; changedFuels?: FuelType[] }> => {
+    const seenAt = new Date().toISOString();
     const answer = await checkPrices(req);
     void live.refreshStation(req.stationId);
 
@@ -1385,13 +1444,27 @@ export function App() {
         explainRefusal('auth_required', 'report', req.stationId);
         return { message: null };
       }
+      if (answer.error === 'no_answer' && account) {
+        enqueueCheck(localStore, STORAGE_KEYS.pendingChecks, {
+          driverId: account.id,
+          seenAt,
+          request: {
+            stationId: req.stationId,
+            checks: req.checks,
+            atStation: req.atStation,
+            photo: req.photo,
+          },
+        });
+        setReportOpen(false);
+        setDismissedPrompt({ stationId: req.stationId, at: Date.now() });
+        say(
+          'Ei yhteyttä. Vastauksesi on tallessa ja lähetetään, kun yhteys toimii.',
+          'No connection. Your answer is saved and will be sent when the connection works.'
+        );
+        return { message: null };
+      }
       void driverStore.refreshDriver().catch(() => {});
-      const problem =
-        answer.error !== 'no_answer'
-          ? describeServerError(answer.error, lang)
-          : lang === 'fi'
-          ? 'Palvelin ei vastannut. Tarkista yhteytesi ja yritä uudelleen.'
-          : 'The server did not answer. Check your connection and try again.';
+      const problem = describeServerError(answer.error, lang);
       if (!reportOpenRef.current) showToast(problem);
       return { message: problem };
     }

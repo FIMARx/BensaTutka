@@ -21,6 +21,8 @@ export const STORAGE_KEYS = {
   seenAlerts: 'bensatutka_v1_seen_alerts',
   /** Id of the driver whose garage has changes the server does not have yet */
   unsavedGarage: 'bensatutka_v1_unsaved_garage',
+  /** Price checks waiting for a connection, sent once online with their original time */
+  pendingChecks: 'bensatutka_v1_pending_checks',
 };
 
 export interface LocalStore {
