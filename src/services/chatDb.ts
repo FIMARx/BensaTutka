@@ -105,7 +105,7 @@ export async function leaveChatPresence(sessionId: string): Promise<void> {
 export async function postChatMessage(
   body: string,
   attachment?: ChatStationAttachment | null
-): Promise<ChatServerAnswer<{ id: number }>> {
+): Promise<ChatServerAnswer<{ id: number; message?: ChatMessage }>> {
   const client = db();
   const { data: sess } = await client.auth.getSession();
   const token = sess.session?.access_token;
@@ -139,11 +139,21 @@ export async function postChatMessage(
     return { ok: false, error: 'server_error' };
   }
 
-  const ans = data as { ok?: boolean; id?: number; error?: string; mutedUntil?: string } | null;
+  const ans = data as {
+    ok?: boolean;
+    id?: number;
+    message?: Record<string, unknown>;
+    error?: string;
+    mutedUntil?: string;
+  } | null;
   if (!ans?.ok) {
     return { ok: false, error: ans?.error ?? 'server_error', mutedUntil: ans?.mutedUntil ?? null };
   }
-  return { ok: true, id: Number(ans.id ?? 0) };
+  return {
+    ok: true,
+    id: Number(ans.id ?? 0),
+    message: ans.message ? normalizeMessage(ans.message) : undefined,
+  };
 }
 
 export async function toggleChatReaction(

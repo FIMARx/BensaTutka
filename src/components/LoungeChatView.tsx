@@ -123,7 +123,13 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     const res = await fetchChatFeed(50, sessionIdRef.current);
     if (!mountedRef.current) return;
     if (res.ok) {
-      setFeed(res.feed);
+      setFeed((prev) => {
+        const pending = prev ? prev.messages.filter((m) => m.id < 0) : [];
+        return {
+          ...res.feed,
+          messages: pending.length > 0 ? [...res.feed.messages, ...pending] : res.feed.messages,
+        };
+      });
       setLoadError(null);
     } else if (!silent) {
       setLoadError(describeChatError(res.error, lang));
@@ -215,28 +221,82 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
   };
 
   const submitDraft = async () => {
-    if (!canPost || sending) return;
+    if (!canPost || sending || !account) return;
     const clean = sanitizeChatDraft(draft);
     if (!clean) {
       setSendError(describeChatError('empty', lang));
       return;
     }
+
+    // Optimistic instant message bubble (0 ms perceived latency)
+    const tempId = -Date.now();
+    const prevDraft = draft;
+    const prevAttached = attached;
+    const myExisting = feed?.messages.find((m) => m.isMine);
+    const optimistic: ChatMessage = {
+      id: tempId,
+      handle: account.handle,
+      avatarUrl: account.avatarDataUrl ?? myExisting?.avatarUrl ?? null,
+      leagueId: myExisting?.leagueId ?? 1,
+      finlandRank: myExisting?.finlandRank ?? null,
+      isAdmin: Boolean(feed?.isAdmin),
+      isMine: true,
+      body: clean,
+      stationId: prevAttached?.stationId ?? null,
+      stationName: prevAttached?.stationName ?? null,
+      stationPrice: prevAttached?.stationPrice ?? null,
+      fuelType: prevAttached?.fuelType ?? null,
+      reactions: {},
+      myReactions: [],
+      createdAt: new Date().toISOString(),
+    };
+
     setSending(true);
     setSendError(null);
-    const res = await postChatMessage(clean, attached);
-    if (!mountedRef.current) return;
-    setSending(false);
-    if (!res.ok) {
-      setSendError(describeChatError(res.error, lang, res.mutedUntil));
-      if (res.mutedUntil) {
-        setFeed((prev) => (prev ? { ...prev, mutedUntil: res.mutedUntil ?? prev.mutedUntil } : prev));
-      }
-      return;
-    }
     setDraft('');
     setAttached(null);
     forceScrollRef.current = true;
-    void loadFeed(true);
+    setFeed((prev) =>
+      prev ? { ...prev, messages: [...prev.messages, optimistic] } : prev
+    );
+
+    const res = await postChatMessage(clean, prevAttached);
+    if (!mountedRef.current) return;
+    setSending(false);
+
+    if (!res.ok) {
+      // Roll back optimistic bubble and restore user's text so they can edit it
+      setFeed((prev) =>
+        prev
+          ? {
+              ...prev,
+              mutedUntil: res.mutedUntil ?? prev.mutedUntil,
+              messages: prev.messages.filter((m) => m.id !== tempId),
+            }
+          : prev
+      );
+      setDraft(prevDraft);
+      setAttached(prevAttached);
+      setSendError(describeChatError(res.error, lang, res.mutedUntil));
+      return;
+    }
+
+    if (res.message) {
+      const confirmed = res.message;
+      setFeed((prev) => {
+        if (!prev) return prev;
+        const withoutDupes = prev.messages.filter((m) => m.id !== confirmed.id);
+        return {
+          ...prev,
+          messages: withoutDupes.map((m) => (m.id === tempId ? confirmed : m)),
+        };
+      });
+    } else {
+      setFeed((prev) =>
+        prev ? { ...prev, messages: prev.messages.filter((m) => m.id !== tempId) } : prev
+      );
+      void loadFeed(true);
+    }
   };
 
   const handleSend = (e: React.FormEvent) => {
@@ -481,10 +541,13 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
           sortedMessages.map((msg) => {
             const tier = leagueTier(msg.leagueId);
             const isReported = reportedIds.has(msg.id);
+            const isPending = msg.id < 0;
             return (
               <article
                 key={msg.id}
-                className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2"
+                className={`p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2 transition-opacity ${
+                  isPending ? 'opacity-70' : ''
+                }`}
               >
                 {/* Author row */}
                 <div className="flex items-center justify-between gap-2">
@@ -527,7 +590,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                   </button>
 
                   <span className="font-telemetry text-xs text-[var(--text-muted)] shrink-0">
-                    {formatChatTime(msg.createdAt, lang)}
+                    {isPending ? (fi ? 'Lähetetään...' : 'Sending...') : formatChatTime(msg.createdAt, lang)}
                   </span>
                 </div>
 
@@ -572,6 +635,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                         <button
                           key={emoji}
                           type="button"
+                          disabled={isPending}
                           onClick={() => void handleToggleReaction(msg, emoji)}
                           aria-pressed={active}
                           aria-label={`${emoji} (${count})`}
@@ -592,7 +656,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                     {msg.isMine ? (
                       <button
                         type="button"
-                        disabled={busyId === msg.id}
+                        disabled={isPending || busyId === msg.id}
                         onClick={() => void handleDeleteOwn(msg)}
                         aria-label={fi ? 'Poista viesti' : 'Delete message'}
                         className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
