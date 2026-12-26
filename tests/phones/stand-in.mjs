@@ -95,6 +95,26 @@ function rows(path, wantsOne) {
       { station_id: 'fi-n-60067916', updates: 2, league: 6, is_mine: true },
     ];
   }
+  if (path === '/rest/v1/rpc/check_prices') {
+    return {
+      ok: true,
+      atStation: true,
+      lines: [{ fuelType: '95E10', result: 'right', reason: null, points: 5 }],
+      earned: [{ reason: 'still_right', points: 5, waiting: false, fuelType: '95E10', detail: null }],
+      points: 5,
+      waiting: 0,
+      dailyLimit: false,
+      newTown: null,
+      wasOld: false,
+    };
+  }
+  if (path === '/rest/v1/rpc/my_weekly_tasks') {
+    return [
+      { task_key: 'visits_4', kind: 'visits', goal: 4, points: 20, progress: 2, done: false },
+      { task_key: 'old_prices_3', kind: 'old_prices', goal: 3, points: 30, progress: 1, done: false },
+      { task_key: 'towns_2', kind: 'towns', goal: 2, points: 40, progress: 1, done: false },
+    ];
+  }
   return wantsOne ? null : [];
 }
 

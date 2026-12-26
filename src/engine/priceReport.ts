@@ -1,18 +1,10 @@
 import { formatPriceNum, type Language } from '../i18n/translations';
 import { FUEL_LABELS, type AntiTrollAssessment, type FuelType, type Station } from '../types/fuel';
-import { HIGHEST_PRICE, LOWEST_PRICE, evaluateAntiTroll, haversineKm } from './fuelMath';
+import { HIGHEST_PRICE, LOWEST_PRICE, evaluateAntiTroll } from './fuelMath';
 
 export interface PriceGradeUpdate {
   fuelType: FuelType;
   price: number;
-}
-
-export interface PriceReport {
-  stationId: string;
-  primaryFuelType: FuelType;
-  updates: PriceGradeUpdate[];
-  photoVerified: boolean;
-  gpsVerified: boolean;
 }
 
 export const ALL_FUELS = Object.keys(LOWEST_PRICE) as FuelType[];
@@ -120,14 +112,6 @@ export interface GpsFix {
   accuracyM?: number;
 }
 
-export function isAtStation(fix: GpsFix | null, station: { lat: number; lng: number }, now: number): boolean {
-  return (
-    fix !== null &&
-    now - fix.at <= 15 * 60_000 &&
-    haversineKm(fix.lat, fix.lng, station.lat, station.lng) <= 1
-  );
-}
-
 /** A driver may correct a digit that was misread, so one price that is sent as it was read is enough. */
 export function isReadFromPhoto(
   updates: PriceGradeUpdate[],
@@ -135,27 +119,3 @@ export function isReadFromPhoto(
 ): boolean {
   return updates.some(({ fuelType, price }) => scanned[fuelType] === price);
 }
-
-/** The amounts are the server's (submit_price_report). */
-export function explainReportXp(
-  report: { grades: number; photoVerified: boolean; gpsVerified: boolean; wasStale: boolean },
-  lang: Language
-): string[] {
-  const fi = lang === 'fi';
-  const more = report.grades - 1;
-  const reasons: string[] = [];
-  if (report.wasStale) reasons.push(fi ? 'Vanha hinta päivitetty (+35 XP)' : 'Old price updated (+35 XP)');
-  if (report.photoVerified) reasons.push(fi ? 'Kuva hintataulusta (+30 XP)' : 'Photo of the sign (+30 XP)');
-  if (more > 0) {
-    reasons.push(
-      fi
-        ? `${more} muuta polttoainetta (+${more * 10} XP)`
-        : `${more} more fuel ${more === 1 ? 'grade' : 'grades'} (+${more * 10} XP)`
-    );
-  }
-  if (report.gpsVerified) reasons.push(fi ? 'Olit asemalla (+5 XP)' : 'At the station (+5 XP)');
-  return reasons.length > 0 ? reasons : [fi ? 'Hintapäivitys (+18 XP)' : 'Price update (+18 XP)'];
-}
-
-/** How many drivers must call a price wrong before the server rejects it. */
-export const flagsUntilRejected = (confirmations: number) => Math.max(3, confirmations + 1);

@@ -3,9 +3,6 @@ import type { FuelType, Station } from '../types/fuel';
 import {
   assessReport,
   describePriceProblem,
-  explainReportXp,
-  flagsUntilRejected,
-  isAtStation,
   isReadFromPhoto,
   parsePriceInput,
   readReport,
@@ -127,23 +124,6 @@ describe('assessReport', () => {
   });
 });
 
-describe('isAtStation', () => {
-  const station = { lat: 60.1699, lng: 24.9384 };
-  const now = Date.parse('2026-12-25T12:00:00Z');
-  const minutesAgo = (min: number) => now - min * 60_000;
-
-  it('needs a measured position close to the station', () => {
-    expect(isAtStation({ lat: 60.1705, lng: 24.94, at: minutesAgo(1) }, station, now)).toBe(true);
-    expect(isAtStation({ lat: 60.19, lng: 24.94, at: minutesAgo(1) }, station, now)).toBe(false);
-    expect(isAtStation(null, station, now)).toBe(false);
-  });
-
-  it('does not trust a position from before the drive', () => {
-    expect(isAtStation({ ...station, at: minutesAgo(14) }, station, now)).toBe(true);
-    expect(isAtStation({ ...station, at: minutesAgo(16) }, station, now)).toBe(false);
-  });
-});
-
 describe('isReadFromPhoto', () => {
   const scanned = { '95E10': 1.989, diesel: 1.899 };
 
@@ -160,30 +140,5 @@ describe('isReadFromPhoto', () => {
     expect(isReadFromPhoto([{ fuelType: '95E10', price: 1.979 }], scanned)).toBe(false);
     expect(isReadFromPhoto([{ fuelType: '98E5', price: 1.989 }], scanned)).toBe(false);
     expect(isReadFromPhoto([{ fuelType: '95E10', price: 1.989 }], {})).toBe(false);
-  });
-});
-
-describe('explainReportXp', () => {
-  it('names what the server paid for, the biggest first', () => {
-    const everything = { grades: 3, photoVerified: true, gpsVerified: true, wasStale: true };
-    expect(explainReportXp(everything, 'en')).toEqual([
-      'Old price updated (+35 XP)',
-      'Photo of the sign (+30 XP)',
-      '2 more fuel grades (+20 XP)',
-      'At the station (+5 XP)',
-    ]);
-  });
-
-  it('is the plain update when nothing extra was paid', () => {
-    const plain = { grades: 1, photoVerified: false, gpsVerified: false, wasStale: false };
-    expect(explainReportXp(plain, 'fi')).toEqual(['Hintapäivitys (+18 XP)']);
-  });
-});
-
-describe('flagsUntilRejected', () => {
-  it('is three, or more than the drivers who confirmed the price', () => {
-    expect(flagsUntilRejected(0)).toBe(3);
-    expect(flagsUntilRejected(2)).toBe(3);
-    expect(flagsUntilRejected(5)).toBe(6);
   });
 });

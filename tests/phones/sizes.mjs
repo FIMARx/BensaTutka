@@ -44,6 +44,12 @@ const PAGES = [
   { name: 'radar', path: '/tutka' },
   { name: 'settings', path: '/asetukset' },
   { name: 'report', path: STATION, opens: /^(Tarkista hinnat|Check prices|Päivitä hinta|Update price)/ },
+  {
+    name: 'report-change',
+    path: STATION,
+    opens: /^(Tarkista hinnat|Check prices|Päivitä hinta|Update price)/,
+    thenOpens: /^(Muuta|Change|Lisää|Add)$/,
+  },
   { name: 'sign-in', path: STATION, signedOut: true, opens: /^(Tarkista hinnat|Check prices|Päivitä hinta|Update price)/ },
 ];
 
@@ -81,7 +87,9 @@ function inView(pageName) {
   const dialog = document.querySelector('dialog[open]');
   if (dialog) {
     const send = dialog.querySelector('button[type="submit"]');
-    if (pageName === 'report' && !(send && seen(send))) problems.push('the button that sends the price is not in view');
+    if ((pageName === 'report' || pageName === 'report-change') && !(send && seen(send))) {
+      problems.push('the button that sends the price is not in view');
+    }
     return problems;
   }
   // The size before this one may have left the page scrolled
@@ -153,6 +161,16 @@ async function check(browser, url, run) {
       if (!isOpen) return [`${first}: the button for it is missing`];
       if (!(await appears(() => document.querySelector('dialog[open]')))) return [`${first}: it does not open`];
       await page.waitForTimeout(400);
+      if (wantedPage.thenOpens) {
+        const nextOpen = await page.evaluate(`(() => {
+          const dialog = document.querySelector('dialog[open]');
+          const button = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => ${wantedPage.thenOpens}.test(b.innerText.trim()));
+          button?.click();
+          return Boolean(button);
+        })()`);
+        if (!nextOpen) return [`${first}: the second button for it is missing`];
+        await page.waitForTimeout(300);
+      }
     }
 
     if (!(await appears(() => !document.querySelector('[data-part]')))) return [`${first}: a part of the page does not load`];

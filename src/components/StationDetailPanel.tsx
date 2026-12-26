@@ -8,8 +8,6 @@ import {
   PencilLine,
   ShieldAlert,
   ShieldCheck,
-  ThumbsDown,
-  ThumbsUp,
   X,
 } from 'lucide-react';
 import {
@@ -54,9 +52,8 @@ interface StationDetailPanelProps {
   /** null while the crowns are not known yet */
   mayor: StationMayorStatus | null;
   isSignedIn: boolean;
-  /** Drivers cannot vote on a price that they reported themselves */
+  /** Drivers cannot confirm their own price, though they can always update it */
   isOwnPrice: boolean;
-  hasRatedPrice: boolean;
   lang: Language;
   t: Translations;
   onClose: () => void;
@@ -64,7 +61,6 @@ interface StationDetailPanelProps {
   onShareDeal: (item: EvaluatedStation) => void;
   onQuickLogFillUp: (item: EvaluatedStation) => Promise<void>;
   onSelectFuelType: (fuel: FuelType) => void;
-  onVote: (stationId: string, vote: 'accurate' | 'wrong') => Promise<void>;
   onOpenReport: (stationId: string) => void;
   onToggleStationPerk: (stationId: string, perk: StationPerk) => Promise<void>;
 }
@@ -95,7 +91,6 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   mayor,
   isSignedIn,
   isOwnPrice,
-  hasRatedPrice,
   lang,
   t,
   onClose,
@@ -103,7 +98,6 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   onShareDeal,
   onQuickLogFillUp,
   onSelectFuelType,
-  onVote,
   onOpenReport,
   onToggleStationPerk,
 }) => {
@@ -550,39 +544,24 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                 </div>
               )}
 
-              {isOwnPrice ? (
+              {isOwnPrice && (
                 <p className="text-[12px] text-[var(--text-muted)]">
                   {lang === 'fi'
                     ? 'Tämä on oma ilmoituksesi. Muut kuljettajat voivat vahvistaa sen.'
                     : 'This is your own report. Other drivers can confirm it.'}
                 </p>
-              ) : (
-                <div className="grid grid-cols-2 gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    disabled={busy || hasRatedPrice}
-                    onClick={() => void run(onVote(station.id, 'accurate'))}
-                    className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer transition-colors disabled:opacity-50"
-                  >
-                    <ThumbsUp className="w-3.5 h-3.5 text-[var(--signal-best)]" />
-                    <span>{t.accurateBtn(priceEntry.confirmations)}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || hasRatedPrice}
-                    onClick={() => void run(onVote(station.id, 'wrong'))}
-                    className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer transition-colors disabled:opacity-50"
-                  >
-                    <ThumbsDown className="w-3.5 h-3.5 text-[var(--signal-danger)]" />
-                    <span>{t.wrongBtn(priceEntry.flags)}</span>
-                  </button>
-                  {hasRatedPrice && (
-                    <p className="col-span-2 text-[12px] text-[var(--text-muted)]">
-                      {lang === 'fi' ? 'Olet arvioinut tämän hinnan. Kiitos!' : 'You have rated this price. Thank you!'}
-                    </p>
-                  )}
-                </div>
               )}
+
+              <div className="pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenReport(station.id)}
+                  className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 rounded-xl text-xs font-bold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] cursor-pointer transition-colors"
+                >
+                  <PencilLine className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                  <span>{lang === 'fi' ? 'Tarkista hinnat' : 'Check prices'}</span>
+                </button>
+              </div>
             </>
           )}
 

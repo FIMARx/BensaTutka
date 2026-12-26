@@ -43,7 +43,6 @@ import {
   type EvaluatedStation,
   type FillUpLog,
   type FuelType,
-  type PriceEntry,
   type Station,
   type StationBrand,
   type StationPerk,
@@ -78,11 +77,11 @@ import { createAutoRefresh } from './engine/autoRefresh';
 import { findPriceAlerts } from './engine/priceAlerts';
 import { historyFor, type ReportedPrice } from './engine/priceHistory';
 import {
-  explainReportXp,
-  flagsUntilRejected,
-  type GpsFix,
-  type PriceReport,
-} from './engine/priceReport';
+  shouldAsk,
+  type DismissedPrompt,
+  type PriceCheckRequest,
+} from './engine/priceCheck';
+import type { GpsFix } from './engine/priceReport';
 import { describeServerError } from './engine/serverMessages';
 import { playCelebrationFeedback } from './engine/soundFx';
 import { withTimeout } from './engine/withTimeout';
@@ -95,14 +94,13 @@ import { useLivePrices } from './hooks/useLivePrices';
 import { useLoadable } from './hooks/useLoadable';
 import { usePriceAlerts } from './hooks/usePriceAlerts';
 import {
+  checkPrices,
   fetchLeaderboard,
   fetchReportedPrices,
   fetchStationMayors,
   saveAvatar,
   saveHandle,
-  submitPriceReport,
   toggleStationPerk,
-  voteStationPrice,
 } from './services/bensatutkaDb';
 import { STORAGE_KEYS, localStore } from './services/storage';
 import { estimateOneWayMinutes, getCleanStationTitle } from './engine/stationDisplay';
@@ -386,7 +384,6 @@ export function App() {
   const [isLoadingRoute, setIsLoadingRoute] = useState(false);
   const [isSyncingOsm, setIsSyncingOsm] = useState(false);
 
-  const [ratedPrices, setRatedPrices] = useState<ReadonlySet<string>>(new Set());
   const [reportOpen, setReportOpen] = useState(false);
   const reportOpenRef = useRef(reportOpen);
   useEffect(() => {
@@ -395,7 +392,8 @@ export function App() {
   const [reportStationId, setReportStationId] = useState<string | null>(null);
   /** Where the device really was, unlike userLocation, which can also be a guess */
   const [gpsFix, setGpsFix] = useState<GpsFix | null>(null);
-  useAtStation(gpsFix, allStations ?? NO_STATIONS);
+  const atStationResult = useAtStation(gpsFix, allStations ?? NO_STATIONS);
+  const [dismissedPrompt, setDismissedPrompt] = useState<DismissedPrompt | null>(null);
 
   const [theme, setTheme] = useState<ThemePreference>(getStoredTheme);
   const [systemTheme, setSystemTheme] = useState<'dark' | 'light'>(() =>
@@ -1374,125 +1372,104 @@ export function App() {
     });
   };
 
-  /** Confirming a price changes its time but not this key; a new report makes a new key. */
-  const ratingKey = (stationId: string, entry: PriceEntry | null | undefined) =>
-    [account?.id, stationId, fuelType, entry?.price, entry?.reportId].join('|');
+  const handleCheck = async (
+    req: PriceCheckRequest,
+    meta: { primaryFuelType: FuelType; station: Station }
+  ): Promise<{ message: string | null; changedFuels?: FuelType[] }> => {
+    const answer = await checkPrices(req);
+    void live.refreshStation(req.stationId);
 
-  const handleVote = async (stationId: string, vote: 'accurate' | 'wrong') => {
-    if (!requireVerifiedAuth('vote')) return;
-    const station = stations.find((s) => s.id === stationId);
-    const voted = station?.prices[fuelType];
-    if (!station || !voted) return;
-
-    const answer = await voteStationPrice({ stationId, fuelType, vote });
-    if (answer.ok || answer.error === 'already_voted') {
-      setRatedPrices((prev) => new Set(prev).add(ratingKey(stationId, voted)));
-    }
-    const reloaded = live.refreshStation(stationId);
-    if (!answer.ok) {
-      explainRefusal(answer.error, 'vote');
-      return;
-    }
-
-    const xp = answer.xp_awarded;
-    const event = { xpGained: xp, subtitle: getCleanStationTitle(station), reasons: [] };
-    if (vote === 'accurate') {
-      say(`+${xp} XP · Hinta vahvistettu oikeaksi`, `+${xp} XP · Confirmed accurate`);
-      void celebrate(
-        { ...event, title: lang === 'fi' ? 'Hinta vahvistettu!' : 'Price confirmed!' },
-        { onlyNews: true }
-      );
-    } else if (!answer.rolled_back) {
-      const flags = `${answer.flags ?? voted.flags + 1}/${flagsUntilRejected(voted.confirmations)}`;
-      say(
-        `+${xp} XP · Merkitty vääräksi (${flags} ennen poistoa)`,
-        `+${xp} XP · Marked wrong (${flags} before it is removed)`
-      );
-      void celebrate(
-        { ...event, title: lang === 'fi' ? 'Väärä hinta ilmiannettu!' : 'Wrong price flagged!' },
-        { onlyNews: true }
-      );
-    } else {
-      // Without a valid earlier price the server leaves the wrong one in place, marked as wrong
-      const current = (await reloaded)?.find((change) => change.fuelType === fuelType);
-      const isGone = current !== undefined && current.entry?.price !== voted.price;
-      void celebrate({
-        ...event,
-        title: isGone
-          ? lang === 'fi'
-            ? 'Väärä hinta poistettu!'
-            : 'Wrong price removed!'
-          : lang === 'fi'
-          ? 'Hinta todettu vääräksi!'
-          : 'Price rejected as wrong!',
-        reasons: [
-          lang === 'fi'
-            ? 'Ilmoittaja sai varoituksen väärästä hinnasta'
-            : 'The driver who reported it was warned',
-        ],
-      });
-    }
-  };
-
-  /** Returns why the report was not published, or null when it was. */
-  const handleSubmitReport = async (report: PriceReport): Promise<string | null> => {
-    const { stationId, primaryFuelType, updates } = report;
-    const answer = await submitPriceReport(report);
-    void live.refreshStation(stationId);
     if (!answer.ok) {
       if (answer.error === 'auth_required') {
         setReportOpen(false);
-        explainRefusal('auth_required', 'report', stationId);
-        return null;
+        explainRefusal('auth_required', 'report', req.stationId);
+        return { message: null };
       }
-      // A refusal can come with a warning, which changes what the driver may do next
       void driverStore.refreshDriver().catch(() => {});
       const problem =
         answer.error !== 'no_answer'
           ? describeServerError(answer.error, lang)
           : lang === 'fi'
-          ? 'Palvelin ei vastannut. Hinta on silti voinut tallentua: katso aseman hinnat ennen kuin yrität uudelleen.'
-          : 'The server did not answer. The price may have been saved anyway: check the station before you try again.';
-      // The form shows it, unless the driver has closed it meanwhile
+          ? 'Palvelin ei vastannut. Tarkista yhteytesi ja yritä uudelleen.'
+          : 'The server did not answer. Check your connection and try again.';
       if (!reportOpenRef.current) showToast(problem);
-      return problem;
+      return { message: problem };
+    }
+
+    const changedFuels = answer.lines
+      .filter((line) => line.result === 'price_changed')
+      .map((line) => line.fuelType);
+    if (changedFuels.length > 0) {
+      await live.refreshStation(req.stationId);
+      return {
+        changedFuels,
+        message:
+          lang === 'fi'
+            ? 'Joku ehti päivittää hinnan juuri ennen sinua. Tarkista uusi hinta ja yritä uudelleen.'
+            : 'Someone updated the price just before you. Check the new price and try again.',
+      };
+    }
+
+    if (
+      answer.lines.length > 0 &&
+      answer.lines.every((line) => line.result === 'not_at_station')
+    ) {
+      return {
+        message:
+          lang === 'fi'
+            ? '"Kaikki oikein" lasketaan vain asemalla.'
+            : '"All are right" only counts at the station.',
+      };
     }
 
     setReportOpen(false);
-    setFuelType(primaryFuelType);
-    handleSelectStation(stationId);
+    setDismissedPrompt({ stationId: req.stationId, at: Date.now() });
+    setFuelType(meta.primaryFuelType);
+    handleSelectStation(req.stationId);
     setOwnReportCount((n) => n + 1);
     void loadLeaderboard().catch(() => {});
 
-    const station = stations.find((s) => s.id === stationId);
-    const stationLabel = station ? getCleanStationTitle(station) : '';
-    const [first] = updates;
+    const stationLabel = getCleanStationTitle(meta.station);
+    const hasCountedPoints = answer.points > 0 || answer.waiting > 0;
+    if (!hasCountedPoints) {
+      say('Kiitos tarkistuksesta!', 'Thanks for checking!');
+      return { message: null };
+    }
+
+    const reasons: string[] = [];
+    for (const item of answer.earned) {
+      if (item.waiting || item.points <= 0) continue;
+      reasons.push(
+        lang === 'fi'
+          ? `${item.detail || item.reason} (+${item.points})`
+          : `${item.detail || item.reason} (+${item.points})`
+      );
+    }
+    if (answer.waiting > 0) {
+      reasons.push(
+        lang === 'fi'
+          ? `Saat ${answer.waiting} lisää, kun toinen kuski vahvistaa hintasi vuorokauden sisällä.`
+          : `${answer.waiting} more when another driver confirms your price within 24 hours.`
+      );
+    }
+    if (answer.dailyLimit) {
+      reasons.push(
+        lang === 'fi' ? 'Päivän pisteraja tuli täyteen.' : "You have reached today's point limit."
+      );
+    }
+
     void celebrate(
       {
-        xpGained: answer.xp_awarded,
-        title: answer.is_stale_bounty
-          ? lang === 'fi'
-            ? 'Palkkioasema päivitetty!'
-            : 'Stale Bounty claimed!'
-          : lang === 'fi'
-          ? 'Kiitos päivityksestä!'
-          : 'Price published — nice work!',
-        subtitle:
-          updates.length > 1
-            ? lang === 'fi'
-              ? `${stationLabel} · ${updates.length} polttoainehintaa`
-              : `${stationLabel} · ${updates.length} fuel grades updated`
-            : `${stationLabel} · ${FUEL_LABELS[first.fuelType].short} ${formatPriceNum(first.price, lang)} €/L`,
-        reasons: explainReportXp(
-          { ...report, grades: updates.length, wasStale: answer.is_stale_bounty },
-          lang
-        ),
-        newTownUnlocked: answer.new_town_unlocked ?? undefined,
-        isBounty: answer.is_stale_bounty,
+        xpGained: answer.points,
+        title: lang === 'fi' ? 'Kiitos tarkistuksesta!' : 'Thank you!',
+        subtitle: stationLabel,
+        reasons,
+        newTownUnlocked: answer.newTown ?? undefined,
+        isBounty: answer.wasOld,
       },
-      { stationId }
+      { stationId: req.stationId }
     );
-    return null;
+    return { message: null };
   };
 
   const handleToggleNotifications = async (on: boolean) => {
@@ -2857,6 +2834,61 @@ export function App() {
           </button>
           )}
 
+          {/* Quiet bar when standing at a station whose prices need a check — never covers map controls */}
+          {(() => {
+            const hereStation = atStationResult
+              ? stations.find((s) => s.id === atStationResult.stationId) ?? null
+              : null;
+            const ask =
+              !reportOpen &&
+              !authDialogOpen &&
+              celebration === null &&
+              activeTab === 'map' &&
+              shouldAsk({
+                at: atStationResult,
+                station: hereStation,
+                dismissed: dismissedPrompt,
+                now: Date.now(),
+              });
+            if (!ask || !hereStation) return null;
+            return (
+              <div
+                className="pointer-events-none absolute left-3 z-20 flex justify-start"
+                style={{ bottom: cover.bottom + 12, right: cover.right + 68 }}
+              >
+                <div className="pointer-events-auto max-w-md flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)]">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-[var(--text-primary)] truncate">
+                      {lang === 'fi'
+                        ? `Olet asemalla ${getCleanStationTitle(hereStation)}`
+                        : `At ${getCleanStationTitle(hereStation)}`}
+                    </div>
+                    <div className="text-xs text-[var(--text-secondary)] truncate">
+                      {lang === 'fi'
+                        ? 'Pitävätkö hinnat paikkansa?'
+                        : 'Are these prices still right?'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openReportFlow(hereStation.id)}
+                    className="min-h-[44px] px-3.5 rounded-xl text-xs font-bold bg-[var(--accent-primary)] hover:brightness-110 text-[var(--on-accent)] cursor-pointer shrink-0"
+                  >
+                    {lang === 'fi' ? 'Tarkista' : 'Check'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={lang === 'fi' ? 'Sulje kysymys' : 'Dismiss prompt'}
+                    onClick={() => setDismissedPrompt({ stationId: hereStation.id, at: Date.now() })}
+                    className="w-11 h-11 rounded-xl inline-flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Google-Maps-Style "Search this area" Pill — stays centered inside open map strip clear of map controls */}
           {showSearchThisArea && (
             <div
@@ -2908,9 +2940,6 @@ export function App() {
                 )
               }
               isSignedIn={account !== null}
-              hasRatedPrice={ratedPrices.has(
-                ratingKey(selectedStation.station.id, selectedStation.priceEntry)
-              )}
               isOwnPrice={
                 account !== null &&
                 driverStats.ownReportIds.includes(selectedStation.priceEntry?.reportId ?? -1)
@@ -2922,7 +2951,6 @@ export function App() {
               onShareDeal={(st) => void handleShareDeal(st)}
               onQuickLogFillUp={handleQuickLogFillUp}
               onSelectFuelType={setFuelType}
-              onVote={handleVote}
               onToggleStationPerk={handleToggleStationPerk}
               onOpenReport={openReportFlow}
             />
@@ -2966,9 +2994,9 @@ export function App() {
         />
       )}
 
-      {/* Native <dialog> Report Price & Pylon OCR Modal */}
+      {/* Native <dialog> Whole-Sign Price Check & Pylon OCR Modal */}
       <LazyDialog
-        page={PAGES.report}
+        page={PAGES.check}
         open={reportOpen}
         onClose={() => setReportOpen(false)}
         lang={lang}
@@ -2976,13 +3004,14 @@ export function App() {
           open: reportOpen,
           stations,
           userLocation: activeOrigin,
-          gpsFix,
+          atStationResult,
           initialStationId: reportStationId,
           initialFuelType: fuelType,
+          ownReportIds: driverStats.ownReportIds,
           reporterStanding: currentUserStanding,
           lang,
           onClose: () => setReportOpen(false),
-          onSubmitReport: handleSubmitReport,
+          onSubmitCheck: handleCheck,
         }}
       />
 

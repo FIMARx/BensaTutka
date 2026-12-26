@@ -607,29 +607,6 @@ export const checkPrices = (req: PriceCheckRequest) =>
     ...(req.seenAt ? { p_seen_at: req.seenAt } : {}),
   });
 
-export const submitPriceReport = (report: {
-  stationId: string;
-  updates: Array<{ fuelType: FuelType; price: number }>;
-  photoVerified: boolean;
-  gpsVerified: boolean;
-}) =>
-  callServer<{ xp_awarded: number; is_stale_bounty: boolean; new_town_unlocked: string | null }>(
-    'submit_price_report',
-    {
-      p_station_id: report.stationId,
-      p_updates: report.updates,
-      p_photo_verified: report.photoVerified,
-      p_gps_verified: report.gpsVerified,
-    }
-  );
-
-export const voteStationPrice = (vote: { stationId: string; fuelType: FuelType; vote: 'accurate' | 'wrong' }) =>
-  callServer<{ xp_awarded: number; flags?: number; rolled_back?: boolean }>('vote_station_price', {
-    p_station_id: vote.stationId,
-    p_fuel_type: vote.fuelType,
-    p_vote: vote.vote,
-  });
-
 const PERK_REFUSALS: Record<string, string> = {
   'Authentication required': 'auth_required',
   'Email verification required': 'email_not_verified',
