@@ -2121,7 +2121,13 @@ export function App() {
             </div>
           )}
 
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+          <div
+            className={`flex-1 min-h-0 ${
+              activeTab === 'lounge'
+                ? 'flex flex-col overflow-hidden'
+                : 'overflow-y-auto overscroll-contain'
+            }`}
+          >
             {live.status === 'offline' && activeTab !== 'garage' && activeTab !== 'settings' && (
               <ConnectionNotice hasPrices={livePriceCount > 0} onRetry={live.retry} lang={lang} />
             )}

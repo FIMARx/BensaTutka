@@ -56,6 +56,23 @@ interface LoungeChatViewProps {
 }
 
 const POLL_MS = 8_000;
+const RULES_STORAGE_KEY = 'bensatutka:lounge-rules-v1';
+
+function readRulesAccepted(): boolean {
+  try {
+    return localStorage.getItem(RULES_STORAGE_KEY) === 'accepted';
+  } catch {
+    return false;
+  }
+}
+
+function saveRulesAccepted(): void {
+  try {
+    localStorage.setItem(RULES_STORAGE_KEY, 'accepted');
+  } catch {
+    // ignore private browsing quota errors
+  }
+}
 
 function createSessionId(): string {
   try {
@@ -81,6 +98,13 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
 }) => {
   const fi = lang === 'fi';
   const sessionIdRef = useRef<string>(createSessionId());
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const lastNewestIdRef = useRef<number | null>(null);
+  const forceScrollRef = useRef<boolean>(true);
+
+  const [rulesAccepted, setRulesAccepted] = useState<boolean>(() => readRulesAccepted());
+  const [rulesChecked, setRulesChecked] = useState<boolean>(false);
   const [feed, setFeed] = useState<ChatFeedState | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -149,15 +173,32 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     };
   }, [nearbyEvaluated, fuelType]);
 
+  // Top-to-bottom chronological order: oldest at top, newest at bottom
   const sortedMessages = useMemo(() => {
     if (!feed) return [];
     return [...feed.messages].sort(
-      (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)
     );
   }, [feed]);
 
+  // Keep viewport scrolled to newest message on initial load, after posting, or when already near bottom
+  useEffect(() => {
+    const newestId = sortedMessages.length > 0 ? sortedMessages[sortedMessages.length - 1].id : null;
+    const prevId = lastNewestIdRef.current;
+    lastNewestIdRef.current = newestId;
+    if (newestId === null) return;
+
+    const el = listRef.current;
+    const nearBottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 120 : true;
+    if (forceScrollRef.current || (prevId !== newestId && nearBottom)) {
+      forceScrollRef.current = false;
+      bottomRef.current?.scrollIntoView({ behavior: prevId === null ? 'auto' : 'smooth', block: 'end' });
+    }
+  }, [sortedMessages]);
+
   const muted = isChatMuted(feed?.mutedUntil ?? null);
   const canPost =
+    rulesAccepted &&
     Boolean(account) &&
     Boolean(feed) &&
     (feed!.chatEnabled || feed!.isAdmin) &&
@@ -165,8 +206,14 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     (feed!.isAdmin || feed!.reportsCount >= 1) &&
     !muted;
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAcceptRules = () => {
+    if (!rulesChecked) return;
+    saveRulesAccepted();
+    setRulesAccepted(true);
+    forceScrollRef.current = true;
+  };
+
+  const submitDraft = async () => {
     if (!canPost || sending) return;
     const clean = sanitizeChatDraft(draft);
     if (!clean) {
@@ -187,7 +234,13 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     }
     setDraft('');
     setAttached(null);
+    forceScrollRef.current = true;
     void loadFeed(true);
+  };
+
+  const handleSend = (e: React.FormEvent) => {
+    e.preventDefault();
+    void submitDraft();
   };
 
   const handleToggleReaction = async (msg: ChatMessage, emoji: ChatEmoji) => {
@@ -195,7 +248,6 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
       onSignIn();
       return;
     }
-    // Optimistic update
     const already = msg.myReactions.includes(emoji);
     setFeed((prev) => {
       if (!prev) return prev;
@@ -299,41 +351,40 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
   };
 
   return (
-    <div className="divide-y divide-[var(--border-subtle)]">
-      {/* Mobile switcher back to League (desktop uses the left nav rail) */}
-      {onOpenLeague && (
-        <div className="wide:hidden px-4 pt-2 pb-2">
-          <div
-            role="tablist"
-            aria-label={fi ? 'Kuskien näkymä' : 'Drivers section'}
-            className="grid grid-cols-2 p-0.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={false}
-              onClick={onOpenLeague}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-bold border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+    <div className="flex-1 flex flex-col min-h-0 relative">
+      {/* Top Bar: Mobile switcher + compact chat header */}
+      <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        {onOpenLeague && (
+          <div className="wide:hidden px-4 pt-2 pb-1">
+            <div
+              role="tablist"
+              aria-label={fi ? 'Kuskien näkymä' : 'Drivers section'}
+              className="grid grid-cols-2 p-0.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
             >
-              <Trophy size={15} weight="duotone" className="text-[var(--signal-gold)]" />
-              <span>{fi ? 'Liiga' : 'League'}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={true}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-bold bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-sm)] cursor-default"
-            >
-              <ChatCircleDots size={15} weight="duotone" className="text-[var(--accent-text)]" />
-              <span>{fi ? 'Bensabaari' : 'Lounge'}</span>
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={false}
+                onClick={onOpenLeague}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-bold border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              >
+                <Trophy size={15} weight="duotone" className="text-[var(--signal-gold)]" />
+                <span>{fi ? 'Liiga' : 'League'}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={true}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-bold bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-sm)] cursor-default"
+              >
+                <ChatCircleDots size={15} weight="duotone" className="text-[var(--accent-text)]" />
+                <span>{fi ? 'Bensabaari' : 'Lounge'}</span>
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Header & Rules */}
-      <section className="px-4 py-3.5 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <header className="px-4 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <ChatCircleDots size={18} weight="duotone" className="text-[var(--accent-text)] shrink-0" />
             <h2 className="text-[15px] font-bold text-[var(--text-primary)] truncate">
@@ -395,18 +446,205 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
               <ArrowClockwise size={16} weight="bold" className={loading ? 'animate-spin' : ''} />
             </button>
           </div>
-        </div>
+        </header>
+      </div>
 
-        <p className="text-xs text-[var(--text-secondary)] leading-relaxed flex items-start gap-1.5">
-          <ShieldCheck size={15} weight="duotone" className="text-[var(--signal-best)] shrink-0 mt-0.5" />
-          <span>
-            {fi
-              ? 'Vain bensa, autot ja liikenne — ei politiikkaa, vihapuhetta tai linkkejä. Viestit poistuvat automaattisesti 48 t jälkeen.'
-              : 'Fuel, cars & road talk only — no politics, hate speech, or links. Messages auto-expire after 48h.'}
-          </span>
-        </p>
+      {/* Scrollable Message Stream (oldest at top -> newest at bottom) */}
+      <div
+        ref={listRef}
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 space-y-2.5"
+        aria-label={fi ? 'Keskusteluviestit' : 'Lounge messages'}
+      >
+        {loadError && (
+          <div className="px-3 py-2.5 rounded-xl bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-xs text-[var(--signal-danger)]">
+            {loadError}
+          </div>
+        )}
 
-        {/* Composer / Access gate */}
+        {loading && !feed ? (
+          <div className="py-10 text-center text-xs text-[var(--text-muted)]">
+            {fi ? 'Ladataan Bensabaaria...' : 'Loading Driver Lounge...'}
+          </div>
+        ) : sortedMessages.length === 0 ? (
+          <div className="px-4 py-8 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center space-y-1">
+            <div className="text-xs font-bold text-[var(--text-primary)]">
+              {fi ? 'Hiljaista taukopaikalla' : 'Quiet at the lounge right now'}
+            </div>
+            <p className="text-xs text-[var(--text-secondary)]">
+              {fi
+                ? 'Heitä ensimmäinen kommentti päivän bensahinnoista!'
+                : 'Drop the first comment about today’s fuel prices!'}
+            </p>
+          </div>
+        ) : (
+          sortedMessages.map((msg) => {
+            const tier = leagueTier(msg.leagueId);
+            const isReported = reportedIds.has(msg.id);
+            return (
+              <article
+                key={msg.id}
+                className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2"
+              >
+                {/* Author row */}
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenDriverProfile?.(msg.handle)}
+                    disabled={!onOpenDriverProfile}
+                    className="flex items-center gap-2 min-w-0 min-h-[44px] -my-1.5 text-left cursor-pointer disabled:cursor-default group"
+                  >
+                    <DriverAvatar
+                      handle={msg.handle}
+                      avatarDataUrl={msg.avatarUrl ?? undefined}
+                      tier={tier.id}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-bold text-[var(--text-primary)] group-hover:underline truncate">
+                          {msg.handle}
+                        </span>
+                        <RankCrest tier={tier.id} size={15} />
+                        {msg.finlandRank === 1 && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[12px] font-extrabold text-[var(--signal-gold)]">
+                            <Crown size={11} weight="fill" />
+                            #1
+                          </span>
+                        )}
+                        {msg.finlandRank && msg.finlandRank > 1 && msg.finlandRank <= 10 && (
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[12px] font-bold text-[var(--text-secondary)]">
+                            #{msg.finlandRank}
+                          </span>
+                        )}
+                        {msg.isAdmin && (
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--accent-primary)] text-[var(--on-accent)] text-[12px] font-extrabold">
+                            ADMIN
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+
+                  <span className="font-telemetry text-xs text-[var(--text-muted)] shrink-0">
+                    {formatChatTime(msg.createdAt, lang)}
+                  </span>
+                </div>
+
+                {/* Message text */}
+                <p className="text-sm text-[var(--text-primary)] leading-relaxed break-words whitespace-pre-wrap">
+                  {msg.body}
+                </p>
+
+                {/* Attached station price card */}
+                {msg.stationId && msg.stationName && msg.stationPrice !== null && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectStation?.(msg.stationId!)}
+                    disabled={!onSelectStation}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer disabled:cursor-default"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0 text-xs">
+                      <GasPump size={14} weight="duotone" className="text-[var(--accent-text)] shrink-0" />
+                      <span className="font-semibold text-[var(--text-primary)] truncate">
+                        {msg.stationName}
+                      </span>
+                      {msg.fuelType && (
+                        <span className="text-[var(--text-muted)] shrink-0">
+                          {FUEL_LABELS[msg.fuelType].short}
+                        </span>
+                      )}
+                    </div>
+                    <span className="inline-flex items-center gap-1 font-telemetry text-xs font-extrabold text-[var(--accent-text)] shrink-0">
+                      <span>{formatPriceNum(msg.stationPrice, lang)} €/L</span>
+                      {onSelectStation && <CaretRight size={13} />}
+                    </span>
+                  </button>
+                )}
+
+                {/* Reactions + Moderation actions */}
+                <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                  <div className="flex items-center gap-1">
+                    {CHAT_EMOJIS.map((emoji) => {
+                      const count = msg.reactions[emoji] ?? 0;
+                      const active = msg.myReactions.includes(emoji);
+                      return (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={() => void handleToggleReaction(msg, emoji)}
+                          aria-pressed={active}
+                          aria-label={`${emoji} (${count})`}
+                          className={`inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs font-telemetry font-bold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)]'
+                              : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          <span aria-hidden="true">{emoji}</span>
+                          {count > 0 && <span>{count}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    {msg.isMine ? (
+                      <button
+                        type="button"
+                        disabled={busyId === msg.id}
+                        onClick={() => void handleDeleteOwn(msg)}
+                        aria-label={fi ? 'Poista viesti' : 'Delete message'}
+                        className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+                      >
+                        <Trash size={15} weight="bold" />
+                      </button>
+                    ) : feed?.isAdmin ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={adminBusy}
+                          onClick={() => void handleAdminAction('delete_message', msg)}
+                          title={fi ? 'Poista viesti (Admin)' : 'Delete message (Admin)'}
+                          aria-label={fi ? 'Poista viesti' : 'Delete message'}
+                          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+                        >
+                          <Trash size={15} weight="bold" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={adminBusy}
+                          onClick={() => void handleAdminAction('mute_user', msg)}
+                          title={fi ? 'Jäähy 24 t (Admin)' : 'Mute 24h (Admin)'}
+                          aria-label={fi ? 'Aseta 24 tunnin jäähy' : 'Mute user 24 hours'}
+                          className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-xs font-semibold text-[var(--signal-danger)] bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] cursor-pointer"
+                        >
+                          <Prohibit size={14} weight="bold" />
+                          <span>24h</span>
+                        </button>
+                      </>
+                    ) : account ? (
+                      <button
+                        type="button"
+                        disabled={busyId === msg.id || isReported}
+                        onClick={() => void handleReport(msg)}
+                        title={fi ? 'Ilmianna viesti' : 'Report message'}
+                        aria-label={fi ? 'Ilmianna viesti' : 'Report message'}
+                        className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-warn)] hover:bg-[var(--bg-subtle)] disabled:opacity-45 transition-colors cursor-pointer"
+                      >
+                        <Flag size={15} weight={isReported ? 'fill' : 'regular'} />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              </article>
+            );
+          })
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Bottom-Docked Composer */}
+      <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
         {feed && !feed.chatEnabled && !feed.isAdmin ? (
           <div className="px-3 py-2.5 rounded-xl bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-xs font-medium text-[var(--signal-warn)]">
             {fi
@@ -419,7 +657,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
             onClick={onSignIn}
             className="w-full min-h-[44px] px-4 rounded-xl text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] transition-colors cursor-pointer"
           >
-            {fi ? 'Kirjaudu sisään osallistuaksesi' : 'Sign in to join the conversation'}
+            {fi ? 'Kirjaudu sisään osallistuaksesi' : 'Sign in to join the chat'}
           </button>
         ) : feed && !feed.emailVerified ? (
           <div className="px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]">
@@ -440,29 +678,9 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
               : `You are temporarily muted (${formatMuteRemaining(feed?.mutedUntil ?? null, lang)} left).`}
           </div>
         ) : (
-          <form onSubmit={(e) => void handleSend(e)} className="space-y-2">
-            <label htmlFor="bt-lounge-input" className="sr-only">
-              {fi ? 'Kirjoita viesti Bensabaariin' : 'Write a message to the Driver Lounge'}
-            </label>
-            <textarea
-              id="bt-lounge-input"
-              rows={2}
-              maxLength={CHAT_MAX_LENGTH}
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                if (sendError) setSendError(null);
-              }}
-              placeholder={
-                fi
-                  ? 'Miltä tolpat näyttää tänään? Esim. 95E10 taas yli 2 €...'
-                  : 'How are pump prices looking today? E.g. 95E10 back over €2...'
-              }
-              className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] resize-none"
-            />
-
+          <form onSubmit={handleSend} className="space-y-2">
             {attached && (
-              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--accent-primary-faint)] border border-[var(--accent-primary)] text-xs">
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[var(--accent-primary-faint)] border border-[var(--accent-primary)] text-xs">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <GasPump size={15} weight="duotone" className="text-[var(--accent-text)] shrink-0" />
                   <span className="font-semibold text-[var(--text-primary)] truncate">
@@ -492,6 +710,32 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
               </p>
             )}
 
+            <label htmlFor="bt-lounge-input" className="sr-only">
+              {fi ? 'Kirjoita viesti Bensabaariin' : 'Write a message to the Driver Lounge'}
+            </label>
+            <textarea
+              id="bt-lounge-input"
+              rows={2}
+              maxLength={CHAT_MAX_LENGTH}
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                if (sendError) setSendError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  void submitDraft();
+                }
+              }}
+              placeholder={
+                fi
+                  ? 'Kirjoita viesti...'
+                  : 'Say something...'
+              }
+              className="w-full px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] resize-none"
+            />
+
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 {closestPriced && !attached && (
@@ -517,203 +761,98 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] disabled:opacity-45 disabled:cursor-default transition-colors cursor-pointer shrink-0"
               >
                 <PaperPlaneRight size={15} weight="bold" />
-                <span>{sending ? (fi ? 'Lähetetään...' : 'Sending...') : fi ? 'Lähetä' : 'Post'}</span>
+                <span>{sending ? (fi ? 'Lähetetään...' : 'Sending...') : fi ? 'Lähetä' : 'Send'}</span>
               </button>
             </div>
           </form>
         )}
-      </section>
+      </div>
 
-      {/* Message Feed */}
-      <section className="px-4 py-3.5 space-y-2.5" aria-label={fi ? 'Keskusteluviestit' : 'Lounge messages'}>
-        {loadError && (
-          <div className="px-3 py-2.5 rounded-xl bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-xs text-[var(--signal-danger)]">
-            {loadError}
-          </div>
-        )}
-
-        {loading && !feed ? (
-          <div className="py-8 text-center text-xs text-[var(--text-muted)]">
-            {fi ? 'Ladataan Bensabaaria...' : 'Loading Driver Lounge...'}
-          </div>
-        ) : sortedMessages.length === 0 ? (
-          <div className="px-4 py-8 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center space-y-1">
-            <div className="text-xs font-bold text-[var(--text-primary)]">
-              {fi ? 'Hiljaista taukopaikalla' : 'Quiet at the lounge right now'}
+      {/* First-visit Community Rules Popup (YouTube Live Chat style) */}
+      {!rulesAccepted && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bt-lounge-rules-title"
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[var(--accent-primary-soft)] flex items-center justify-center shrink-0">
+                <ShieldCheck size={22} weight="duotone" className="text-[var(--accent-text)]" />
+              </div>
+              <div className="min-w-0">
+                <h3 id="bt-lounge-rules-title" className="text-base font-bold text-[var(--text-primary)]">
+                  {fi ? 'Bensabaarin säännöt' : 'Driver Lounge Rules'}
+                </h3>
+                <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                  {fi
+                    ? 'Pidetään live-chat mukavana ja asiallisena kaikille kuskeille.'
+                    : 'Keep live chat welcoming and helpful for every driver.'}
+                </p>
+              </div>
             </div>
-            <p className="text-xs text-[var(--text-secondary)]">
-              {fi
-                ? 'Heitä ensimmäinen kommentti päivän bensahinnoista!'
-                : 'Drop the first comment about today’s fuel prices!'}
-            </p>
+
+            <ul className="space-y-2 text-xs text-[var(--text-primary)] leading-relaxed bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-xl p-3.5">
+              <li className="flex items-start gap-2">
+                <span className="text-[var(--accent-text)] font-bold shrink-0">•</span>
+                <span>
+                  {fi
+                    ? 'Keskity polttoaineen hintoihin, autoihin ja liikenteeseen.'
+                    : 'Keep conversation focused on fuel prices, cars, and the road.'}
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-[var(--accent-text)] font-bold shrink-0">•</span>
+                <span>
+                  {fi
+                    ? 'Ei häirintää, rasismia, vihapuhetta tai loukkaavaa kieltä.'
+                    : 'No harassment, racism, hate speech, or slurs.'}
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-[var(--accent-text)] font-bold shrink-0">•</span>
+                <span>
+                  {fi
+                    ? 'Ei politiikkaa, mainoslinkkejä tai roskapostia.'
+                    : 'No politics, external links, or spam.'}
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-[var(--accent-text)] font-bold shrink-0">•</span>
+                <span>
+                  {fi
+                    ? 'Viestit poistuvat automaattisesti 48 t jälkeen. Sääntöjen rikkominen johtaa jäähyyn.'
+                    : 'Messages auto-expire after 48 hours. Breaking the rules results in a mute.'}
+                </span>
+              </li>
+            </ul>
+
+            <label className="flex items-center gap-3 min-h-[44px] px-1 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={rulesChecked}
+                onChange={(e) => setRulesChecked(e.target.checked)}
+                className="w-5 h-5 rounded accent-[var(--accent-primary)] shrink-0 cursor-pointer"
+              />
+              <span className="text-xs font-semibold text-[var(--text-primary)] leading-snug">
+                {fi
+                  ? 'Ymmärrän säännöt ja sitoudun noudattamaan niitä'
+                  : 'I understand the rules and agree to follow them'}
+              </span>
+            </label>
+
+            <button
+              type="button"
+              disabled={!rulesChecked}
+              onClick={handleAcceptRules}
+              className="w-full min-h-[44px] px-4 rounded-xl text-sm font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              {fi ? 'Hyväksy ja siirry chattiin' : 'Accept and enter chat'}
+            </button>
           </div>
-        ) : (
-          <div className="space-y-2.5">
-            {sortedMessages.map((msg) => {
-              const tier = leagueTier(msg.leagueId);
-              const isReported = reportedIds.has(msg.id);
-              return (
-                <article
-                  key={msg.id}
-                  className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2"
-                >
-                  {/* Author row */}
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onOpenDriverProfile?.(msg.handle)}
-                      disabled={!onOpenDriverProfile}
-                      className="flex items-center gap-2 min-w-0 min-h-[44px] -my-1.5 text-left cursor-pointer disabled:cursor-default group"
-                    >
-                      <DriverAvatar
-                        handle={msg.handle}
-                        avatarDataUrl={msg.avatarUrl ?? undefined}
-                        tier={tier.id}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-bold text-[var(--text-primary)] group-hover:underline truncate">
-                            {msg.handle}
-                          </span>
-                          <RankCrest tier={tier.id} size={15} />
-                          {msg.finlandRank === 1 && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[12px] font-extrabold text-[var(--signal-gold)]">
-                              <Crown size={11} weight="fill" />
-                              #1
-                            </span>
-                          )}
-                          {msg.finlandRank && msg.finlandRank > 1 && msg.finlandRank <= 10 && (
-                            <span className="px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[12px] font-bold text-[var(--text-secondary)]">
-                              #{msg.finlandRank}
-                            </span>
-                          )}
-                          {msg.isAdmin && (
-                            <span className="px-1.5 py-0.5 rounded bg-[var(--accent-primary)] text-[var(--on-accent)] text-[12px] font-extrabold">
-                              ADMIN
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </button>
-
-                    <span className="font-telemetry text-xs text-[var(--text-muted)] shrink-0">
-                      {formatChatTime(msg.createdAt, lang)}
-                    </span>
-                  </div>
-
-                  {/* Message text */}
-                  <p className="text-sm text-[var(--text-primary)] leading-relaxed break-words whitespace-pre-wrap">
-                    {msg.body}
-                  </p>
-
-                  {/* Attached station price card */}
-                  {msg.stationId && msg.stationName && msg.stationPrice !== null && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectStation?.(msg.stationId!)}
-                      disabled={!onSelectStation}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer disabled:cursor-default"
-                    >
-                      <div className="flex items-center gap-1.5 min-w-0 text-xs">
-                        <GasPump size={14} weight="duotone" className="text-[var(--accent-text)] shrink-0" />
-                        <span className="font-semibold text-[var(--text-primary)] truncate">
-                          {msg.stationName}
-                        </span>
-                        {msg.fuelType && (
-                          <span className="text-[var(--text-muted)] shrink-0">
-                            {FUEL_LABELS[msg.fuelType].short}
-                          </span>
-                        )}
-                      </div>
-                      <span className="inline-flex items-center gap-1 font-telemetry text-xs font-extrabold text-[var(--accent-text)] shrink-0">
-                        <span>{formatPriceNum(msg.stationPrice, lang)} €/L</span>
-                        {onSelectStation && <CaretRight size={13} />}
-                      </span>
-                    </button>
-                  )}
-
-                  {/* Reactions + Moderation actions */}
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
-                    <div className="flex items-center gap-1">
-                      {CHAT_EMOJIS.map((emoji) => {
-                        const count = msg.reactions[emoji] ?? 0;
-                        const active = msg.myReactions.includes(emoji);
-                        return (
-                          <button
-                            key={emoji}
-                            type="button"
-                            onClick={() => void handleToggleReaction(msg, emoji)}
-                            aria-pressed={active}
-                            aria-label={`${emoji} (${count})`}
-                            className={`inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs font-telemetry font-bold border transition-colors cursor-pointer ${
-                              active
-                                ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)]'
-                                : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
-                            }`}
-                          >
-                            <span aria-hidden="true">{emoji}</span>
-                            {count > 0 && <span>{count}</span>}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      {msg.isMine ? (
-                        <button
-                          type="button"
-                          disabled={busyId === msg.id}
-                          onClick={() => void handleDeleteOwn(msg)}
-                          aria-label={fi ? 'Poista viesti' : 'Delete message'}
-                          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
-                        >
-                          <Trash size={15} weight="bold" />
-                        </button>
-                      ) : feed?.isAdmin ? (
-                        <>
-                          <button
-                            type="button"
-                            disabled={adminBusy}
-                            onClick={() => void handleAdminAction('delete_message', msg)}
-                            title={fi ? 'Poista viesti (Admin)' : 'Delete message (Admin)'}
-                            aria-label={fi ? 'Poista viesti' : 'Delete message'}
-                            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
-                          >
-                            <Trash size={15} weight="bold" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={adminBusy}
-                            onClick={() => void handleAdminAction('mute_user', msg)}
-                            title={fi ? 'Jäähy 24 t (Admin)' : 'Mute 24h (Admin)'}
-                            aria-label={fi ? 'Aseta 24 tunnin jäähy' : 'Mute user 24 hours'}
-                            className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-xs font-semibold text-[var(--signal-danger)] bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] cursor-pointer"
-                          >
-                            <Prohibit size={14} weight="bold" />
-                            <span>24h</span>
-                          </button>
-                        </>
-                      ) : account ? (
-                        <button
-                          type="button"
-                          disabled={busyId === msg.id || isReported}
-                          onClick={() => void handleReport(msg)}
-                          title={fi ? 'Ilmianna viesti' : 'Report message'}
-                          aria-label={fi ? 'Ilmianna viesti' : 'Report message'}
-                          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-warn)] hover:bg-[var(--bg-subtle)] disabled:opacity-45 transition-colors cursor-pointer"
-                        >
-                          <Flag size={15} weight={isReported ? 'fill' : 'regular'} />
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
+        </div>
+      )}
     </div>
   );
 };
