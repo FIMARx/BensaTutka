@@ -3,6 +3,7 @@ import {
   ArrowClockwise,
   CaretRight,
   ChatCircleDots,
+  Check,
   Crown,
   Flag,
   GasPump,
@@ -828,13 +829,29 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
               </li>
             </ul>
 
-            <label className="flex items-center gap-3 min-h-[44px] px-1 cursor-pointer select-none">
+            <label
+              className={`flex items-center gap-3 min-h-[48px] px-3 py-2.5 rounded-xl border transition-colors cursor-pointer select-none ${
+                rulesChecked
+                  ? 'bg-[var(--accent-primary-faint)] border-[var(--accent-primary)]'
+                  : 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)]'
+              }`}
+            >
               <input
                 type="checkbox"
                 checked={rulesChecked}
                 onChange={(e) => setRulesChecked(e.target.checked)}
-                className="w-5 h-5 rounded accent-[var(--accent-primary)] shrink-0 cursor-pointer"
+                className="sr-only peer"
               />
+              <span
+                aria-hidden="true"
+                className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-all peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-primary)] ${
+                  rulesChecked
+                    ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-[var(--on-accent)]'
+                    : 'bg-[var(--bg-surface)] border-[var(--border-strong)] text-transparent'
+                }`}
+              >
+                <Check size={13} weight="bold" />
+              </span>
               <span className="text-xs font-semibold text-[var(--text-primary)] leading-snug">
                 {fi
                   ? 'Ymmärrän säännöt ja sitoudun noudattamaan niitä'
