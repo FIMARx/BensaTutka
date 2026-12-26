@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="fi">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -16,7 +16,7 @@
         if (savedLang === 'fi' || savedLang === 'en') {
           document.documentElement.lang = savedLang;
         } else {
-          var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
+          var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'fi'];
           for (var i = 0; i < langs.length; i++) {
             var code = String(langs[i] || '').toLowerCase();
             if (code === 'fi' || code.indexOf('fi-') === 0) { document.documentElement.lang = 'fi'; break; }
@@ -27,20 +27,41 @@
     </script>
     <meta name="theme-color" content="#0B0C0E" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="application-name" content="BensaTutka" />
     <meta
       name="description"
-      content="BensaTutka — Smart Finnish fuel radar with real detour net-savings, St1/Neste/ABC/S-Bonus discount math, Waze & Google Maps routing, price-hike alerts, and anti-troll verification."
+      content="BensaTutka — Löydä Suomen aidosti halvin bensa ja diesel (95E10, 98E5, Diesel, RE85). Laskee kiertotien polttoainekulut sekä kanta-asiakasedut (St1 Way, Neste, K-Plussa, ABC S-Bonus, SEO) lähes 1 500 asemalta."
+    />
+    <meta
+      name="keywords"
+      content="halvin bensa, bensan hinta, polttoaineen hinta, 95E10 hinta, 98E5 hinta, diesel hinta, RE85, BensaTutka, tankkaus, St1, Neste, ABC, SEO, S-Bonus, K-Plussa, polttoainetutka Suomi"
     />
     <link rel="canonical" href="https://bensatutka.fi/" />
+    <link rel="alternate" hreflang="fi" href="https://bensatutka.fi/" />
+    <link rel="alternate" hreflang="en" href="https://bensatutka.fi/" />
+    <link rel="alternate" hreflang="x-default" href="https://bensatutka.fi/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="BensaTutka" />
+    <meta property="og:locale" content="fi_FI" />
+    <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:url" content="https://bensatutka.fi/" />
-    <meta property="og:title" content="BensaTutka — Smart Fuel Radar for Finland" />
+    <meta property="og:title" content="BensaTutka — Halvin bensa ja polttoaineen hintatutka Suomessa" />
     <meta
       property="og:description"
-      content="Find the truly cheapest fuel in Finland after round-trip fuel burn and loyalty discounts (St1 Way, Neste, K-Plussa, ABC S-Bonus, SEO)."
+      content="Löydä aidosti halvin tankkaus Suomessa kiertotien kulut ja kanta-asiakasedut (St1 Way, Neste, K-Plussa, ABC S-Bonus, SEO) huomioiden."
     />
     <meta property="og:image" content="https://bensatutka.fi/icons/icon-512.png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:image:alt" content="BensaTutka logo" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="BensaTutka — Halvin bensa ja polttoaineen hintatutka" />
+    <meta
+      name="twitter:description"
+      content="Löydä aidosti halvin 95E10, 98E5, Diesel ja RE85 Suomessa kiertotiekulut ja kanta-asiakasedut huomioiden."
+    />
+    <meta name="twitter:image" content="https://bensatutka.fi/icons/icon-512.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icons/icon-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -54,7 +75,34 @@
       media="print"
       onload="this.media = 'all'"
     />
-    <title>BensaTutka — Smart Fuel Radar for Finland</title>
+    <title>BensaTutka — Halvin bensa ja polttoaineen hintatutka Suomessa</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "BensaTutka",
+        "alternateName": "BensaTutka Suomi",
+        "url": "https://bensatutka.fi/",
+        "logo": "https://bensatutka.fi/icons/icon-512.png",
+        "image": "https://bensatutka.fi/icons/icon-512.png",
+        "description": "Suomen älykäs polttoaineen hintatutka. Vertaa lähes 1 500 huoltoaseman (Neste, ABC, St1, SEO) 95E10-, 98E5-, Diesel- ja RE85-hintoja kiertotien kulut ja kanta-asiakasedut huomioiden.",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Web, Android, iOS",
+        "inLanguage": ["fi", "en"],
+        "areaServed": {
+          "@type": "Country",
+          "name": "Finland"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "EUR"
+        },
+        "sameAs": [
+          "https://github.com/FIMARx/BensaTutka"
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root">
@@ -64,6 +112,15 @@
         <button type="button" onclick="location.reload()" style="padding: 8px 16px; font: inherit"></button>
       </div>
     </div>
+    <noscript>
+      <main style="max-width: 640px; margin: 40px auto; padding: 0 20px; font-family: system-ui, sans-serif; line-height: 1.6">
+        <h1>BensaTutka — Suomen polttoaineen hintatutka</h1>
+        <p>
+          Löydä aidosti halvin bensa ja diesel Suomessa (95E10, 98E5, Diesel, RE85). BensaTutka laskee kiertotien polttoainekulut sekä kanta-asiakasedut (St1 Way, Neste, K-Plussa, ABC S-Bonus, SEO) lähes 1 500 huoltoasemalta.
+        </p>
+        <p>Ota JavaScript käyttöön käyttääksesi karttaa ja hintatutkaa. / Enable JavaScript to use BensaTutka.</p>
+      </main>
+    </noscript>
     <script>
       (function () {
         function show() {
