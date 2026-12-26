@@ -49,7 +49,7 @@ const PAGES = [
     name: 'report-change',
     path: STATION,
     opens: /^(Tarkista hinnat|Check prices|Päivitä hinta|Update price)/,
-    thenOpens: /^(Muuta|Change|Lisää|Add)$/,
+    thenFocus: 'input[inputmode="decimal"]',
   },
   { name: 'sign-in', path: STATION, signedOut: true, opens: /^(Tarkista hinnat|Check prices|Päivitä hinta|Update price)/ },
 ];
@@ -172,6 +172,16 @@ async function check(browser, url, run) {
           return Boolean(button);
         })()`);
         if (!nextOpen) return [`${first}: the second button for it is missing`];
+        await page.waitForTimeout(300);
+      }
+      if (wantedPage.thenFocus) {
+        const focused = await page.evaluate((selector) => {
+          const el = document.querySelector(`dialog[open] ${selector}`);
+          if (!el) return false;
+          el.focus();
+          return true;
+        }, wantedPage.thenFocus);
+        if (!focused) return [`${first}: the input to focus is missing`];
         await page.waitForTimeout(300);
       }
     }

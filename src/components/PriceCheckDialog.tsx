@@ -1,17 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   Camera,
   Check,
-  Keyboard,
   Loader2,
   MapPin,
+  Plus,
+  RotateCcw,
   ShieldAlert,
   X,
 } from 'lucide-react';
 import type { AtStationResult } from '../engine/atStation';
-import { HIGHEST_PRICE, LOWEST_PRICE, estimateRoadKm } from '../engine/fuelMath';
+import { estimateRoadKm } from '../engine/fuelMath';
 import type { ReporterStandingSummary } from '../engine/moderation';
 import {
   buildChecks,
@@ -19,12 +20,8 @@ import {
   type PriceCheckRequest,
   type ScreenPriceSnapshot,
 } from '../engine/priceCheck';
-import {
-  ALL_FUELS,
-  describePriceProblem,
-  isReadFromPhoto,
-  parsePriceInput,
-} from '../engine/priceReport';
+import { ALL_FUELS, isReadFromPhoto } from '../engine/priceReport';
+import { evaluateInlinePrice, validateInlinePrice } from '../engine/pylonInput';
 import type { OcrProgressUpdate } from '../engine/pylonOcr';
 import { getCleanStationTitle } from '../engine/stationDisplay';
 import { useModalDialog } from '../hooks/useModalDialog';
@@ -68,6 +65,8 @@ interface SnapshotEntry extends ScreenPriceSnapshot {
 
 type SignSnapshot = Partial<Record<FuelType, SnapshotEntry>>;
 
+const MAIN_FUELS: FuelType[] = ['95E10', '98E5', 'diesel'];
+
 function takeSnapshot(station: Station | null): SignSnapshot {
   if (!station) return {};
   const snap: SignSnapshot = {};
@@ -107,7 +106,9 @@ export const PriceCheckDialog: React.FC<PriceCheckDialogProps> = ({ open, onClos
   );
 };
 
-const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> & { onCancel: () => void }> = ({
+const PriceCheckFlow: React.FC<
+  Omit<PriceCheckDialogProps, 'open' | 'onClose'> & { onCancel: () => void }
+> = ({
   stations,
   userLocation,
   atStationResult,
@@ -123,13 +124,17 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
   const [chosenId, setChosenId] = useState<string | null>(
     initialStationId ?? atStationResult?.stationId ?? null
   );
-  const [view, setView] = useState<'sign' | 'change' | 'wrong'>('sign');
-  const [editingFuel, setEditingFuel] = useState<FuelType>(initialFuelType);
-  const [typingOpen, setTypingOpen] = useState(false);
-  const [draftText, setDraftText] = useState('');
-  const [draftProblem, setDraftProblem] = useState<string | null>(null);
+  const [view, setView] = useState<'sign' | 'wrong'>('sign');
+  const [focusedFuel, setFocusedFuel] = useState<FuelType | null>(null);
+  const [showRe85, setShowRe85] = useState<boolean>(initialFuelType === 'RE85');
 
+  /** Raw text currently in edited inline fields. Absent key = untouched (shows live snapshot price). */
+  const [drafts, setDrafts] = useState<Partial<Record<FuelType, string>>>({});
+  /** Validated numeric changes ready to submit. */
   const [changes, setChanges] = useState<Partial<Record<FuelType, number>>>({});
+  /** Per-fuel inline validation messages. */
+  const [problems, setProblems] = useState<Partial<Record<FuelType, string>>>({});
+
   const [scanned, setScanned] = useState<Partial<Record<FuelType, number>>>({});
   const [showScanner, setShowScanner] = useState(false);
   const [scanProgress, setScanProgress] = useState<OcrProgressUpdate | null>(null);
@@ -137,6 +142,8 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [changedHighlight, setChangedHighlight] = useState<FuelType[]>([]);
+
+  const inputRefs = useRef<Partial<Record<FuelType, HTMLInputElement | null>>>({});
 
   const options = useMemo(
     () =>
@@ -161,16 +168,33 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
     if ((station?.id ?? null) !== snapshotStationId) {
       setSnapshotStationId(station?.id ?? null);
       setSnapshot(takeSnapshot(station));
+      setDrafts({});
       setChanges({});
+      setProblems({});
       setScanned({});
       setNotice(null);
       setChangedHighlight([]);
+      setFocusedFuel(null);
+      setShowRe85(
+        initialFuelType === 'RE85' || Boolean(station?.supportsRe85 || station?.prices.RE85)
+      );
       setView('sign');
     }
-  }, [station, snapshotStationId]);
+  }, [station, snapshotStationId, initialFuelType]);
 
   const standingHere = station !== null && atStationResult?.stationId === station.id;
   const ownSet = useMemo(() => new Set(ownReportIds), [ownReportIds]);
+
+  const visibleFuels: FuelType[] = useMemo(() => {
+    const hasRe85 =
+      showRe85 ||
+      Boolean(station?.supportsRe85) ||
+      snapshot.RE85 !== undefined ||
+      changes.RE85 !== undefined ||
+      drafts.RE85 !== undefined;
+    return hasRe85 ? ALL_FUELS : MAIN_FUELS;
+  }, [showRe85, station?.supportsRe85, snapshot.RE85, changes.RE85, drafts.RE85]);
+
   const pricedFuels = useMemo(
     () => ALL_FUELS.filter((fuel) => snapshot[fuel] !== undefined),
     [snapshot]
@@ -179,6 +203,10 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
     () => ALL_FUELS.filter((fuel) => changes[fuel] !== undefined),
     [changes]
   );
+  const dirtyDraftFuels = useMemo(
+    () => ALL_FUELS.filter((fuel) => (drafts[fuel] ?? '').trim().length > 0),
+    [drafts]
+  );
   const isBlocked = reporterStanding.level === 'restricted';
 
   const photoUsed = useMemo(() => {
@@ -186,55 +214,128 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
     return isReadFromPhoto(updates, scanned);
   }, [editedFuels, changes, scanned]);
 
-  const openChangeScreen = (fuel: FuelType) => {
-    const currentVal = changes[fuel] ?? snapshot[fuel]?.price;
-    setEditingFuel(fuel);
-    setDraftText(currentVal !== undefined ? formatPriceNum(currentVal, lang) : '');
-    setTypingOpen(currentVal === undefined);
-    setDraftProblem(null);
+  const focusNextFuel = (current: FuelType) => {
+    const idx = visibleFuels.indexOf(current);
+    if (idx < 0 || idx + 1 >= visibleFuels.length) return;
+    const nextFuel = visibleFuels[idx + 1];
+    window.requestAnimationFrame(() => {
+      const el = inputRefs.current[nextFuel];
+      if (el) {
+        el.focus();
+        el.select();
+      }
+    });
+  };
+
+  const clearFuelEdit = (fuel: FuelType) => {
+    setDrafts((prev) => {
+      const next = { ...prev };
+      delete next[fuel];
+      return next;
+    });
+    setChanges((prev) => {
+      const next = { ...prev };
+      delete next[fuel];
+      return next;
+    });
+    setProblems((prev) => {
+      const next = { ...prev };
+      delete next[fuel];
+      return next;
+    });
+  };
+
+  const handleInlineInput = (fuel: FuelType, nextText: string) => {
+    const prevText = drafts[fuel] ?? '';
     setNotice(null);
-    setView('change');
+
+    if (!nextText.trim()) {
+      setDrafts((prev) => ({ ...prev, [fuel]: '' }));
+      setChanges((prev) => {
+        const next = { ...prev };
+        delete next[fuel];
+        return next;
+      });
+      setProblems((prev) => {
+        const next = { ...prev };
+        delete next[fuel];
+        return next;
+      });
+      return;
+    }
+
+    const res = evaluateInlinePrice(nextText, prevText, fuel, lang);
+    const displayValue = res.formattedText ?? nextText;
+
+    setDrafts((prev) => ({ ...prev, [fuel]: displayValue }));
+    setProblems((prev) => {
+      const next = { ...prev };
+      if (res.problem) next[fuel] = res.problem;
+      else delete next[fuel];
+      return next;
+    });
+
+    if (res.value !== null) {
+      const snapPrice = snapshot[fuel]?.price;
+      if (snapPrice !== undefined && Math.abs(res.value - snapPrice) < 0.0005) {
+        setChanges((prev) => {
+          const next = { ...prev };
+          delete next[fuel];
+          return next;
+        });
+      } else {
+        setChanges((prev) => ({ ...prev, [fuel]: res.value! }));
+      }
+    } else {
+      setChanges((prev) => {
+        const next = { ...prev };
+        delete next[fuel];
+        return next;
+      });
+    }
+
+    if (res.shouldAutoAdvance) {
+      focusNextFuel(fuel);
+    }
   };
 
-  const parsedDraft = parsePriceInput(draftText);
-  const effectiveDraftPrice =
-    parsedDraft ?? changes[editingFuel] ?? snapshot[editingFuel]?.price ?? DEFAULT_START_PRICE[editingFuel];
-
-  const handleStep = (cents: number) => {
-    const next = stepPrice(effectiveDraftPrice, editingFuel, cents);
-    setDraftText(formatPriceNum(next, lang));
-    setDraftProblem(null);
+  const handleStepFuel = (fuel: FuelType, cents: number) => {
+    const base = changes[fuel] ?? snapshot[fuel]?.price ?? DEFAULT_START_PRICE[fuel];
+    const nextVal = stepPrice(base, fuel, cents);
+    const formatted = formatPriceNum(nextVal, lang);
     setNotice(null);
-  };
-
-  const validateDraft = (): number | null => {
-    const val = parsePriceInput(draftText);
-    if (val === null) {
-      setDraftProblem(describePriceProblem({ fuelType: editingFuel, kind: 'unreadable' }, lang));
-      setTypingOpen(true);
-      return null;
+    setDrafts((prev) => ({ ...prev, [fuel]: formatted }));
+    setProblems((prev) => {
+      const next = { ...prev };
+      delete next[fuel];
+      return next;
+    });
+    const snapPrice = snapshot[fuel]?.price;
+    if (snapPrice !== undefined && Math.abs(nextVal - snapPrice) < 0.0005) {
+      setChanges((prev) => {
+        const next = { ...prev };
+        delete next[fuel];
+        return next;
+      });
+    } else {
+      setChanges((prev) => ({ ...prev, [fuel]: nextVal }));
     }
-    if (val < LOWEST_PRICE[editingFuel]) {
-      setDraftProblem(describePriceProblem({ fuelType: editingFuel, kind: 'too-low' }, lang));
-      return null;
-    }
-    if (val > HIGHEST_PRICE) {
-      setDraftProblem(describePriceProblem({ fuelType: editingFuel, kind: 'too-high' }, lang));
-      return null;
-    }
-    return val;
-  };
-
-  const handleApplyAndBack = () => {
-    const valid = validateDraft();
-    if (valid === null) return;
-    setChanges((prev) => ({ ...prev, [editingFuel]: valid }));
-    setView('sign');
   };
 
   const handleScanned = (prices: Partial<Record<FuelType, number>>) => {
     setScanned(prices);
     setChanges((prev) => ({ ...prev, ...prices }));
+    setDrafts((prev) => {
+      const next = { ...prev };
+      for (const fuel of ALL_FUELS) {
+        if (prices[fuel] !== undefined) {
+          next[fuel] = formatPriceNum(prices[fuel]!, lang);
+        }
+      }
+      return next;
+    });
+    setProblems({});
+    if (prices.RE85 !== undefined) setShowRe85(true);
     setNotice(null);
     setChangedHighlight([]);
   };
@@ -277,7 +378,6 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
         { primaryFuelType, station }
       );
       if (outcome.changedFuels && outcome.changedFuels.length > 0) {
-        // Refresh our snapshot with the latest live station prices so the driver sees what changed
         const refreshed = stations.find((s) => s.id === station.id) ?? station;
         setSnapshot(takeSnapshot(refreshed));
         setChangedHighlight(outcome.changedFuels);
@@ -293,31 +393,51 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (view === 'change') {
-      const valid = validateDraft();
-      if (valid === null) return;
-      const merged = { ...changes, [editingFuel]: valid };
-      setChanges(merged);
-      await sendCheck('changes', merged);
+    if (view !== 'sign') return;
+
+    // Validate every non-empty draft before sending so typos never slip through silently
+    const nextProblems: Partial<Record<FuelType, string>> = {};
+    const validatedChanges: Partial<Record<FuelType, number>> = { ...changes };
+    let firstBadFuel: FuelType | null = null;
+
+    for (const fuel of ALL_FUELS) {
+      const raw = drafts[fuel];
+      if (raw === undefined || !raw.trim()) continue;
+      const { value, problem } = validateInlinePrice(raw, fuel, lang);
+      if (problem) {
+        nextProblems[fuel] = problem;
+        firstBadFuel ??= fuel;
+      } else if (value !== null) {
+        const snapPrice = snapshot[fuel]?.price;
+        if (snapPrice !== undefined && Math.abs(value - snapPrice) < 0.0005) {
+          delete validatedChanges[fuel];
+        } else {
+          validatedChanges[fuel] = value;
+        }
+      }
+    }
+
+    if (firstBadFuel) {
+      setProblems(nextProblems);
+      setFocusedFuel(firstBadFuel);
+      inputRefs.current[firstBadFuel]?.focus();
       return;
     }
 
-    if (view === 'sign') {
-      if (editedFuels.length > 0) {
-        await sendCheck('changes', changes);
-      } else if (standingHere && pricedFuels.length > 0) {
-        await sendCheck('allRight', {});
-      }
+    setProblems({});
+    setChanges(validatedChanges);
+
+    const readyFuels = ALL_FUELS.filter((f) => validatedChanges[f] !== undefined);
+    if (readyFuels.length > 0) {
+      await sendCheck('changes', validatedChanges);
+    } else if (standingHere && pricedFuels.length > 0) {
+      await sendCheck('allRight', {});
     }
   };
 
   const stationTitle = station ? getCleanStationTitle(station) : null;
   const headerTitle =
-    view === 'change'
-      ? fi
-        ? `Muuta: ${FUEL_LABELS[editingFuel].short}`
-        : `Change ${FUEL_LABELS[editingFuel].short}`
-      : view === 'wrong'
+    view === 'wrong'
       ? fi
         ? 'Mikä hinta on väärin?'
         : 'Which price is wrong?'
@@ -331,17 +451,15 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
         : `You are at ${stationTitle}`
       : stationTitle;
 
+  const hasAnyDraftOrChange = editedFuels.length > 0 || dirtyDraftFuels.length > 0;
   const canSubmitSign =
     station !== null &&
     !isBlocked &&
     !sending &&
     scanProgress === null &&
-    (editedFuels.length > 0 || (standingHere && pricedFuels.length > 0));
+    (hasAnyDraftOrChange || (standingHere && pricedFuels.length > 0));
 
   const untouchedPricedCount = pricedFuels.filter((f) => changes[f] === undefined).length;
-  const otherPricesCountFromChange = pricedFuels.filter(
-    (f) => f !== editingFuel && changes[f] === undefined
-  ).length;
 
   const signSubmitLabel = sending
     ? fi
@@ -357,7 +475,11 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
       : 'Choose a station'
     : editedFuels.length > 0
     ? standingHere && untouchedPricedCount > 0
-      ? fi
+      ? editedFuels.length > 1
+        ? fi
+          ? `Lähetä ${editedFuels.length} hintaa, muut oikein`
+          : `Send ${editedFuels.length} prices, others right`
+        : fi
         ? 'Lähetä, muut hinnat ovat oikein'
         : 'Send, other prices are right'
       : editedFuels.length > 1
@@ -367,53 +489,26 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
       : fi
       ? 'Lähetä hinta'
       : 'Send price'
+    : dirtyDraftFuels.length > 0
+    ? fi
+      ? 'Tarkista ja lähetä'
+      : 'Check & send'
     : standingHere && pricedFuels.length > 0
     ? fi
       ? 'Kaikki oikein'
       : 'All are right'
     : fi
-    ? 'Muuta hinta tai kuvaa taulu'
-    : 'Change a price or scan the sign';
-
-  const changeSubmitLabel = sending
-    ? fi
-      ? 'Lähetetään…'
-      : 'Sending…'
-    : standingHere && otherPricesCountFromChange > 0
-    ? fi
-      ? 'Lähetä, muut hinnat ovat oikein'
-      : 'Send, other prices are right'
-    : fi
-    ? 'Lähetä hinta'
-    : 'Send price';
-
-  const oldPriceForEdit = snapshot[editingFuel]?.price;
-  const diffCents =
-    oldPriceForEdit !== undefined && parsedDraft !== null
-      ? Number(((parsedDraft - oldPriceForEdit) * 100).toFixed(1))
-      : null;
-
-  const diffDescription =
-    oldPriceForEdit === undefined
-      ? fi
-        ? 'Ensimmäinen hinta tälle polttoaineelle'
-        : 'First price for this fuel'
-      : diffCents === null || diffCents === 0
-      ? fi
-        ? `Nykyinen hinta ${formatPriceNum(oldPriceForEdit, lang)}`
-        : `Current price ${formatPriceNum(oldPriceForEdit, lang)}`
-      : diffCents > 0
-      ? fi
-        ? `oli ${formatPriceNum(oldPriceForEdit, lang)}, nousi ${formatDecimal(diffCents, 1, lang)} senttiä`
-        : `was ${formatPriceNum(oldPriceForEdit, lang)}, up ${formatDecimal(diffCents, 1, lang)} cents`
-      : fi
-      ? `oli ${formatPriceNum(oldPriceForEdit, lang)}, laski ${formatDecimal(Math.abs(diffCents), 1, lang)} senttiä`
-      : `was ${formatPriceNum(oldPriceForEdit, lang)}, down ${formatDecimal(Math.abs(diffCents), 1, lang)} cents`;
+    ? 'Syötä hinta tai kuvaa taulu'
+    : 'Enter a price or scan the sign';
 
   const wrongCandidates = pricedFuels.filter((f) => {
     const rid = snapshot[f]?.reportId ?? null;
     return rid === null || !ownSet.has(rid);
   });
+
+  const filledVisibleCount = visibleFuels.filter(
+    (f) => changes[f] !== undefined || snapshot[f] !== undefined
+  ).length;
 
   return (
     <>
@@ -422,10 +517,7 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
           {view !== 'sign' && (
             <button
               type="button"
-              onClick={() => {
-                setView('sign');
-                setDraftProblem(null);
-              }}
+              onClick={() => setView('sign')}
               aria-label={fi ? 'Takaisin hintatauluun' : 'Back to price sign'}
               className="w-11 h-11 -ml-2 rounded-xl inline-flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
             >
@@ -450,7 +542,7 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
         onSubmit={(e) => void handleFormSubmit(e)}
         className="flex-1 min-h-0 flex flex-col overflow-hidden"
       >
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 sideways:py-2.5 space-y-3.5">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 py-3.5 sideways:py-2.5 space-y-3">
           {isBlocked && (
             <div
               role="alert"
@@ -493,8 +585,8 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
                     {standingHere ? (
                       <p className="text-sm text-[var(--text-secondary)]">
                         {fi
-                          ? 'Pitävätkö nämä hinnat vielä paikkansa?'
-                          : 'Are these prices still right?'}
+                          ? 'Muokkaa kaikki muuttuneet hinnat kerralla tai kuittaa oikeiksi.'
+                          : 'Edit all changed prices at once, or confirm them as right.'}
                       </p>
                     ) : (
                       <p className="flex items-start gap-1.5 text-xs text-[var(--text-secondary)] leading-snug">
@@ -506,73 +598,205 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
                         </span>
                       </p>
                     )}
+                    <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+                      <span>
+                        {fi
+                          ? 'Vinkki: pelkät 4 numeroa riittää (1899 → 1,899).'
+                          : 'Tip: type 4 digits (1899 → 1.899) to auto-advance.'}
+                      </span>
+                      {editedFuels.length > 0 && (
+                        <span className="font-semibold text-[var(--accent-text)] shrink-0">
+                          {filledVisibleCount}/{visibleFuels.length}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Whole price sign rows */}
+                  {/* All-at-once inline pylon rows */}
                   <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] overflow-hidden">
-                    {ALL_FUELS.map((fuel) => {
+                    {visibleFuels.map((fuel, index) => {
                       const snap = snapshot[fuel];
                       const edited = changes[fuel];
-                      const shownPrice = edited ?? snap?.price;
                       const isChanged = edited !== undefined;
+                      const isFocused = focusedFuel === fuel;
                       const isFreshConflict = changedHighlight.includes(fuel);
-                      const ageText = isChanged
+                      const problem = problems[fuel];
+                      const hasDraft = drafts[fuel] !== undefined;
+                      const inputValue = hasDraft
+                        ? drafts[fuel]!
+                        : snap
+                        ? formatPriceNum(snap.price, lang)
+                        : '';
+
+                      const diffCents =
+                        isChanged && snap
+                          ? Number(((edited - snap.price) * 100).toFixed(1))
+                          : null;
+
+                      const subtitle = isChanged
                         ? photoUsed && scanned[fuel] === edited
                           ? fi
-                            ? 'Luettu kuvasta — tarkista'
-                            : 'Read from photo — check'
+                            ? 'Luettu kuvasta'
+                            : 'From photo'
+                          : diffCents !== null && diffCents !== 0
+                          ? diffCents > 0
+                            ? `+${formatDecimal(diffCents, 1, lang)} ${fi ? 'snt' : 'c'}`
+                            : `−${formatDecimal(Math.abs(diffCents), 1, lang)} ${fi ? 'snt' : 'c'}`
                           : fi
-                          ? 'Muutettu'
-                          : 'Changed'
+                          ? 'Uusi hinta'
+                          : 'New price'
                         : snap
                         ? getPriceFreshness(snap.checkedAt, lang).relative
                         : fi
                         ? 'Ei hintaa'
                         : 'No price';
 
+                      const isLast = index === visibleFuels.length - 1;
+
                       return (
                         <div
                           key={fuel}
-                          className={`flex items-center justify-between gap-2 px-3 py-2 ${
-                            isFreshConflict ? 'bg-[var(--signal-warn-bg)]' : ''
+                          className={`px-3 py-2.5 transition-colors ${
+                            isFreshConflict
+                              ? 'bg-[var(--signal-warn-bg)]'
+                              : isFocused
+                              ? 'bg-[var(--bg-subtle)]/55'
+                              : ''
                           }`}
                         >
-                          <div className="min-w-0 flex-1">
-                            <div className="text-sm font-bold text-[var(--text-primary)] leading-tight">
-                              {FUEL_LABELS[fuel].short}
+                          <div className="flex items-center justify-between gap-2.5">
+                            <div className="min-w-0 flex-1">
+                              <label
+                                htmlFor={`pylon-price-${fuel}`}
+                                className="block text-sm font-bold text-[var(--text-primary)] leading-tight cursor-pointer"
+                              >
+                                {FUEL_LABELS[fuel].short}
+                              </label>
+                              <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                                <span
+                                  className={`text-xs leading-tight truncate ${
+                                    problem
+                                      ? 'text-[var(--signal-danger)] font-semibold'
+                                      : isChanged
+                                      ? 'text-[var(--accent-text)] font-semibold'
+                                      : 'text-[var(--text-muted)]'
+                                  }`}
+                                >
+                                  {subtitle}
+                                </span>
+                                {(isChanged || hasDraft) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => clearFuelEdit(fuel)}
+                                    aria-label={
+                                      fi
+                                        ? `Kumoa ${FUEL_LABELS[fuel].short}`
+                                        : `Undo ${FUEL_LABELS[fuel].short}`
+                                    }
+                                    title={fi ? 'Kumoa' : 'Undo'}
+                                    className="inline-flex items-center justify-center p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                            <div
-                              className={`text-xs leading-tight mt-0.5 truncate ${
-                                isChanged
-                                  ? 'text-[var(--accent-text)] font-semibold'
-                                  : 'text-[var(--text-muted)]'
-                              }`}
+
+                            <div className="relative shrink-0 w-[124px]">
+                              <input
+                                ref={(el) => {
+                                  inputRefs.current[fuel] = el;
+                                }}
+                                id={`pylon-price-${fuel}`}
+                                type="text"
+                                inputMode="decimal"
+                                enterKeyHint={isLast ? 'done' : 'next'}
+                                autoComplete="off"
+                                spellCheck={false}
+                                placeholder={formatPriceNum(DEFAULT_START_PRICE[fuel], lang)}
+                                value={inputValue}
+                                onFocus={(e) => {
+                                  setFocusedFuel(fuel);
+                                  if (e.currentTarget.value) {
+                                    e.currentTarget.select();
+                                  }
+                                }}
+                                onBlur={() => {
+                                  if ((drafts[fuel] ?? '').trim() === '' && drafts[fuel] !== undefined) {
+                                    clearFuelEdit(fuel);
+                                  }
+                                }}
+                                onChange={(e) => handleInlineInput(fuel, e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && !isLast) {
+                                    e.preventDefault();
+                                    focusNextFuel(fuel);
+                                  }
+                                }}
+                                aria-invalid={Boolean(problem)}
+                                className={`w-full h-11 pl-3 pr-7 rounded-xl font-telemetry text-[18px] font-extrabold text-right transition-colors bg-[var(--bg-surface)] border ${
+                                  problem
+                                    ? 'border-[var(--signal-danger)] text-[var(--signal-danger)]'
+                                    : isChanged
+                                    ? 'border-[var(--accent-primary)] text-[var(--accent-text)]'
+                                    : isFocused
+                                    ? 'border-[var(--accent-primary)] text-[var(--text-primary)]'
+                                    : 'border-[var(--border-strong)] text-[var(--text-primary)]'
+                                } placeholder:font-semibold placeholder:text-[var(--text-muted)]/55 focus:outline-none`}
+                              />
+                              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[var(--text-muted)] pointer-events-none">
+                                €
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Quick cent nudges directly under the focused fuel row */}
+                          {isFocused && (
+                            <div className="grid grid-cols-4 gap-1.5 mt-2">
+                              {[-5, -1, 1, 5].map((cents) => (
+                                <button
+                                  key={cents}
+                                  type="button"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => handleStepFuel(fuel, cents)}
+                                  className="min-h-[44px] rounded-lg text-xs font-bold font-telemetry bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] cursor-pointer transition-colors"
+                                >
+                                  {cents > 0 ? `+${cents}` : `−${Math.abs(cents)}`}{' '}
+                                  {fi ? 'snt' : 'c'}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {problem && (
+                            <p
+                              role="alert"
+                              className="text-xs font-medium text-[var(--signal-danger)] mt-1.5 leading-snug"
                             >
-                              {ageText}
-                            </div>
-                          </div>
-
-                          <div className="font-telemetry text-lg font-extrabold text-[var(--text-primary)] whitespace-nowrap">
-                            {shownPrice !== undefined ? `${formatPriceNum(shownPrice, lang)} €` : '—'}
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => openChangeScreen(fuel)}
-                            className="min-h-[44px] px-3 rounded-lg text-xs font-bold text-[var(--accent-text)] hover:bg-[var(--bg-subtle)] cursor-pointer transition-colors shrink-0"
-                          >
-                            {shownPrice !== undefined
-                              ? fi
-                                ? 'Muuta'
-                                : 'Change'
-                              : fi
-                              ? 'Lisää'
-                              : 'Add'}
-                          </button>
+                              {problem}
+                            </p>
+                          )}
                         </div>
                       );
                     })}
                   </div>
+
+                  {/* Optional RE85 expander for stations without RE85 yet */}
+                  {!visibleFuels.includes('RE85') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowRe85(true);
+                        window.requestAnimationFrame(() => inputRefs.current.RE85?.focus());
+                      }}
+                      className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>
+                        {fi ? 'Lisää myös RE85-hinta' : 'Also add RE85 price'}
+                      </span>
+                    </button>
+                  )}
 
                   {/* Photo scanner toggle & inline scanner */}
                   {showScanner ? (
@@ -619,89 +843,6 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
             </>
           )}
 
-          {view === 'change' && (
-            <div className="space-y-4 py-1">
-              <div className="text-center space-y-1.5">
-                <div className="font-telemetry text-5xl font-extrabold leading-none text-[var(--text-primary)]">
-                  {parsedDraft !== null
-                    ? `${formatPriceNum(parsedDraft, lang)} €`
-                    : `${formatPriceNum(effectiveDraftPrice, lang)} €`}
-                </div>
-                <p className="text-sm text-[var(--text-secondary)]">{diffDescription}</p>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2">
-                {[-5, -1, 1, 5].map((cents) => (
-                  <button
-                    key={cents}
-                    type="button"
-                    onClick={() => handleStep(cents)}
-                    className="min-h-[48px] rounded-xl text-sm font-bold font-telemetry bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] cursor-pointer transition-colors"
-                  >
-                    {cents > 0 ? `+${cents}` : `−${Math.abs(cents)}`} {fi ? 'snt' : 'c'}
-                  </button>
-                ))}
-              </div>
-
-              {typingOpen ? (
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="check-price-input"
-                    className="block text-xs font-semibold text-[var(--text-secondary)]"
-                  >
-                    {FUEL_LABELS[editingFuel].full} (€/L)
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="check-price-input"
-                      name="price"
-                      type="text"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      autoFocus
-                      placeholder={fi ? 'esim. 1,899' : 'e.g. 1.899'}
-                      value={draftText}
-                      onChange={(e) => {
-                        setDraftText(e.target.value);
-                        setDraftProblem(null);
-                      }}
-                      aria-invalid={draftProblem !== null}
-                      className="w-full px-3.5 pr-12 h-12 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] aria-invalid:border-[var(--signal-danger)] font-telemetry text-xl font-bold text-[var(--text-primary)] placeholder:text-base placeholder:font-medium placeholder:text-[var(--text-muted)]"
-                    />
-                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[var(--text-muted)] pointer-events-none">
-                      €/L
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setTypingOpen(true)}
-                  className="w-full min-h-[44px] px-4 rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-[var(--text-primary)] cursor-pointer transition-colors"
-                >
-                  <Keyboard className="w-4 h-4 text-[var(--text-secondary)]" />
-                  <span>{fi ? 'Kirjoita hinta' : 'Type the price'}</span>
-                </button>
-              )}
-
-              {draftProblem && (
-                <p role="alert" className="text-xs font-medium text-[var(--signal-danger)]">
-                  {draftProblem}
-                </p>
-              )}
-
-              <div className="text-center">
-                <button
-                  type="button"
-                  onClick={handleApplyAndBack}
-                  className="min-h-[44px] px-3 text-xs font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
-                >
-                  {fi ? 'Tallenna ja muuta toinen polttoaine' : 'Save & edit another fuel'}
-                </button>
-              </div>
-            </div>
-          )}
-
           {view === 'wrong' && (
             <div className="space-y-3">
               <p className="text-sm text-[var(--text-secondary)]">
@@ -739,15 +880,18 @@ const PriceCheckFlow: React.FC<Omit<PriceCheckDialogProps, 'open' | 'onClose'> &
           <div className="shrink-0 px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] sideways:py-2 bg-[var(--bg-surface)] border-t border-[var(--border-subtle)]">
             <button
               type="submit"
-              disabled={view === 'sign' ? !canSubmitSign : sending || isBlocked}
+              disabled={!canSubmitSign}
               className="w-full min-h-[52px] sideways:min-h-[44px] px-4 rounded-xl inline-flex items-center justify-center gap-2 text-base font-bold bg-[var(--accent-primary)] hover:brightness-110 text-[var(--on-accent)] cursor-pointer transition disabled:opacity-45"
             >
               {sending ? (
                 <Loader2 className="w-5 h-5 animate-spin shrink-0" />
-              ) : view === 'sign' && editedFuels.length === 0 && standingHere && pricedFuels.length > 0 ? (
+              ) : editedFuels.length === 0 &&
+                dirtyDraftFuels.length === 0 &&
+                standingHere &&
+                pricedFuels.length > 0 ? (
                 <Check className="w-5 h-5 shrink-0" />
               ) : null}
-              <span>{view === 'change' ? changeSubmitLabel : signSubmitLabel}</span>
+              <span>{signSubmitLabel}</span>
             </button>
           </div>
         )}
