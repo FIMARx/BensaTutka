@@ -4,7 +4,7 @@ Thanks for helping Finnish drivers find honest fuel prices.
 
 ## Quick ways to help (no code)
 
-- **Wrong price?** Tap **Wrong** on the station in the app. Repeated or suspicious cases: [Wrong price form](https://github.com/FIMARx/BensaTutka/issues/new?template=wrong_price.yml)
+- **Wrong price?** Open the station in the app and tap **Check prices** (or **Update price**) to enter the current price — or choose **"This is wrong, I don't know the new price"**. Repeated or suspicious cases: [Wrong price form](https://github.com/FIMARx/BensaTutka/issues/new?template=wrong_price.yml)
 - **Missing or closed station:** [Station form](https://github.com/FIMARx/BensaTutka/issues/new?template=missing_station.yml)
 - **Bug:** open **Settings → Report a bug** in the app. It pre-fills the technical details for you.
 - **Ideas / questions:** [Discussions](https://github.com/FIMARx/BensaTutka/discussions)
@@ -24,6 +24,8 @@ npm run typecheck
 npm test
 npm run build && npm run check:build
 ```
+
+`npm run check:build` enforces the 240 kB startup budget and compatibility with iOS 15.4, Chrome 105, and Firefox 115.
 
 ## Rules of the project
 
