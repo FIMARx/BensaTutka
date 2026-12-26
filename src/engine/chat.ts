@@ -7,8 +7,27 @@ export const CHAT_EMOJIS = ['🔥', '💀', '⛽', '😂'] as const;
 export type ChatEmoji = (typeof CHAT_EMOJIS)[number];
 export type ChatRole = 'user' | 'mod' | 'owner';
 
+export interface ChatReplyRef {
+  id: number;
+  handle: string;
+  body: string;
+}
+
+export interface ChatPoll {
+  question: string;
+  options: string[];
+  counts: Record<string, number>;
+  myVote: number | null;
+}
+
+export interface ChatPollDraft {
+  question: string;
+  options: string[];
+}
+
 export interface ChatMessage {
   id: number;
+  clientUid?: string;
   handle: string;
   avatarUrl: string | null;
   leagueId: number;
@@ -21,8 +40,24 @@ export interface ChatMessage {
   stationName: string | null;
   stationPrice: number | null;
   fuelType: FuelType | null;
+  replyTo?: ChatReplyRef | null;
+  poll?: ChatPoll | null;
   reactions: Partial<Record<ChatEmoji, number>>;
+  reactionUsers?: Partial<Record<ChatEmoji, string[]>>;
   myReactions: ChatEmoji[];
+  createdAt: string;
+  outboxState?: 'sending' | 'waiting' | 'failed';
+}
+
+export interface ClientErrorRow {
+  id: number;
+  handle: string | null;
+  message: string;
+  stack: string | null;
+  source: string | null;
+  route: string | null;
+  ua: string | null;
+  context: Record<string, unknown> | null;
   createdAt: string;
 }
 
@@ -99,7 +134,7 @@ export function describeChatError(code: string, lang: Language, mutedUntil?: str
         : 'Let’s keep the Lounge about fuel & cars — no politics.';
     case 'harassment':
       return fi
-        ? 'Viesti estettiin häirintä- tai uhkailusuodattimen toimesta.'
+        ? 'Häirintä- tai uhkailusuodatin esti viestin.'
         : 'Message blocked by harassment and safety moderation.';
     case 'spam':
       return fi
@@ -153,6 +188,14 @@ export function describeChatError(code: string, lang: Language, mutedUntil?: str
       return fi ? 'Kirjaudu sisään osallistuaksesi.' : 'Sign in to join the chat.';
     case 'already_reported':
       return fi ? 'Olet jo ilmiantanut tämän viestin.' : 'You already reported this message.';
+    case 'invalid_poll':
+      return fi
+        ? 'Kyselyssä on oltava otsikko ja vähintään 2 vaihtoehtoa.'
+        : 'A poll needs a question and at least 2 options.';
+    case 'no_answer':
+      return fi
+        ? 'Ei yhteyttä — viesti odottaa ja lähtee automaattisesti kun yhteys palaa.'
+        : 'Offline — message is queued and will send automatically when reconnected.';
     default:
       return fi
         ? 'Viestin lähetys epäonnistui. Yritä uudelleen.'

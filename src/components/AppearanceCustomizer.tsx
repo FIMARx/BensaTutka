@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowCounterClockwise, PaintBrush, Sparkle } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, Eyedropper, PaintBrush, Sparkle } from '@phosphor-icons/react';
 import {
   ACCENT_HEX,
   DEFAULT_APPEARANCE,
@@ -12,6 +12,7 @@ import {
   type SurfaceMoodId,
 } from '../engine/appearance';
 import type { Language } from '../i18n/translations';
+import { HsvColorPicker } from './HsvColorPicker';
 
 interface AppearanceCustomizerProps {
   value: AppearancePrefs;
@@ -114,7 +115,8 @@ export const AppearanceCustomizer: React.FC<AppearanceCustomizerProps> = ({
   lang,
 }) => {
   const fi = lang === 'fi';
-  const [hexDraft, setHexDraft] = useState(value.customHex);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [beforePicker, setBeforePicker] = useState<AppearancePrefs | null>(null);
   const isCustomModified =
     value.accent !== DEFAULT_APPEARANCE.accent ||
     value.surface !== DEFAULT_APPEARANCE.surface ||
@@ -134,7 +136,7 @@ export const AppearanceCustomizer: React.FC<AppearanceCustomizerProps> = ({
           <button
             type="button"
             onClick={() => {
-              setHexDraft(DEFAULT_APPEARANCE.customHex);
+              setPickerOpen(false);
               onChange(DEFAULT_APPEARANCE);
             }}
             className="inline-flex items-center gap-1 min-h-[44px] px-1 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
@@ -201,41 +203,58 @@ export const AppearanceCustomizer: React.FC<AppearanceCustomizerProps> = ({
           })}
         </div>
 
-        {/* Custom Color Picker */}
-        <div className="flex items-center gap-2 pt-1">
-          <label
-            htmlFor="bt-custom-accent"
-            className="text-xs font-medium text-[var(--text-secondary)] shrink-0"
-          >
-            {fi ? 'Oma väri' : 'Custom color'}
-          </label>
-          <input
-            id="bt-custom-accent"
-            type="color"
-            value={sanitizeHex(value.customHex)}
-            onChange={(e) => {
-              const hex = sanitizeHex(e.target.value);
-              setHexDraft(hex);
-              onChange({ ...value, accent: 'custom', customHex: hex });
-            }}
-            className="w-11 h-11 p-1 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-strong)] cursor-pointer shrink-0"
-          />
-          <input
-            type="text"
-            aria-label={fi ? 'Hex-värikoodi' : 'Hex color code'}
-            value={hexDraft}
-            maxLength={7}
-            onChange={(e) => {
-              const raw = e.target.value;
-              setHexDraft(raw);
-              if (/^#?[0-9a-fA-F]{6}$/.test(raw.trim())) {
-                const hex = sanitizeHex(raw);
-                onChange({ ...value, accent: 'custom', customHex: hex });
+        {/* Custom In-App HSV Color Picker (replaces native OS color dialog) */}
+        <div className="pt-1 space-y-2">
+          <button
+            type="button"
+            aria-expanded={pickerOpen}
+            onClick={() => {
+              if (!pickerOpen) {
+                setBeforePicker(value);
+                setPickerOpen(true);
+              } else {
+                setPickerOpen(false);
               }
             }}
-            placeholder="#FF6B1A"
-            className="flex-1 min-w-0 h-11 px-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] font-telemetry text-base text-[var(--text-primary)] uppercase"
-          />
+            className={`w-full flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+              value.accent === 'custom' || pickerOpen
+                ? 'bg-[var(--bg-surface)] border-[var(--accent-primary)] text-[var(--text-primary)]'
+                : 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <span
+                aria-hidden="true"
+                className="w-4 h-4 rounded-full border border-black/20 shrink-0"
+                style={{ backgroundColor: sanitizeHex(value.customHex) }}
+              />
+              <span className="truncate">{fi ? 'Oma väri (värivalitsin)' : 'Custom color picker'}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-telemetry text-xs text-[var(--text-muted)] shrink-0">
+              <span>{sanitizeHex(value.customHex).toUpperCase()}</span>
+              <Eyedropper size={14} weight="duotone" className="text-[var(--accent-text)]" />
+            </span>
+          </button>
+
+          {pickerOpen && (
+            <HsvColorPicker
+              value={sanitizeHex(value.customHex)}
+              lang={lang}
+              onLiveChange={(hex) =>
+                onChange({ ...value, accent: 'custom', customHex: sanitizeHex(hex) })
+              }
+              onCommit={(hex) => {
+                onChange({ ...value, accent: 'custom', customHex: sanitizeHex(hex) });
+                setPickerOpen(false);
+                setBeforePicker(null);
+              }}
+              onCancel={() => {
+                if (beforePicker) onChange(beforePicker);
+                setPickerOpen(false);
+                setBeforePicker(null);
+              }}
+            />
+          )}
         </div>
       </div>
 

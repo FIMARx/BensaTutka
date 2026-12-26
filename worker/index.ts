@@ -1,3 +1,5 @@
+import { createRateLimit } from './rateLimit';
+
 export interface Env {
   ASSETS: Fetcher;
   SUPABASE_URL: string;
@@ -54,6 +56,8 @@ interface SeoCitySnapshot {
 }
 
 const UPSTREAM_TIMEOUT_MS = 2500;
+const allowApiRequest = createRateLimit(120, 60_000);
+const allowOgRequest = createRateLimit(60, 60_000);
 
 function escapeXml(value: string): string {
   return value
@@ -341,9 +345,27 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
+    const clientIp = request.headers.get('CF-Connecting-IP') ?? request.headers.get('X-Forwarded-For') ?? 'unknown';
+
+    if (request.method === 'GET' && pathname === '/api/health') {
+      return new Response(
+        JSON.stringify({ ok: true, service: 'bensatutka-worker', ts: new Date().toISOString() }),
+        { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } }
+      );
+    }
 
     if (request.method === 'GET' && pathname === '/api/prices.json') {
+      if (!allowApiRequest(clientIp)) {
+        return new Response(JSON.stringify({ error: 'rate_limited' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '60' },
+        });
+      }
       return fetchSnapshot(env, request, ctx);
+    }
+
+    if (request.method === 'GET' && pathname.startsWith('/api/og/') && !allowOgRequest(clientIp)) {
+      return new Response('Too Many Requests', { status: 429, headers: { 'Retry-After': '60' } });
     }
 
     const ogStationMatch = pathname.match(/^\/api\/og\/station\/([\w-]+)$/);

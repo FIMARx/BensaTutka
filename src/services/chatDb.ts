@@ -4,8 +4,12 @@ import {
   type ChatFeedState,
   type ChatMessage,
   type ChatModerationRoster,
+  type ChatPoll,
+  type ChatPollDraft,
+  type ChatReplyRef,
   type ChatRole,
   type ChatStationAttachment,
+  type ClientErrorRow,
 } from '../engine/chat';
 import type { FuelType } from '../types/fuel';
 import { supabase } from './supabaseClient';
@@ -43,12 +47,52 @@ function normalizeMessage(raw: Record<string, unknown>): ChatMessage {
       reactions[k as ChatEmoji] = v;
     }
   }
+  const rawReactionUsers = (raw.reactionUsers && typeof raw.reactionUsers === 'object'
+    ? raw.reactionUsers
+    : {}) as Record<string, unknown>;
+  const reactionUsers: Partial<Record<ChatEmoji, string[]>> = {};
+  for (const [k, v] of Object.entries(rawReactionUsers)) {
+    if (ALLOWED_EMOJIS.has(k) && Array.isArray(v)) {
+      reactionUsers[k as ChatEmoji] = v.map((u) => String(u)).filter(Boolean);
+    }
+  }
   const myReactions = Array.isArray(raw.myReactions)
     ? (raw.myReactions.filter((e): e is ChatEmoji => typeof e === 'string' && ALLOWED_EMOJIS.has(e)))
     : [];
   const fuel = typeof raw.fuelType === 'string' && ALLOWED_FUELS.has(raw.fuelType as FuelType)
     ? (raw.fuelType as FuelType)
     : null;
+  const rawReply = raw.replyTo && typeof raw.replyTo === 'object'
+    ? (raw.replyTo as Record<string, unknown>)
+    : null;
+  const replyTo: ChatReplyRef | null =
+    rawReply && typeof rawReply.id === 'number' && typeof rawReply.body === 'string'
+      ? {
+          id: rawReply.id,
+          handle: String(rawReply.handle ?? 'Driver'),
+          body: rawReply.body,
+        }
+      : null;
+  const rawPoll = raw.poll && typeof raw.poll === 'object'
+    ? (raw.poll as Record<string, unknown>)
+    : null;
+  const poll: ChatPoll | null =
+    rawPoll && typeof rawPoll.question === 'string' && Array.isArray(rawPoll.options)
+      ? {
+          question: rawPoll.question,
+          options: rawPoll.options.map((o) => String(o)),
+          counts:
+            rawPoll.counts && typeof rawPoll.counts === 'object'
+              ? Object.fromEntries(
+                  Object.entries(rawPoll.counts as Record<string, unknown>).map(([k, v]) => [
+                    k,
+                    Number(v ?? 0),
+                  ])
+                )
+              : {},
+          myVote: typeof rawPoll.myVote === 'number' ? rawPoll.myVote : null,
+        }
+      : null;
   const chatRole = normalizeRole(raw.chatRole, raw.isAdmin);
   return {
     id: Number(raw.id ?? 0),
@@ -64,7 +108,10 @@ function normalizeMessage(raw: Record<string, unknown>): ChatMessage {
     stationName: typeof raw.stationName === 'string' ? raw.stationName : null,
     stationPrice: typeof raw.stationPrice === 'number' ? raw.stationPrice : null,
     fuelType: fuel,
+    replyTo,
+    poll,
     reactions,
+    reactionUsers,
     myReactions,
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
   };
@@ -116,27 +163,47 @@ export async function leaveChatPresence(sessionId: string): Promise<void> {
 
 export async function postChatMessage(
   body: string,
-  attachment?: ChatStationAttachment | null
-): Promise<ChatServerAnswer<{ id: number; message?: ChatMessage }>> {
+  attachment?: ChatStationAttachment | null,
+  options?: {
+    clientUid?: string;
+    replyToId?: number | null;
+    poll?: ChatPollDraft | null;
+  }
+): Promise<ChatServerAnswer<{ id: number; duplicate?: boolean; message?: ChatMessage }>> {
   const client = db();
   const { data: sess } = await client.auth.getSession();
   const token = sess.session?.access_token;
   if (!token) return { ok: false, error: 'auth_required' };
 
-  const { data, error } = await client.functions.invoke('post-chat-message', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-    body: {
-      body,
-      stationId: attachment?.stationId ?? null,
-      stationName: attachment?.stationName ?? null,
-      stationPrice: attachment?.stationPrice ?? null,
-      fuelType: attachment?.fuelType ?? null,
-    },
-  });
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { ok: false, error: 'no_answer' };
+  }
+
+  let data: unknown;
+  let error: unknown;
+  try {
+    const res = await client.functions.invoke('post-chat-message', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: {
+        body,
+        stationId: attachment?.stationId ?? null,
+        stationName: attachment?.stationName ?? null,
+        stationPrice: attachment?.stationPrice ?? null,
+        fuelType: attachment?.fuelType ?? null,
+        clientUid: options?.clientUid ?? null,
+        replyToId: options?.replyToId ?? null,
+        pollQuestion: options?.poll?.question ?? null,
+        pollOptions: options?.poll?.options ?? null,
+      },
+    });
+    data = res.data;
+    error = res.error;
+  } catch {
+    return { ok: false, error: 'no_answer' };
+  }
 
   if (error) {
-    // Parse structured moderation JSON from non-2xx Edge Function responses
     try {
       const ctx = (error as { context?: Response }).context;
       if (ctx && typeof ctx.json === 'function') {
@@ -146,7 +213,11 @@ export async function postChatMessage(
         }
       }
     } catch {
-      // Fall through to generic error
+      // Fall through
+    }
+    const errName = (error as { name?: string }).name ?? '';
+    if (errName === 'FunctionsFetchError' || errName === 'TypeError') {
+      return { ok: false, error: 'no_answer' };
     }
     return { ok: false, error: 'server_error' };
   }
@@ -154,6 +225,7 @@ export async function postChatMessage(
   const ans = data as {
     ok?: boolean;
     id?: number;
+    duplicate?: boolean;
     message?: Record<string, unknown>;
     error?: string;
     mutedUntil?: string;
@@ -164,8 +236,50 @@ export async function postChatMessage(
   return {
     ok: true,
     id: Number(ans.id ?? 0),
+    duplicate: Boolean(ans.duplicate),
     message: ans.message ? normalizeMessage(ans.message) : undefined,
   };
+}
+
+export async function voteChatPoll(
+  messageId: number,
+  optionIdx: number
+): Promise<ChatServerAnswer<{ myVote: number | null }>> {
+  const { data, error, status } = await db().rpc('vote_chat_poll', {
+    p_message_id: messageId,
+    p_option_idx: optionIdx,
+  });
+  if (error) {
+    if (status === 401) return { ok: false, error: 'auth_required' };
+    return { ok: false, error: 'server_error' };
+  }
+  const ans = data as { ok?: boolean; myVote?: number | null; error?: string } | null;
+  if (!ans?.ok) return { ok: false, error: ans?.error ?? 'server_error' };
+  return { ok: true, myVote: typeof ans.myVote === 'number' ? ans.myVote : null };
+}
+
+export async function fetchClientErrors(
+  limit = 25
+): Promise<ChatServerAnswer<{ errors: ClientErrorRow[] }>> {
+  const { data, error, status } = await db().rpc('list_client_errors', { p_limit: limit });
+  if (error) {
+    if (status === 401) return { ok: false, error: 'auth_required' };
+    return { ok: false, error: 'server_error' };
+  }
+  const ans = data as { ok?: boolean; error?: string; errors?: ClientErrorRow[] } | null;
+  if (!ans?.ok) return { ok: false, error: ans?.error ?? 'server_error' };
+  return { ok: true, errors: Array.isArray(ans.errors) ? ans.errors : [] };
+}
+
+export async function clearClientErrors(): Promise<ChatServerAnswer<object>> {
+  const { data, error, status } = await db().rpc('clear_client_errors');
+  if (error) {
+    if (status === 401) return { ok: false, error: 'auth_required' };
+    return { ok: false, error: 'server_error' };
+  }
+  const ans = data as { ok?: boolean; error?: string } | null;
+  if (!ans?.ok) return { ok: false, error: ans?.error ?? 'server_error' };
+  return { ok: true };
 }
 
 export async function toggleChatReaction(

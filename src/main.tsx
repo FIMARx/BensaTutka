@@ -23,4 +23,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>
 );
 
-if (import.meta.env.PROD) window.setTimeout(() => void prepareForLater(Object.values(PAGES)), 3000);
+if (import.meta.env.PROD) {
+  window.setTimeout(() => void prepareForLater(Object.values(PAGES)), 3000);
+  window.setTimeout(() => {
+    void import('./services/errorReporter').then((m) => m.initErrorReporting()).catch(() => undefined);
+  }, 1500);
+}

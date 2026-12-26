@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowBendUpLeft,
   ArrowClockwise,
+  Bug,
   CaretRight,
+  ChartBar,
   ChatCircleDots,
   Check,
   Clock,
@@ -11,13 +14,16 @@ import {
   PaperPlaneRight,
   PauseCircle,
   PlayCircle,
+  Plus,
   Prohibit,
   ShieldCheck,
   ShieldStar,
+  Smiley,
   Trash,
   Trophy,
   UserMinus,
   UserPlus,
+  WifiSlash,
   X,
 } from '@phosphor-icons/react';
 import { FUEL_LABELS, type DriverAccount, type EvaluatedStation, type FuelType } from '../types/fuel';
@@ -35,18 +41,33 @@ import {
   type ChatFeedState,
   type ChatMessage,
   type ChatModerationRoster,
+  type ChatPollDraft,
+  type ChatReplyRef,
   type ChatStationAttachment,
+  type ClientErrorRow,
 } from '../engine/chat';
+import {
+  isTransientSendError,
+  newClientUid,
+  nextRetryDelay,
+  readStoredOutbox,
+  writeStoredOutbox,
+  type OutboxItem,
+} from '../engine/chatOutbox';
+import { searchLoungeEmojis } from '../engine/emojiCatalog';
 import { formatPriceNum, type Language } from '../i18n/translations';
 import {
   adminModerateChat,
+  clearClientErrors,
   deleteOwnChatMessage,
   fetchChatFeed,
   fetchChatModerationRoster,
+  fetchClientErrors,
   leaveChatPresence,
   postChatMessage,
   reportChatMessage,
   toggleChatReaction,
+  voteChatPoll,
   type ChatAdminAction,
 } from '../services/chatDb';
 import { DriverAvatar, RankCrest } from './RankBadges';
@@ -108,41 +129,79 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
   const sessionIdRef = useRef<string>(createSessionId());
   const listRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const lastNewestIdRef = useRef<number | null>(null);
   const forceScrollRef = useRef<boolean>(true);
+  const mountedRef = useRef<boolean>(true);
+  const outboxFlushingRef = useRef<boolean>(false);
+  const outboxRetryRef = useRef<number>(0);
+  const outboxTimerRef = useRef<number | null>(null);
+
+  // Touch swipe-to-reply & reaction long-press refs (from DigiKaveri chat-touch pattern)
+  const swipeRef = useRef<{
+    id: number;
+    handle: string;
+    body: string;
+    x: number;
+    y: number;
+    dx: number;
+    moved: boolean;
+    el: HTMLElement | null;
+  } | null>(null);
+  const reactHoldRef = useRef<{ timer: number; fired: boolean } | null>(null);
 
   const [rulesAccepted, setRulesAccepted] = useState<boolean>(() => readRulesAccepted());
   const [rulesChecked, setRulesChecked] = useState<boolean>(false);
   const [feed, setFeed] = useState<ChatFeedState | null>(null);
+  const [outbox, setOutbox] = useState<OutboxItem[]>(() =>
+    account ? readStoredOutbox(account.id) : []
+  );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [attached, setAttached] = useState<ChatStationAttachment | null>(null);
-  const [sending, setSending] = useState(false);
+  const [replyTo, setReplyTo] = useState<ChatReplyRef | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiQuery, setEmojiQuery] = useState('');
+  const [pollOpen, setPollOpen] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
   const [sendError, setSendError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [adminBusy, setAdminBusy] = useState(false);
   const [openModMsgId, setOpenModMsgId] = useState<number | null>(null);
+  const [reactorsPopover, setReactorsPopover] = useState<{
+    msgId: number;
+    emoji: ChatEmoji;
+    handles: string[];
+  } | null>(null);
   const [staffPanelOpen, setStaffPanelOpen] = useState(false);
+  const [staffTab, setStaffTab] = useState<'staff' | 'crashes'>('staff');
   const [roster, setRoster] = useState<ChatModerationRoster | null>(null);
   const [rosterLoading, setRosterLoading] = useState(false);
+  const [clientErrors, setClientErrors] = useState<ClientErrorRow[]>([]);
+  const [errorsLoading, setErrorsLoading] = useState(false);
   const [targetHandleInput, setTargetHandleInput] = useState('');
   const [staffFeedback, setStaffFeedback] = useState<string | null>(null);
   const [reportedIds, setReportedIds] = useState<Set<number>>(() => new Set());
-  const mountedRef = useRef(true);
+
+  const outboxRef = useRef<OutboxItem[]>(outbox);
+  useEffect(() => {
+    outboxRef.current = outbox;
+    if (account?.id) writeStoredOutbox(account.id, outbox);
+  }, [outbox, account?.id]);
+
+  // Reload stored outbox when user switches account
+  useEffect(() => {
+    setOutbox(account ? readStoredOutbox(account.id) : []);
+  }, [account?.id]);
 
   const loadFeed = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     const res = await fetchChatFeed(50, sessionIdRef.current);
     if (!mountedRef.current) return;
     if (res.ok) {
-      setFeed((prev) => {
-        const pending = prev ? prev.messages.filter((m) => m.id < 0) : [];
-        return {
-          ...res.feed,
-          messages: pending.length > 0 ? [...res.feed.messages, ...pending] : res.feed.messages,
-        };
-      });
+      setFeed(res.feed);
       setLoadError(null);
     } else if (!silent) {
       setLoadError(describeChatError(res.error, lang));
@@ -150,20 +209,100 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     setLoading(false);
   }, [lang]);
 
+  // Offline-proof Outbox Flusher (idempotent clientUid + exponential backoff)
+  const flushOutbox = useCallback(async () => {
+    if (!account || outboxFlushingRef.current) return;
+    const nextItem = outboxRef.current.find((i) => i.state === 'waiting');
+    if (!nextItem) {
+      outboxRetryRef.current = 0;
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+    outboxFlushingRef.current = true;
+    setOutbox((prev) =>
+      prev.map((i) => (i.clientUid === nextItem.clientUid ? { ...i, state: 'sending', errorCode: null } : i))
+    );
+
+    const res = await postChatMessage(nextItem.body, nextItem.attachment, {
+      clientUid: nextItem.clientUid,
+      replyToId: nextItem.replyTo?.id ?? null,
+      poll: nextItem.poll,
+    });
+
+    outboxFlushingRef.current = false;
+    if (!mountedRef.current) return;
+
+    if (res.ok) {
+      outboxRetryRef.current = 0;
+      setOutbox((prev) => prev.filter((i) => i.clientUid !== nextItem.clientUid));
+      if (res.message) {
+        const confirmed = res.message;
+        setFeed((prev) => {
+          if (!prev) return prev;
+          if (prev.messages.some((m) => m.id === confirmed.id)) return prev;
+          return { ...prev, messages: [...prev.messages, confirmed] };
+        });
+      } else {
+        void loadFeed(true);
+      }
+      // Continue flushing remaining queued items
+      window.setTimeout(() => void flushOutbox(), 150);
+      return;
+    }
+
+    if (isTransientSendError(res.error)) {
+      const delay = nextRetryDelay(outboxRetryRef.current++);
+      setOutbox((prev) =>
+        prev.map((i) =>
+          i.clientUid === nextItem.clientUid ? { ...i, state: 'waiting', errorCode: 'no_answer' } : i
+        )
+      );
+      if (outboxTimerRef.current) window.clearTimeout(outboxTimerRef.current);
+      outboxTimerRef.current = window.setTimeout(() => void flushOutbox(), delay);
+      return;
+    }
+
+    // Hard server rejection (moderation / muted / banned / rate limit)
+    setOutbox((prev) => prev.filter((i) => i.clientUid !== nextItem.clientUid));
+    setSendError(describeChatError(res.error, lang, res.mutedUntil));
+    if (res.mutedUntil || res.error === 'chat_banned') {
+      setFeed((prev) =>
+        prev
+          ? {
+              ...prev,
+              mutedUntil: res.mutedUntil ?? prev.mutedUntil,
+              isBanned: res.error === 'chat_banned' ? true : prev.isBanned,
+            }
+          : prev
+      );
+    }
+    if (!nextItem.poll) {
+      setDraft((d) => (d ? d : nextItem.body));
+    }
+  }, [account, lang, loadFeed]);
+
   const loadRoster = useCallback(async () => {
     setRosterLoading(true);
     const res = await fetchChatModerationRoster();
     if (!mountedRef.current) return;
     setRosterLoading(false);
-    if (res.ok) {
-      setRoster(res.roster);
-    }
+    if (res.ok) setRoster(res.roster);
+  }, []);
+
+  const loadErrors = useCallback(async () => {
+    setErrorsLoading(true);
+    const res = await fetchClientErrors(30);
+    if (!mountedRef.current) return;
+    setErrorsLoading(false);
+    if (res.ok) setClientErrors(res.errors);
   }, []);
 
   useEffect(() => {
     mountedRef.current = true;
     const sid = sessionIdRef.current;
     void loadFeed(false);
+    void flushOutbox();
 
     const tick = () => {
       if (document.visibilityState === 'visible') {
@@ -172,30 +311,40 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     };
     const timer = window.setInterval(tick, POLL_MS);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void loadFeed(true);
+      if (document.visibilityState === 'visible') {
+        void loadFeed(true);
+        void flushOutbox();
+      }
+    };
+    const onOnline = () => {
+      outboxRetryRef.current = 0;
+      void flushOutbox();
+      void loadFeed(true);
     };
     const onPageHide = () => {
       void leaveChatPresence(sid);
     };
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
     window.addEventListener('pagehide', onPageHide);
 
     return () => {
       mountedRef.current = false;
       window.clearInterval(timer);
+      if (outboxTimerRef.current) window.clearTimeout(outboxTimerRef.current);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
       window.removeEventListener('pagehide', onPageHide);
       void leaveChatPresence(sid);
     };
-  }, [loadFeed, account?.id]);
+  }, [loadFeed, flushOutbox, account?.id]);
 
   useEffect(() => {
-    if (staffPanelOpen && feed?.isAdmin) {
-      void loadRoster();
-    }
-  }, [staffPanelOpen, feed?.isAdmin, loadRoster]);
+    if (!staffPanelOpen || !feed?.isAdmin) return;
+    if (staffTab === 'staff') void loadRoster();
+    else if (feed.myRole === 'owner') void loadErrors();
+  }, [staffPanelOpen, staffTab, feed?.isAdmin, feed?.myRole, loadRoster, loadErrors]);
 
-  // Closest priced station for 1-tap price card attachment
   const closestPriced = useMemo<ChatStationAttachment | null>(() => {
     const hit = nearbyEvaluated.find(
       (e) => e.hasPrice && e.priceEntry && Number.isFinite(e.priceEntry.price)
@@ -209,31 +358,61 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     };
   }, [nearbyEvaluated, fuelType]);
 
-  // Top-to-bottom chronological order: oldest at top, newest at bottom
-  const sortedMessages = useMemo(() => {
-    if (!feed) return [];
-    return [...feed.messages].sort(
-      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)
-    );
-  }, [feed]);
-
-  useEffect(() => {
-    const newestId = sortedMessages.length > 0 ? sortedMessages[sortedMessages.length - 1].id : null;
-    const prevId = lastNewestIdRef.current;
-    lastNewestIdRef.current = newestId;
-    if (newestId === null) return;
-
-    const el = listRef.current;
-    const nearBottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 120 : true;
-    if (forceScrollRef.current || (prevId !== newestId && nearBottom)) {
-      forceScrollRef.current = false;
-      bottomRef.current?.scrollIntoView({ behavior: prevId === null ? 'auto' : 'smooth', block: 'end' });
-    }
-  }, [sortedMessages]);
-
   const myRole = feed?.myRole ?? 'user';
   const isOwner = myRole === 'owner';
   const isStaff = myRole === 'owner' || myRole === 'mod';
+
+  // Combine confirmed server messages + local outbox items in chronological order
+  const sortedMessages = useMemo<ChatMessage[]>(() => {
+    const serverMsgs = feed ? [...feed.messages] : [];
+    const myExisting = serverMsgs.find((m) => m.isMine);
+    const queuedMsgs: ChatMessage[] = account
+      ? outbox.map((item, idx) => ({
+          id: -(idx + 1),
+          clientUid: item.clientUid,
+          handle: account.handle,
+          avatarUrl: account.avatarDataUrl ?? myExisting?.avatarUrl ?? null,
+          leagueId: myExisting?.leagueId ?? 1,
+          finlandRank: myExisting?.finlandRank ?? null,
+          chatRole: myRole,
+          isAdmin: isStaff,
+          isMine: true,
+          body: item.body,
+          stationId: item.attachment?.stationId ?? null,
+          stationName: item.attachment?.stationName ?? null,
+          stationPrice: item.attachment?.stationPrice ?? null,
+          fuelType: item.attachment?.fuelType ?? null,
+          replyTo: item.replyTo,
+          poll: item.poll
+            ? { question: item.poll.question, options: item.poll.options, counts: {}, myVote: null }
+            : null,
+          reactions: {},
+          reactionUsers: {},
+          myReactions: [],
+          createdAt: item.createdAt,
+          outboxState: item.state,
+        }))
+      : [];
+    return [...serverMsgs, ...queuedMsgs].sort(
+      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)
+    );
+  }, [feed, outbox, account, myRole, isStaff]);
+
+  useEffect(() => {
+    const last = sortedMessages.length > 0 ? sortedMessages[sortedMessages.length - 1] : null;
+    const newestKey = last ? (last.id > 0 ? last.id : Date.parse(last.createdAt)) : null;
+    const prevKey = lastNewestIdRef.current;
+    lastNewestIdRef.current = newestKey;
+    if (newestKey === null) return;
+
+    const el = listRef.current;
+    const nearBottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 120 : true;
+    if (forceScrollRef.current || (prevKey !== newestKey && nearBottom)) {
+      forceScrollRef.current = false;
+      bottomRef.current?.scrollIntoView({ behavior: prevKey === null ? 'auto' : 'smooth', block: 'end' });
+    }
+  }, [sortedMessages]);
+
   const muted = !isStaff && isChatMuted(feed?.mutedUntil ?? null);
   const banned = !isStaff && Boolean(feed?.isBanned);
   const canPost =
@@ -259,88 +438,102 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     forceScrollRef.current = true;
   };
 
-  const submitDraft = async () => {
-    if (!canPost || sending || !account) return;
+  const startReply = (msg: ChatMessage) => {
+    setReplyTo({ id: msg.id, handle: msg.handle, body: msg.body.slice(0, 100) });
+    inputRef.current?.focus();
+  };
+
+  const enqueueMessage = (
+    cleanBody: string,
+    attachment: ChatStationAttachment | null,
+    reply: ChatReplyRef | null,
+    poll: ChatPollDraft | null
+  ) => {
+    const item: OutboxItem = {
+      clientUid: newClientUid(),
+      body: cleanBody,
+      attachment,
+      replyTo: reply,
+      poll,
+      createdAt: new Date().toISOString(),
+      state: 'waiting',
+    };
+    forceScrollRef.current = true;
+    outboxRef.current = [...outboxRef.current, item];
+    setOutbox(outboxRef.current);
+    void flushOutbox();
+  };
+
+  const submitDraft = () => {
+    if (!canPost || !account) return;
     const clean = sanitizeChatDraft(draft);
     if (!clean) {
       setSendError(describeChatError('empty', lang));
       return;
     }
-
-    const tempId = -Date.now();
-    const prevDraft = draft;
-    const prevAttached = attached;
-    const myExisting = feed?.messages.find((m) => m.isMine);
-    const optimistic: ChatMessage = {
-      id: tempId,
-      handle: account.handle,
-      avatarUrl: account.avatarDataUrl ?? myExisting?.avatarUrl ?? null,
-      leagueId: myExisting?.leagueId ?? 1,
-      finlandRank: myExisting?.finlandRank ?? null,
-      chatRole: myRole,
-      isAdmin: isStaff,
-      isMine: true,
-      body: clean,
-      stationId: prevAttached?.stationId ?? null,
-      stationName: prevAttached?.stationName ?? null,
-      stationPrice: prevAttached?.stationPrice ?? null,
-      fuelType: prevAttached?.fuelType ?? null,
-      reactions: {},
-      myReactions: [],
-      createdAt: new Date().toISOString(),
-    };
-
-    setSending(true);
     setSendError(null);
     setDraft('');
+    const prevAttached = attached;
+    const prevReply = replyTo;
     setAttached(null);
-    forceScrollRef.current = true;
-    setFeed((prev) =>
-      prev ? { ...prev, messages: [...prev.messages, optimistic] } : prev
-    );
-
-    const res = await postChatMessage(clean, prevAttached);
-    if (!mountedRef.current) return;
-    setSending(false);
-
-    if (!res.ok) {
-      setFeed((prev) =>
-        prev
-          ? {
-              ...prev,
-              mutedUntil: res.mutedUntil ?? prev.mutedUntil,
-              isBanned: res.error === 'chat_banned' ? true : prev.isBanned,
-              messages: prev.messages.filter((m) => m.id !== tempId),
-            }
-          : prev
-      );
-      setDraft(prevDraft);
-      setAttached(prevAttached);
-      setSendError(describeChatError(res.error, lang, res.mutedUntil));
-      return;
-    }
-
-    if (res.message) {
-      const confirmed = res.message;
-      setFeed((prev) => {
-        if (!prev) return prev;
-        const withoutDupes = prev.messages.filter((m) => m.id !== confirmed.id);
-        return {
-          ...prev,
-          messages: withoutDupes.map((m) => (m.id === tempId ? confirmed : m)),
-        };
-      });
-    } else {
-      setFeed((prev) =>
-        prev ? { ...prev, messages: prev.messages.filter((m) => m.id !== tempId) } : prev
-      );
-      void loadFeed(true);
-    }
+    setReplyTo(null);
+    setEmojiOpen(false);
+    enqueueMessage(clean, prevAttached, prevReply, null);
   };
 
-  const handleSend = (e: React.FormEvent) => {
+  const submitPoll = (e: React.FormEvent) => {
     e.preventDefault();
-    void submitDraft();
+    if (!canPost || !account) return;
+    const q = pollQuestion.replace(/\s+/g, ' ').trim().slice(0, 120);
+    const opts = pollOptions
+      .map((o) => o.replace(/\s+/g, ' ').trim().slice(0, 60))
+      .filter(Boolean);
+    if (!q || opts.length < 2) {
+      setSendError(describeChatError('invalid_poll', lang));
+      return;
+    }
+    setSendError(null);
+    setPollOpen(false);
+    setPollQuestion('');
+    setPollOptions(['', '']);
+    enqueueMessage(q, null, replyTo, { question: q, options: opts });
+    setReplyTo(null);
+  };
+
+  const handleVotePoll = async (msg: ChatMessage, optionIdx: number) => {
+    if (!account) {
+      onSignIn();
+      return;
+    }
+    if (!msg.poll || msg.id < 0) return;
+    const prevVote = msg.poll.myVote;
+    const nextVote = prevVote === optionIdx ? null : optionIdx;
+
+    // Optimistic poll vote update
+    setFeed((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        messages: prev.messages.map((m) => {
+          if (m.id !== msg.id || !m.poll) return m;
+          const nextCounts = { ...m.poll.counts };
+          if (prevVote !== null) {
+            const k = String(prevVote);
+            nextCounts[k] = Math.max(0, (nextCounts[k] ?? 0) - 1);
+          }
+          if (nextVote !== null) {
+            const k = String(nextVote);
+            nextCounts[k] = (nextCounts[k] ?? 0) + 1;
+          }
+          return { ...m, poll: { ...m.poll, counts: nextCounts, myVote: nextVote } };
+        }),
+      };
+    });
+
+    const res = await voteChatPoll(msg.id, optionIdx);
+    if (!res.ok) {
+      void loadFeed(true);
+    }
   };
 
   const handleToggleReaction = async (msg: ChatMessage, emoji: ChatEmoji) => {
@@ -362,14 +555,21 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
           const nextMine = already
             ? m.myReactions.filter((x) => x !== emoji)
             : [...m.myReactions, emoji];
-          return { ...m, reactions: nextReactions, myReactions: nextMine };
+          const prevUsers = m.reactionUsers?.[emoji] ?? [];
+          const nextUsers = already
+            ? prevUsers.filter((h) => h.toLowerCase() !== account.handle.toLowerCase())
+            : [...prevUsers, account.handle];
+          return {
+            ...m,
+            reactions: nextReactions,
+            reactionUsers: { ...(m.reactionUsers ?? {}), [emoji]: nextUsers },
+            myReactions: nextMine,
+          };
         }),
       };
     });
     const res = await toggleChatReaction(msg.id, emoji);
-    if (!res.ok) {
-      void loadFeed(true);
-    }
+    if (!res.ok) void loadFeed(true);
   };
 
   const handleDeleteOwn = async (msg: ChatMessage) => {
@@ -498,9 +698,25 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     }
   };
 
+  const filteredEmojis = useMemo(() => searchLoungeEmojis(emojiQuery), [emojiQuery]);
+
+  // Reset swipe drag smoothly
+  const resetSwipe = () => {
+    const s = swipeRef.current;
+    if (s?.el) {
+      const el = s.el;
+      el.style.transition = 'transform 0.18s ease-out';
+      el.style.transform = '';
+      window.setTimeout(() => {
+        el.style.transition = '';
+      }, 180);
+    }
+    swipeRef.current = null;
+  };
+
   return (
     <div className="flex-1 flex flex-col min-h-0 relative">
-      {/* Top Bar: Mobile switcher + compact chat header */}
+      {/* Top Bar */}
       <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
         {onOpenLeague && (
           <div className="wide:hidden px-4 pt-2 pb-1">
@@ -568,7 +784,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                   }}
                   aria-expanded={staffPanelOpen}
                   aria-label={fi ? 'Moderoinnin hallinta' : 'Moderation panel'}
-                  title={fi ? 'Ylläpito, moderaattorit & estot' : 'Staff, moderators & bans'}
+                  title={fi ? 'Ylläpito, moderaattorit & virheet' : 'Staff, moderators & crashes'}
                   className={`inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                     staffPanelOpen
                       ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)]'
@@ -613,181 +829,264 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
           </div>
         </header>
 
-        {/* Expandable Staff / Moderation Drawer (Owner & Mods only) */}
+        {/* Expandable Staff / Moderation / Phone Crash Log Drawer */}
         {isStaff && staffPanelOpen && (
-          <div className="px-4 pb-3.5 pt-2 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] space-y-3 max-h-[52vh] overflow-y-auto">
+          <div className="px-4 pb-3.5 pt-2 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] space-y-3 max-h-[54vh] overflow-y-auto">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-[var(--text-primary)]">
-                {isOwner
-                  ? fi
-                    ? 'Omistajan hallintapaneeli'
-                    : 'Owner Admin Panel'
-                  : fi
-                  ? 'Moderaattorin työkalut'
-                  : 'Moderator Panel'}
-              </span>
+              {isOwner ? (
+                <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                  <button
+                    type="button"
+                    onClick={() => setStaffTab('staff')}
+                    className={`px-2.5 min-h-[44px] rounded-md text-xs font-bold cursor-pointer ${
+                      staffTab === 'staff'
+                        ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-text)]'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {fi ? 'Ylläpito & estot' : 'Staff & bans'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStaffTab('crashes')}
+                    className={`inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-md text-xs font-bold cursor-pointer ${
+                      staffTab === 'crashes'
+                        ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-text)]'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <Bug size={14} weight="duotone" />
+                    <span>{fi ? 'Virheloki' : 'Crashes'}</span>
+                  </button>
+                </div>
+              ) : (
+                <span className="text-xs font-bold text-[var(--text-primary)]">
+                  {fi ? 'Moderaattorin työkalut' : 'Moderator Panel'}
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => setStaffPanelOpen(false)}
                 aria-label={fi ? 'Sulje hallintapaneeli' : 'Close panel'}
-                className="inline-flex items-center justify-center w-10 h-10 -my-2 -mr-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                className="inline-flex items-center justify-center w-11 h-11 -my-1 -mr-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <X size={16} weight="bold" />
               </button>
             </div>
 
-            {/* Quick Action by Handle */}
-            <div className="space-y-2">
-              <label htmlFor="bt-mod-handle" className="text-xs font-semibold text-[var(--text-secondary)] block">
-                {fi ? 'Toiminto nimimerkillä' : 'Action by driver handle'}
-              </label>
-              <input
-                id="bt-mod-handle"
-                type="text"
-                value={targetHandleInput}
-                onChange={(e) => {
-                  setTargetHandleInput(e.target.value);
-                  if (staffFeedback) setStaffFeedback(null);
-                }}
-                placeholder={fi ? 'esim. Matti99' : 'e.g. Matti99'}
-                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {isOwner && (
-                  <button
-                    type="button"
-                    disabled={adminBusy || !targetHandleInput.trim()}
-                    onClick={() => void runModAction('promote_mod', { targetHandle: targetHandleInput })}
-                    className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--signal-best-bg)] text-[var(--signal-best)] border border-[var(--signal-best)] disabled:opacity-40 cursor-pointer"
-                  >
-                    <UserPlus size={14} weight="bold" />
-                    <span>{fi ? 'Ylennä MOD' : 'Promote Mod'}</span>
-                  </button>
+            {staffTab === 'crashes' && isOwner ? (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-[var(--text-secondary)]">
+                    {fi
+                      ? 'Puhelinten automaattiset virheraportit (14 pv)'
+                      : 'Silent client crash reports (14d)'}
+                  </span>
+                  {clientErrors.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await clearClientErrors();
+                        if (res.ok) {
+                          setClientErrors([]);
+                          onNotify?.('Virheloki tyhjennetty.', 'Crash log cleared.');
+                        }
+                      }}
+                      className="px-2.5 min-h-[44px] rounded-lg text-xs font-bold text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                    >
+                      {fi ? 'Tyhjennä' : 'Clear'}
+                    </button>
+                  )}
+                </div>
+                {errorsLoading ? (
+                  <div className="text-xs text-[var(--text-muted)]">{fi ? 'Ladataan...' : 'Loading...'}</div>
+                ) : clientErrors.length === 0 ? (
+                  <div className="px-3 py-4 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-center text-xs text-[var(--signal-best)] font-semibold">
+                    {fi ? 'Ei virheraportteja — sovellus pyörii puhtaasti!' : 'Zero crash reports — app is clean!'}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {clientErrors.map((err) => (
+                      <details
+                        key={err.id}
+                        className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-2.5 text-xs"
+                      >
+                        <summary className="cursor-pointer list-none space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-[var(--signal-danger)] truncate">
+                              {err.message}
+                            </span>
+                            <span className="font-telemetry text-xs text-[var(--text-muted)] shrink-0">
+                              {formatChatTime(err.createdAt, lang)}
+                            </span>
+                          </div>
+                          <div className="text-xs text-[var(--text-muted)] truncate">
+                            {err.handle ?? 'anon'} · {err.route || '/'} · {err.source || 'js'}
+                          </div>
+                        </summary>
+                        {err.stack && (
+                          <pre className="mt-2 p-2 rounded-lg bg-[var(--bg-elevated)] text-xs font-telemetry text-[var(--text-secondary)] overflow-x-auto whitespace-pre-wrap break-all">
+                            {err.stack.slice(0, 600)}
+                          </pre>
+                        )}
+                      </details>
+                    ))}
+                  </div>
                 )}
-                <button
-                  type="button"
-                  disabled={adminBusy || !targetHandleInput.trim()}
-                  onClick={() => void runModAction('mute_user', { targetHandle: targetHandleInput, hours: 24 })}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--signal-warn-bg)] text-[var(--signal-warn)] border border-[var(--signal-warn-border)] disabled:opacity-40 cursor-pointer"
-                >
-                  <Clock size={14} weight="bold" />
-                  <span>{fi ? 'Jäähy 24t' : 'Mute 24h'}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={adminBusy || !targetHandleInput.trim()}
-                  onClick={() => void runModAction('ban_user', { targetHandle: targetHandleInput })}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--signal-danger-bg)] text-[var(--signal-danger)] border border-[var(--signal-danger-border)] disabled:opacity-40 cursor-pointer"
-                >
-                  <Prohibit size={14} weight="bold" />
-                  <span>{fi ? 'Estä (Ban)' : 'Ban'}</span>
-                </button>
               </div>
-              {staffFeedback && (
-                <p role="alert" className="text-xs text-[var(--signal-danger)] font-medium">
-                  {staffFeedback}
-                </p>
-              )}
-            </div>
-
-            {/* Staff Roster */}
-            <div className="space-y-1.5">
-              <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                {fi ? 'Ylläpito & moderaattorit' : 'Owner & Moderators'}
-              </div>
-              {rosterLoading && !roster ? (
-                <div className="text-xs text-[var(--text-muted)]">{fi ? 'Ladataan...' : 'Loading...'}</div>
-              ) : (
-                <div className="space-y-1">
-                  {(roster?.staff ?? []).map((member) => (
-                    <div
-                      key={member.handle}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs"
-                    >
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="font-bold text-[var(--text-primary)] truncate">
-                          {member.handle}
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[12px] font-extrabold shrink-0 ${
-                            member.role === 'owner'
-                              ? 'bg-[var(--accent-primary)] text-[var(--on-accent)]'
-                              : 'bg-[var(--signal-best-bg)] text-[var(--signal-best)]'
-                          }`}
-                        >
-                          {member.role === 'owner' ? 'OWNER' : 'MOD'}
-                        </span>
-                      </div>
-                      {isOwner && member.role === 'mod' && (
-                        <button
-                          type="button"
-                          disabled={adminBusy}
-                          onClick={() => void runModAction('demote_mod', { targetHandle: member.handle })}
-                          className="inline-flex items-center gap-1 px-2.5 min-h-[44px] -my-1.5 rounded-lg text-xs font-semibold text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] cursor-pointer shrink-0"
-                        >
-                          <UserMinus size={14} weight="bold" />
-                          <span>{fi ? 'Poista' : 'Remove'}</span>
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Restricted (Banned / Muted) Users */}
-            <div className="space-y-1.5">
-              <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                {fi ? 'Estetyt & jäähyllä' : 'Banned & Muted'}
-              </div>
-              {(roster?.restricted ?? []).length === 0 ? (
-                <div className="text-xs text-[var(--text-muted)]">
-                  {fi ? 'Ei estettyjä tai jäähyllä olevia kuskeja.' : 'No banned or muted drivers.'}
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {(roster?.restricted ?? []).map((entry) => (
-                    <div
-                      key={entry.handle}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-bold text-[var(--text-primary)] truncate">
-                          {entry.handle}
-                        </div>
-                        <div className="text-xs text-[var(--signal-danger)]">
-                          {entry.banned
-                            ? fi
-                              ? 'Estetty pysyvästi'
-                              : 'Permanently banned'
-                            : fi
-                            ? `Jäähy (${formatMuteRemaining(entry.mutedUntil, lang)})`
-                            : `Muted (${formatMuteRemaining(entry.mutedUntil, lang)})`}
-                        </div>
-                      </div>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <label htmlFor="bt-mod-handle" className="text-xs font-semibold text-[var(--text-secondary)] block">
+                    {fi ? 'Toiminto nimimerkillä' : 'Action by driver handle'}
+                  </label>
+                  <input
+                    id="bt-mod-handle"
+                    type="text"
+                    value={targetHandleInput}
+                    onChange={(e) => {
+                      setTargetHandleInput(e.target.value);
+                      if (staffFeedback) setStaffFeedback(null);
+                    }}
+                    placeholder={fi ? 'esim. Matti99' : 'e.g. Matti99'}
+                    className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {isOwner && (
                       <button
                         type="button"
-                        disabled={adminBusy}
-                        onClick={() =>
-                          void runModAction(entry.banned ? 'unban_user' : 'unmute_user', {
-                            targetHandle: entry.handle,
-                          })
-                        }
-                        className="px-2.5 min-h-[44px] -my-1.5 rounded-lg text-xs font-bold text-[var(--signal-best)] hover:bg-[var(--bg-subtle)] cursor-pointer shrink-0"
+                        disabled={adminBusy || !targetHandleInput.trim()}
+                        onClick={() => void runModAction('promote_mod', { targetHandle: targetHandleInput })}
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--signal-best-bg)] text-[var(--signal-best)] border border-[var(--signal-best)] disabled:opacity-40 cursor-pointer"
                       >
-                        {entry.banned
-                          ? fi
-                            ? 'Poista esto'
-                            : 'Unban'
-                          : fi
-                          ? 'Poista jäähy'
-                          : 'Unmute'}
+                        <UserPlus size={14} weight="bold" />
+                        <span>{fi ? 'Ylennä MOD' : 'Promote Mod'}</span>
                       </button>
-                    </div>
-                  ))}
+                    )}
+                    <button
+                      type="button"
+                      disabled={adminBusy || !targetHandleInput.trim()}
+                      onClick={() => void runModAction('mute_user', { targetHandle: targetHandleInput, hours: 24 })}
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--signal-warn-bg)] text-[var(--signal-warn)] border border-[var(--signal-warn-border)] disabled:opacity-40 cursor-pointer"
+                    >
+                      <Clock size={14} weight="bold" />
+                      <span>{fi ? 'Jäähy 24t' : 'Mute 24h'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={adminBusy || !targetHandleInput.trim()}
+                      onClick={() => void runModAction('ban_user', { targetHandle: targetHandleInput })}
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--signal-danger-bg)] text-[var(--signal-danger)] border border-[var(--signal-danger-border)] disabled:opacity-40 cursor-pointer"
+                    >
+                      <Prohibit size={14} weight="bold" />
+                      <span>{fi ? 'Estä (Ban)' : 'Ban'}</span>
+                    </button>
+                  </div>
+                  {staffFeedback && (
+                    <p role="alert" className="text-xs text-[var(--signal-danger)] font-medium">
+                      {staffFeedback}
+                    </p>
+                  )}
                 </div>
-              )}
-            </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-[var(--text-secondary)]">
+                    {fi ? 'Ylläpito & moderaattorit' : 'Owner & Moderators'}
+                  </div>
+                  {rosterLoading && !roster ? (
+                    <div className="text-xs text-[var(--text-muted)]">{fi ? 'Ladataan...' : 'Loading...'}</div>
+                  ) : (
+                    <div className="space-y-1">
+                      {(roster?.staff ?? []).map((member) => (
+                        <div
+                          key={member.handle}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-bold text-[var(--text-primary)] truncate">
+                              {member.handle}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[12px] font-extrabold shrink-0 ${
+                                member.role === 'owner'
+                                  ? 'bg-[var(--accent-primary)] text-[var(--on-accent)]'
+                                  : 'bg-[var(--signal-best-bg)] text-[var(--signal-best)]'
+                              }`}
+                            >
+                              {member.role === 'owner' ? 'OWNER' : 'MOD'}
+                            </span>
+                          </div>
+                          {isOwner && member.role === 'mod' && (
+                            <button
+                              type="button"
+                              disabled={adminBusy}
+                              onClick={() => void runModAction('demote_mod', { targetHandle: member.handle })}
+                              className="inline-flex items-center gap-1 px-2.5 min-h-[44px] -my-1.5 rounded-lg text-xs font-semibold text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] cursor-pointer shrink-0"
+                            >
+                              <UserMinus size={14} weight="bold" />
+                              <span>{fi ? 'Poista' : 'Remove'}</span>
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-[var(--text-secondary)]">
+                    {fi ? 'Estetyt & jäähyllä' : 'Banned & Muted'}
+                  </div>
+                  {(roster?.restricted ?? []).length === 0 ? (
+                    <div className="text-xs text-[var(--text-muted)]">
+                      {fi ? 'Ei estettyjä tai jäähyllä olevia kuskeja.' : 'No banned or muted drivers.'}
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      {(roster?.restricted ?? []).map((entry) => (
+                        <div
+                          key={entry.handle}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold text-[var(--text-primary)] truncate">
+                              {entry.handle}
+                            </div>
+                            <div className="text-xs text-[var(--signal-danger)]">
+                              {entry.banned
+                                ? fi
+                                  ? 'Estetty pysyvästi'
+                                  : 'Permanently banned'
+                                : fi
+                                ? `Jäähy (${formatMuteRemaining(entry.mutedUntil, lang)})`
+                                : `Muted (${formatMuteRemaining(entry.mutedUntil, lang)})`}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={adminBusy}
+                            onClick={() =>
+                              void runModAction(entry.banned ? 'unban_user' : 'unmute_user', {
+                                targetHandle: entry.handle,
+                              })
+                            }
+                            className="px-2.5 min-h-[44px] -my-1.5 rounded-lg text-xs font-bold text-[var(--signal-best)] hover:bg-[var(--bg-subtle)] cursor-pointer shrink-0"
+                          >
+                            {entry.banned
+                              ? fi
+                                ? 'Poista esto'
+                                : 'Unban'
+                              : fi
+                              ? 'Poista jäähy'
+                              : 'Unmute'}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -795,6 +1094,10 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
       {/* Scrollable Message Stream (oldest at top -> newest at bottom) */}
       <div
         ref={listRef}
+        onScroll={() => {
+          resetSwipe();
+          if (reactorsPopover) setReactorsPopover(null);
+        }}
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 space-y-2.5"
         aria-label={fi ? 'Keskusteluviestit' : 'Lounge messages'}
       >
@@ -826,12 +1129,61 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
             const isPending = msg.id < 0;
             const canModThis = !isPending && !msg.isMine && canModerateTarget(msg.chatRole);
             const modMenuOpen = openModMsgId === msg.id;
+            const pollTotalVotes = msg.poll
+              ? Object.values(msg.poll.counts).reduce((sum, n) => sum + n, 0)
+              : 0;
 
             return (
               <article
-                key={msg.id}
+                key={msg.clientUid ?? msg.id}
+                onPointerDown={(e) => {
+                  if (
+                    isPending ||
+                    e.pointerType !== 'touch' ||
+                    (e.target as HTMLElement).closest('button, a, input, textarea')
+                  ) {
+                    return;
+                  }
+                  const el = e.currentTarget;
+                  el.style.transition = 'none';
+                  swipeRef.current = {
+                    id: msg.id,
+                    handle: msg.handle,
+                    body: msg.body,
+                    x: e.clientX,
+                    y: e.clientY,
+                    dx: 0,
+                    moved: false,
+                    el,
+                  };
+                }}
+                onPointerMove={(e) => {
+                  const s = swipeRef.current;
+                  if (!s || s.id !== msg.id) return;
+                  const dx = e.clientX - s.x;
+                  const dy = e.clientY - s.y;
+                  if (Math.abs(dy) > 14) {
+                    resetSwipe();
+                    return;
+                  }
+                  if (!s.moved && dx < 12) return;
+                  s.moved = true;
+                  s.dx = Math.max(0, Math.min(dx, 80));
+                  if (s.el) s.el.style.transform = `translateX(${s.dx}px)`;
+                }}
+                onPointerUp={() => {
+                  const s = swipeRef.current;
+                  if (!s || s.id !== msg.id) return;
+                  const trigger = s.moved && s.dx > 55;
+                  resetSwipe();
+                  if (trigger) {
+                    if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(8);
+                    startReply(msg);
+                  }
+                }}
+                onPointerCancel={resetSwipe}
                 className={`p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2 transition-opacity ${
-                  isPending ? 'opacity-70' : ''
+                  isPending ? 'opacity-75' : ''
                 }`}
               >
                 {/* Author row */}
@@ -881,15 +1233,97 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                     </div>
                   </button>
 
-                  <span className="font-telemetry text-xs text-[var(--text-muted)] shrink-0">
-                    {isPending ? (fi ? 'Lähetetään...' : 'Sending...') : formatChatTime(msg.createdAt, lang)}
+                  <span className="font-telemetry text-xs text-[var(--text-muted)] shrink-0 inline-flex items-center gap-1">
+                    {msg.outboxState === 'waiting' && (
+                      <WifiSlash size={13} className="text-[var(--signal-warn)]" />
+                    )}
+                    <span>
+                      {msg.outboxState === 'sending'
+                        ? fi
+                          ? 'Lähetetään...'
+                          : 'Sending...'
+                        : msg.outboxState === 'waiting'
+                        ? fi
+                          ? 'Odottaa yhteyttä'
+                          : 'Queued'
+                        : msg.outboxState === 'failed'
+                        ? fi
+                          ? 'Epäonnistui'
+                          : 'Failed'
+                        : formatChatTime(msg.createdAt, lang)}
+                    </span>
                   </span>
                 </div>
 
-                {/* Message text */}
-                <p className="text-sm text-[var(--text-primary)] leading-relaxed break-words whitespace-pre-wrap">
-                  {msg.body}
-                </p>
+                {/* Quoted reply reference */}
+                {msg.replyTo && (
+                  <div className="pl-2.5 py-1 border-l-2 border-[var(--accent-primary)] bg-[var(--bg-surface)] rounded-r-lg text-xs text-[var(--text-secondary)] space-y-0.5">
+                    <div className="font-bold text-[var(--accent-text)] truncate">
+                      ↩ {msg.replyTo.handle}
+                    </div>
+                    <div className="truncate">{msg.replyTo.body}</div>
+                  </div>
+                )}
+
+                {/* Message text (skip duplicate text when message is a pure poll) */}
+                {(!msg.poll || msg.body !== msg.poll.question) && (
+                  <p className="text-sm text-[var(--text-primary)] leading-relaxed break-words whitespace-pre-wrap">
+                    {msg.body}
+                  </p>
+                )}
+
+                {/* Live Interactive Poll Card */}
+                {msg.poll && (
+                  <div className="p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
+                        <ChartBar size={14} weight="duotone" className="text-[var(--accent-text)] shrink-0" />
+                        <span>{msg.poll.question}</span>
+                      </div>
+                      <span className="font-telemetry text-xs text-[var(--text-muted)] shrink-0">
+                        {pollTotalVotes} {fi ? (pollTotalVotes === 1 ? 'ääni' : 'ääntä') : pollTotalVotes === 1 ? 'vote' : 'votes'}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {msg.poll.options.map((opt, idx) => {
+                        const votes = msg.poll!.counts[String(idx)] ?? 0;
+                        const pct = pollTotalVotes > 0 ? Math.round((votes / pollTotalVotes) * 100) : 0;
+                        const picked = msg.poll!.myVote === idx;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => void handleVotePoll(msg, idx)}
+                            aria-pressed={picked}
+                            className={`relative w-full min-h-[44px] px-3 py-2 rounded-lg border text-left overflow-hidden transition-colors cursor-pointer ${
+                              picked
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-faint)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)]'
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="absolute inset-y-0 left-0 bg-[var(--accent-primary-soft)] transition-all duration-300"
+                              style={{ width: `${pct}%` }}
+                            />
+                            <span className="relative flex items-center justify-between gap-2 text-xs">
+                              <span className="font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5 min-w-0">
+                                {picked && (
+                                  <Check size={13} weight="bold" className="text-[var(--accent-text)] shrink-0" />
+                                )}
+                                <span className="truncate">{opt}</span>
+                              </span>
+                              <span className="font-telemetry font-bold text-[var(--text-secondary)] shrink-0">
+                                {pct}%
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Attached station price card */}
                 {msg.stationId && msg.stationName && msg.stationPrice !== null && (
@@ -917,87 +1351,174 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                   </button>
                 )}
 
-                {/* Reactions + Moderation actions */}
-                <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
-                  <div className="flex items-center gap-1">
-                    {CHAT_EMOJIS.map((emoji) => {
-                      const count = msg.reactions[emoji] ?? 0;
-                      const active = msg.myReactions.includes(emoji);
-                      return (
-                        <button
-                          key={emoji}
-                          type="button"
-                          disabled={isPending}
-                          onClick={() => void handleToggleReaction(msg, emoji)}
-                          aria-pressed={active}
-                          aria-label={`${emoji} (${count})`}
-                          className={`inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs font-telemetry font-bold border transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)]'
-                              : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
-                          }`}
-                        >
-                          <span aria-hidden="true">{emoji}</span>
-                          {count > 0 && <span>{count}</span>}
-                        </button>
-                      );
-                    })}
+                {/* Outbox retry / discard controls for offline or failed messages */}
+                {isPending && msg.clientUid && (msg.outboxState === 'waiting' || msg.outboxState === 'failed') && (
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOutbox((prev) =>
+                          prev.map((i) => (i.clientUid === msg.clientUid ? { ...i, state: 'waiting' } : i))
+                        );
+                        outboxRetryRef.current = 0;
+                        void flushOutbox();
+                      }}
+                      className="px-2.5 min-h-[44px] rounded-lg text-xs font-bold bg-[var(--accent-primary-soft)] text-[var(--accent-text)] cursor-pointer"
+                    >
+                      {fi ? 'Yritä uudelleen' : 'Retry'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOutbox((prev) => prev.filter((i) => i.clientUid !== msg.clientUid))
+                      }
+                      className="px-2.5 min-h-[44px] rounded-lg text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--signal-danger)] cursor-pointer"
+                    >
+                      {fi ? 'Poista' : 'Discard'}
+                    </button>
                   </div>
+                )}
 
-                  <div className="flex items-center gap-1">
-                    {msg.isMine ? (
-                      <button
-                        type="button"
-                        disabled={isPending || busyId === msg.id}
-                        onClick={() => void handleDeleteOwn(msg)}
-                        aria-label={fi ? 'Poista viesti' : 'Delete message'}
-                        className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
-                      >
-                        <Trash size={15} weight="bold" />
-                      </button>
-                    ) : canModThis ? (
-                      <>
+                {/* Reactions + Reply / Moderation actions */}
+                {!isPending && (
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                    <div className="flex items-center gap-1">
+                      {CHAT_EMOJIS.map((emoji) => {
+                        const count = msg.reactions[emoji] ?? 0;
+                        const active = msg.myReactions.includes(emoji);
+                        const users = msg.reactionUsers?.[emoji] ?? [];
+                        return (
+                          <button
+                            key={emoji}
+                            type="button"
+                            title={users.length > 0 ? users.join(', ') : undefined}
+                            onPointerDown={(e) => {
+                              if (e.pointerType !== 'touch' || users.length === 0) return;
+                              const timer = window.setTimeout(() => {
+                                reactHoldRef.current = { timer: 0, fired: true };
+                                if (navigator.vibrate) navigator.vibrate(12);
+                                setReactorsPopover({ msgId: msg.id, emoji, handles: users });
+                              }, 420);
+                              reactHoldRef.current = { timer, fired: false };
+                            }}
+                            onPointerUp={() => {
+                              if (reactHoldRef.current?.timer) {
+                                window.clearTimeout(reactHoldRef.current.timer);
+                              }
+                            }}
+                            onPointerCancel={() => {
+                              if (reactHoldRef.current?.timer) {
+                                window.clearTimeout(reactHoldRef.current.timer);
+                              }
+                              reactHoldRef.current = null;
+                            }}
+                            onClick={() => {
+                              if (reactHoldRef.current?.fired) {
+                                reactHoldRef.current = null;
+                                return;
+                              }
+                              void handleToggleReaction(msg, emoji);
+                            }}
+                            aria-pressed={active}
+                            aria-label={`${emoji} (${count})`}
+                            className={`inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs font-telemetry font-bold border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)]'
+                                : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            <span aria-hidden="true">{emoji}</span>
+                            {count > 0 && <span>{count}</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      {canPost && (
                         <button
                           type="button"
-                          disabled={adminBusy}
-                          onClick={() => void runModAction('delete_message', { messageId: msg.id })}
-                          title={fi ? 'Poista viesti' : 'Delete message'}
+                          onClick={() => startReply(msg)}
+                          title={fi ? 'Vastaa viestiin' : 'Reply to message'}
+                          aria-label={fi ? 'Vastaa viestiin' : 'Reply to message'}
+                          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+                        >
+                          <ArrowBendUpLeft size={15} weight="bold" />
+                        </button>
+                      )}
+
+                      {msg.isMine ? (
+                        <button
+                          type="button"
+                          disabled={busyId === msg.id}
+                          onClick={() => void handleDeleteOwn(msg)}
                           aria-label={fi ? 'Poista viesti' : 'Delete message'}
                           className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
                         >
                           <Trash size={15} weight="bold" />
                         </button>
+                      ) : canModThis ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={adminBusy}
+                            onClick={() => void runModAction('delete_message', { messageId: msg.id })}
+                            title={fi ? 'Poista viesti' : 'Delete message'}
+                            aria-label={fi ? 'Poista viesti' : 'Delete message'}
+                            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+                          >
+                            <Trash size={15} weight="bold" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-expanded={modMenuOpen}
+                            onClick={() => setOpenModMsgId((prev) => (prev === msg.id ? null : msg.id))}
+                            title={fi ? 'Moderointitoiminnot' : 'Moderation actions'}
+                            className={`inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                              modMenuOpen
+                                ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)]'
+                                : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            <ShieldStar size={14} weight="bold" />
+                            <span>{fi ? 'Hallitse' : 'Mod'}</span>
+                          </button>
+                        </>
+                      ) : account ? (
                         <button
                           type="button"
-                          aria-expanded={modMenuOpen}
-                          onClick={() => setOpenModMsgId((prev) => (prev === msg.id ? null : msg.id))}
-                          title={fi ? 'Moderointitoiminnot' : 'Moderation actions'}
-                          className={`inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                            modMenuOpen
-                              ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)]'
-                              : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
-                          }`}
+                          disabled={busyId === msg.id || isReported}
+                          onClick={() => void handleReport(msg)}
+                          title={fi ? 'Ilmianna viesti' : 'Report message'}
+                          aria-label={fi ? 'Ilmianna viesti' : 'Report message'}
+                          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-warn)] hover:bg-[var(--bg-subtle)] disabled:opacity-45 transition-colors cursor-pointer"
                         >
-                          <ShieldStar size={14} weight="bold" />
-                          <span>{fi ? 'Hallitse' : 'Mod'}</span>
+                          <Flag size={15} weight={isReported ? 'fill' : 'regular'} />
                         </button>
-                      </>
-                    ) : account ? (
-                      <button
-                        type="button"
-                        disabled={busyId === msg.id || isReported}
-                        onClick={() => void handleReport(msg)}
-                        title={fi ? 'Ilmianna viesti' : 'Report message'}
-                        aria-label={fi ? 'Ilmianna viesti' : 'Report message'}
-                        className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-warn)] hover:bg-[var(--bg-subtle)] disabled:opacity-45 transition-colors cursor-pointer"
-                      >
-                        <Flag size={15} weight={isReported ? 'fill' : 'regular'} />
-                      </button>
-                    ) : null}
+                      ) : null}
+                    </div>
                   </div>
-                </div>
+                )}
 
-                {/* Inline per-message Moderation Strip (Mute 1h/24h/7d, Ban, Promote/Demote Mod) */}
+                {/* Long-press Reaction "Who reacted" banner */}
+                {reactorsPopover && reactorsPopover.msgId === msg.id && (
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-strong)] text-xs">
+                    <span className="text-[var(--text-secondary)] truncate">
+                      <span className="mr-1.5">{reactorsPopover.emoji}</span>
+                      {reactorsPopover.handles.join(', ')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setReactorsPopover(null)}
+                      aria-label={fi ? 'Sulje' : 'Close'}
+                      className="inline-flex items-center justify-center w-8 h-8 -my-1 -mr-1 text-[var(--text-muted)] cursor-pointer shrink-0"
+                    >
+                      <X size={14} weight="bold" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Inline per-message Moderation Strip */}
                 {canModThis && modMenuOpen && (
                   <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap gap-1.5">
                     <button
@@ -1068,8 +1589,8 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
         <div ref={bottomRef} />
       </div>
 
-      {/* Bottom-Docked Composer */}
-      <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
+      {/* Bottom-Docked Composer + Emoji Tray + Poll Builder */}
+      <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 space-y-2">
         {feed && !feed.chatEnabled && !isStaff ? (
           <div className="px-3 py-2.5 rounded-xl bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-xs font-medium text-[var(--signal-warn)]">
             {fi
@@ -1109,93 +1630,257 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
               : `You are temporarily muted (${formatMuteRemaining(feed?.mutedUntil ?? null, lang)} left).`}
           </div>
         ) : (
-          <form onSubmit={handleSend} className="space-y-2">
-            {attached && (
-              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[var(--accent-primary-faint)] border border-[var(--accent-primary)] text-xs">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <GasPump size={15} weight="duotone" className="text-[var(--accent-text)] shrink-0" />
-                  <span className="font-semibold text-[var(--text-primary)] truncate">
-                    {attached.stationName}
-                  </span>
-                  <span className="font-telemetry font-bold text-[var(--accent-text)] shrink-0">
-                    {FUEL_LABELS[attached.fuelType].short} {formatPriceNum(attached.stationPrice, lang)} €/L
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setAttached(null)}
-                  aria-label={fi ? 'Poista asemaliite' : 'Remove attached station'}
-                  className="inline-flex items-center justify-center w-9 h-9 -my-1 -mr-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
-                >
-                  <X size={15} weight="bold" />
-                </button>
-              </div>
-            )}
-
-            {sendError && (
-              <p
-                role="alert"
-                className="px-3 py-2 rounded-xl bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-xs font-medium text-[var(--signal-danger)]"
-              >
-                {sendError}
-              </p>
-            )}
-
-            <label htmlFor="bt-lounge-input" className="sr-only">
-              {fi ? 'Kirjoita viesti Bensabaariin' : 'Write a message to the Driver Lounge'}
-            </label>
-            <textarea
-              id="bt-lounge-input"
-              rows={2}
-              maxLength={CHAT_MAX_LENGTH}
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                if (sendError) setSendError(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  void submitDraft();
-                }
-              }}
-              placeholder={fi ? 'Kirjoita viesti...' : 'Say something...'}
-              className="w-full px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] resize-none"
-            />
-
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                {closestPriced && !attached && (
+          <>
+            {/* Finnish-searchable Emoji Picker Tray */}
+            {emojiOpen && (
+              <div className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] space-y-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={emojiQuery}
+                    onChange={(e) => setEmojiQuery(e.target.value)}
+                    placeholder={fi ? 'Hae emojia (esim. bensa, auto, lumi)...' : 'Search emoji (e.g. fuel, car, fire)...'}
+                    className="flex-1 min-w-0 h-11 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                  />
                   <button
                     type="button"
-                    onClick={() => setAttached(closestPriced)}
-                    className="inline-flex items-center gap-1.5 px-2.5 min-h-[44px] rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors truncate"
+                    onClick={() => setEmojiOpen(false)}
+                    aria-label={fi ? 'Sulje emojivalitsin' : 'Close emoji picker'}
+                    className="inline-flex items-center justify-center w-11 h-11 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
                   >
-                    <GasPump size={14} weight="duotone" className="text-[var(--accent-text)] shrink-0" />
-                    <span className="truncate">
-                      {fi ? 'Liitä lähin hinta' : 'Attach nearby'}
-                    </span>
+                    <X size={16} weight="bold" />
                   </button>
-                )}
-                <span className="font-telemetry text-xs text-[var(--text-muted)] shrink-0">
-                  {draft.length}/{CHAT_MAX_LENGTH}
-                </span>
+                </div>
+                <div className="grid grid-cols-8 gap-1 max-h-32 overflow-y-auto">
+                  {filteredEmojis.map((entry) => (
+                    <button
+                      key={entry.emoji}
+                      type="button"
+                      title={fi ? entry.fi : entry.en}
+                      onClick={() => {
+                        setDraft((prev) => `${prev}${entry.emoji}`.slice(0, CHAT_MAX_LENGTH));
+                        inputRef.current?.focus();
+                      }}
+                      className="inline-flex items-center justify-center min-h-[44px] rounded-lg hover:bg-[var(--bg-subtle)] text-lg cursor-pointer"
+                    >
+                      {entry.emoji}
+                    </button>
+                  ))}
+                </div>
               </div>
+            )}
 
-              <button
-                type="submit"
-                disabled={sending || !draft.trim()}
-                className="inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] disabled:opacity-45 disabled:cursor-default transition-colors cursor-pointer shrink-0"
+            {/* Inline Live Poll Builder */}
+            {pollOpen && (
+              <form
+                onSubmit={submitPoll}
+                className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] space-y-2"
               >
-                <PaperPlaneRight size={15} weight="bold" />
-                <span>{sending ? (fi ? 'Lähetetään...' : 'Sending...') : fi ? 'Lähetä' : 'Send'}</span>
-              </button>
-            </div>
-          </form>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5">
+                    <ChartBar size={15} weight="duotone" className="text-[var(--accent-text)]" />
+                    <span>{fi ? 'Luo kysely' : 'Create poll'}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPollOpen(false)}
+                    aria-label={fi ? 'Sulje kysely' : 'Close poll builder'}
+                    className="inline-flex items-center justify-center w-10 h-10 -my-1 -mr-1 rounded-lg text-[var(--text-secondary)] cursor-pointer"
+                  >
+                    <X size={15} weight="bold" />
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={pollQuestion}
+                  onChange={(e) => setPollQuestion(e.target.value)}
+                  placeholder={fi ? 'Kysymys (esim. Nouseeko 95E10 keskiviikkona?)' : 'Question (e.g. Will 95E10 jump Wednesday?)'}
+                  className="w-full h-11 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                />
+                {pollOptions.map((opt, idx) => (
+                  <input
+                    key={idx}
+                    type="text"
+                    maxLength={60}
+                    value={opt}
+                    onChange={(e) =>
+                      setPollOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))
+                    }
+                    placeholder={fi ? `Vaihtoehto ${idx + 1}` : `Option ${idx + 1}`}
+                    className="w-full h-11 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                  />
+                ))}
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  {pollOptions.length < 4 ? (
+                    <button
+                      type="button"
+                      onClick={() => setPollOptions((prev) => [...prev, ''])}
+                      className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <Plus size={14} weight="bold" />
+                      <span>{fi ? 'Lisää vaihtoehto' : 'Add option'}</span>
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  <button
+                    type="submit"
+                    className="px-4 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] cursor-pointer"
+                  >
+                    {fi ? 'Julkaise kysely' : 'Post poll'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Main Composer Form */}
+            {!pollOpen && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submitDraft();
+                }}
+                className="space-y-2"
+              >
+                {replyTo && (
+                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[var(--bg-elevated)] border-l-2 border-[var(--accent-primary)] text-xs">
+                    <div className="min-w-0">
+                      <span className="font-bold text-[var(--accent-text)]">
+                        ↩ {replyTo.handle}:{' '}
+                      </span>
+                      <span className="text-[var(--text-secondary)] truncate">{replyTo.body}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setReplyTo(null)}
+                      aria-label={fi ? 'Peruuta vastaus' : 'Cancel reply'}
+                      className="inline-flex items-center justify-center w-9 h-9 -my-1 -mr-1 text-[var(--text-secondary)] cursor-pointer shrink-0"
+                    >
+                      <X size={14} weight="bold" />
+                    </button>
+                  </div>
+                )}
+
+                {attached && (
+                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[var(--accent-primary-faint)] border border-[var(--accent-primary)] text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <GasPump size={15} weight="duotone" className="text-[var(--accent-text)] shrink-0" />
+                      <span className="font-semibold text-[var(--text-primary)] truncate">
+                        {attached.stationName}
+                      </span>
+                      <span className="font-telemetry font-bold text-[var(--accent-text)] shrink-0">
+                        {FUEL_LABELS[attached.fuelType].short} {formatPriceNum(attached.stationPrice, lang)} €/L
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAttached(null)}
+                      aria-label={fi ? 'Poista asemaliite' : 'Remove attached station'}
+                      className="inline-flex items-center justify-center w-9 h-9 -my-1 -mr-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+                    >
+                      <X size={15} weight="bold" />
+                    </button>
+                  </div>
+                )}
+
+                {sendError && (
+                  <p
+                    role="alert"
+                    className="px-3 py-2 rounded-xl bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-xs font-medium text-[var(--signal-danger)]"
+                  >
+                    {sendError}
+                  </p>
+                )}
+
+                <label htmlFor="bt-lounge-input" className="sr-only">
+                  {fi ? 'Kirjoita viesti Bensabaariin' : 'Write a message to the Driver Lounge'}
+                </label>
+                <textarea
+                  ref={inputRef}
+                  id="bt-lounge-input"
+                  rows={2}
+                  maxLength={CHAT_MAX_LENGTH}
+                  value={draft}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    if (sendError) setSendError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      submitDraft();
+                    }
+                  }}
+                  placeholder={fi ? 'Kirjoita viesti...' : 'Say something...'}
+                  className="w-full px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] resize-none"
+                />
+
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmojiOpen((v) => !v);
+                        setPollOpen(false);
+                      }}
+                      aria-label={fi ? 'Emojit' : 'Emojis'}
+                      title={fi ? 'Hae emojia' : 'Emoji picker'}
+                      className={`inline-flex items-center justify-center w-11 h-11 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                        emojiOpen
+                          ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)]'
+                          : 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      <Smiley size={18} weight="duotone" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPollOpen(true);
+                        setEmojiOpen(false);
+                      }}
+                      aria-label={fi ? 'Luo kysely' : 'Create poll'}
+                      title={fi ? 'Luo kysely' : 'Create poll'}
+                      className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer shrink-0"
+                    >
+                      <ChartBar size={18} weight="duotone" />
+                    </button>
+
+                    {closestPriced && !attached && (
+                      <button
+                        type="button"
+                        onClick={() => setAttached(closestPriced)}
+                        aria-label={fi ? 'Liitä lähin hinta' : 'Attach nearby station price'}
+                        title={fi ? `Liitä ${closestPriced.stationName}` : `Attach ${closestPriced.stationName}`}
+                        className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--accent-text)] transition-colors cursor-pointer shrink-0"
+                      >
+                        <GasPump size={18} weight="duotone" />
+                      </button>
+                    )}
+
+                    <span className="font-telemetry text-xs text-[var(--text-muted)] pl-1 shrink-0">
+                      {draft.length}/{CHAT_MAX_LENGTH}
+                    </span>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={!draft.trim()}
+                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] disabled:opacity-45 disabled:cursor-default transition-colors cursor-pointer shrink-0"
+                  >
+                    <PaperPlaneRight size={15} weight="bold" />
+                    <span>{fi ? 'Lähetä' : 'Send'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
+          </>
         )}
       </div>
 
-      {/* First-visit Community Rules Popup (YouTube Live Chat style) */}
+      {/* First-visit Community Rules Popup */}
       {!rulesAccepted && (
         <div
           role="dialog"
