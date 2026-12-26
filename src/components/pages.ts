@@ -20,5 +20,6 @@ export const PAGES = {
   history: page(() => import('./StationHistoryCard').then((m) => m.StationHistoryCard)),
   suggestStation: page(() => import('./StationSuggestDialog').then((m) => m.StationSuggestDialog)),
   town: page(() => import('./TownPricesView').then((m) => m.TownPricesView)),
+  stationDetail: page(() => import('./StationDetailPanel').then((m) => m.StationDetailPanel)),
   celebration: page(() => import('./ConfettiBurst').then((m) => m.ConfettiBurst)),
 };

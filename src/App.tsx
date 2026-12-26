@@ -150,7 +150,6 @@ import { PhoneSheet } from './components/PhoneSheet';
 import { FuelTabs, PhoneTopBar } from './components/PhoneTopBar';
 import { TopPickHero } from './components/TopPickHero';
 import { StationCard } from './components/StationCard';
-import { StationDetailPanel } from './components/StationDetailPanel';
 import type {
   RouteSegmentFilter,
   RouteSortMode,
@@ -295,6 +294,7 @@ export function App() {
   const { tab: activeTab, stationId: selectedStationId, driverHandle, townSlug } = place;
   const driverReturnTabRef = useRef<ActiveTab>('ranks');
   const [suggestStationId, setSuggestStationId] = useState<string | null>(null);
+  const [mathBarOpen, setMathBarOpen] = useState(false);
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const layout = useLayout();
   const isWide = layout === 'wide';
@@ -2135,111 +2135,168 @@ export function App() {
 
             {hasWhatItNeeds && activeTab === 'map' && (
               <>
-                {/* Top Explore Mode Bar: Simple ("Just take me there") vs Pro ("Nerd telemetry") + Pure € / + Time */}
+                {/* Top Explore Mode Bar: Flat underline Simple/Pro + quiet summary pill with inline math drawer */}
                 {!activeRoute && (
-                  <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-2">
-                    <div
-                      role="group"
-                      aria-label={lang === 'fi' ? 'Näkymätila' : 'View mode'}
-                      className="inline-flex p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setExperienceMode('simple')}
-                        aria-pressed={experienceMode === 'simple'}
-                        className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                          experienceMode === 'simple'
-                            ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-sm)]'
-                            : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                        }`}
+                  <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+                    <div className="px-4 pt-1.5 wide:pt-0 relative flex items-center justify-between gap-2">
+                      <div
+                        role="group"
+                        aria-label={lang === 'fi' ? 'Näkymätila' : 'View mode'}
+                        className="flex items-center gap-4"
                       >
-                        <Lightning
-                          size={13}
-                          weight={experienceMode === 'simple' ? 'duotone' : 'regular'}
-                          className={
-                            experienceMode === 'simple' ? 'text-[var(--accent-text)]' : ''
-                          }
-                        />
-                        <span>{lang === 'fi' ? 'Helppo' : 'Simple'}</span>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExperienceMode('simple');
+                            setMathBarOpen(false);
+                          }}
+                          aria-pressed={experienceMode === 'simple'}
+                          className={`relative inline-flex items-center gap-1.5 min-h-[46px] wide:min-h-[40px] text-xs font-semibold transition-colors cursor-pointer ${
+                            experienceMode === 'simple'
+                              ? 'text-[var(--text-primary)]'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <Lightning
+                            size={14}
+                            weight={experienceMode === 'simple' ? 'duotone' : 'regular'}
+                            className={
+                              experienceMode === 'simple' ? 'text-[var(--accent-text)]' : ''
+                            }
+                          />
+                          <span>{lang === 'fi' ? 'Helppo' : 'Simple'}</span>
+                          {experienceMode === 'simple' && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[var(--accent-primary)]"
+                            />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setExperienceMode('pro')}
+                          aria-pressed={experienceMode === 'pro'}
+                          className={`relative inline-flex items-center gap-1.5 min-h-[46px] wide:min-h-[40px] text-xs font-semibold transition-colors cursor-pointer ${
+                            experienceMode === 'pro'
+                              ? 'text-[var(--text-primary)]'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <PhosphorSliders
+                            size={14}
+                            weight={experienceMode === 'pro' ? 'duotone' : 'regular'}
+                            className={
+                              experienceMode === 'pro' ? 'text-[var(--accent-text)]' : ''
+                            }
+                          />
+                          <span>{lang === 'fi' ? 'Tarkka' : 'Pro'}</span>
+                          {experienceMode === 'pro' && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[var(--accent-primary)]"
+                            />
+                          )}
+                        </button>
+                      </div>
 
                       <button
                         type="button"
-                        onClick={() => setExperienceMode('pro')}
-                        aria-pressed={experienceMode === 'pro'}
-                        className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                          experienceMode === 'pro'
-                            ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-sm)]'
-                            : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        <PhosphorSliders
-                          size={13}
-                          weight={experienceMode === 'pro' ? 'duotone' : 'regular'}
-                          className={
-                            experienceMode === 'pro' ? 'text-[var(--accent-text)]' : ''
-                          }
-                        />
-                        <span>{lang === 'fi' ? 'Tarkka' : 'Pro'}</span>
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setFillScale((s) => (s === 'full' ? 'half' : 'full'))}
+                        onClick={() => setMathBarOpen((v) => !v)}
+                        aria-expanded={mathBarOpen}
                         title={
                           lang === 'fi'
-                            ? 'Vaihda täyden ja puolikkaan tankin välillä (vaikuttaa kiertotien kannattavuuteen)'
-                            : 'Toggle full vs half tank (recalculates whether driving further is worth it)'
+                            ? 'Säädä tankkausmäärää ja kiertotien laskentaa'
+                            : 'Adjust fill size and detour math'
                         }
-                        className={`inline-flex items-center gap-1 px-2 h-7 rounded-lg text-[12px] font-telemetry font-semibold border transition-colors cursor-pointer ${
-                          fillScale === 'half'
-                            ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)]/40 text-[var(--accent-text)]'
-                            : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        className={`inline-flex items-center gap-1.5 px-2.5 min-h-[46px] wide:min-h-[36px] rounded-lg text-xs font-telemetry font-semibold transition-colors cursor-pointer shrink-0 ${
+                          fillScale === 'half' || !pureWalletMath || mathBarOpen
+                            ? 'text-[var(--accent-text)] hover:bg-[var(--bg-elevated)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
                         }`}
                       >
                         <span>
-                          {fillScale === 'full'
-                            ? lang === 'fi'
-                              ? `Täysi (${effectiveCar.typicalFillLiters}L)`
-                              : `Full (${effectiveCar.typicalFillLiters}L)`
-                            : lang === 'fi'
-                            ? `Puoli (${effectiveCar.typicalFillLiters}L)`
-                            : `Half (${effectiveCar.typicalFillLiters}L)`}
+                          {experienceMode === 'simple' && fillScale === 'full' && pureWalletMath
+                            ? `${effectiveCar.typicalFillLiters} L`
+                            : `${effectiveCar.typicalFillLiters} L · ${
+                                pureWalletMath ? '€' : lang === 'fi' ? '+Aika' : '+Time'
+                              }`}
                         </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleTogglePureWallet}
-                        title={
-                          lang === 'fi'
-                            ? 'Pelkkä € laskee tankkauksen + edestakaisen ajon bensan. + Aika lisää myös ajoajan arvon Autotallista.'
-                            : 'Pure € counts fuel bill + gas burned driving there & back. + Time also adds your drive-time rate from Garage.'
-                        }
-                        className={`inline-flex items-center gap-1 px-2 h-7 rounded-lg text-[12px] font-semibold border transition-colors cursor-pointer shrink-0 ${
-                          pureWalletMath
-                            ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                            : 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)]/40 text-[var(--accent-text)]'
-                        }`}
-                      >
-                        {pureWalletMath ? (
-                          <CurrencyEur size={12} weight="bold" />
-                        ) : (
-                          <Clock size={12} weight="bold" />
-                        )}
-                        <span>
-                          {pureWalletMath
-                            ? lang === 'fi'
-                              ? 'Kulut'
-                              : 'Fuel'
-                            : lang === 'fi'
-                            ? '+ Aika'
-                            : '+ Time'}
-                        </span>
+                        <CaretRight
+                          size={12}
+                          weight="bold"
+                          className={`transition-transform duration-150 ${
+                            mathBarOpen ? '-rotate-90' : 'rotate-90'
+                          }`}
+                        />
                       </button>
                     </div>
+
+                    {mathBarOpen && (
+                      <div className="px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-[var(--text-secondary)]">
+                            {lang === 'fi' ? 'Tankkausmäärä' : 'Fill size'}
+                          </span>
+                          <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                            {(
+                              [
+                                { id: 'full', label: lang === 'fi' ? `Täysi (${activeCar.typicalFillLiters} L)` : `Full (${activeCar.typicalFillLiters} L)` },
+                                { id: 'half', label: lang === 'fi' ? `Puoli (${Math.max(10, Math.round(activeCar.typicalFillLiters / 2))} L)` : `Half (${Math.max(10, Math.round(activeCar.typicalFillLiters / 2))} L)` },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                aria-pressed={fillScale === opt.id}
+                                onClick={() => setFillScale(opt.id)}
+                                className={`px-2.5 min-h-[44px] wide:min-h-[32px] rounded-md text-xs font-telemetry font-semibold transition-colors cursor-pointer ${
+                                  fillScale === opt.id
+                                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                                    : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-[var(--text-secondary)]">
+                            {lang === 'fi' ? 'Kiertotiekulut' : 'Detour math'}
+                          </span>
+                          <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                            <button
+                              type="button"
+                              aria-pressed={pureWalletMath}
+                              onClick={() => !pureWalletMath && handleTogglePureWallet()}
+                              className={`inline-flex items-center gap-1 px-2.5 min-h-[44px] wide:min-h-[32px] rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                                pureWalletMath
+                                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                                  : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              <CurrencyEur size={13} weight="bold" />
+                              <span>{lang === 'fi' ? 'Vain bensa' : 'Fuel only'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              aria-pressed={!pureWalletMath}
+                              onClick={() => pureWalletMath && handleTogglePureWallet()}
+                              className={`inline-flex items-center gap-1 px-2.5 min-h-[44px] wide:min-h-[32px] rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                                !pureWalletMath
+                                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                                  : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              <Clock size={13} weight="bold" />
+                              <span>{lang === 'fi' ? '+ Ajoaika' : '+ Drive time'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -3220,35 +3277,36 @@ export function App() {
                 : ''
             }
           >
-            <StationDetailPanel
-              key={selectedStation.station.id}
-              item={selectedStation}
-              car={effectiveCar}
-              routeMode={Boolean(activeRoute)}
-              navApp={navApp}
-              isFavorite={favoriteStationIds.includes(selectedStation.station.id)}
-              mayor={
-                liveMayors &&
-                getStationMayor(
-                  liveMayors[selectedStation.station.id],
-                  driverStats.stationUpdateCounts[selectedStation.station.id] ?? 0
-                )
-              }
-              isSignedIn={account !== null}
-              isOwnPrice={
-                account !== null &&
-                driverStats.ownReportIds.includes(selectedStation.priceEntry?.reportId ?? -1)
-              }
+            <LazyTab
+              page={PAGES.stationDetail}
               lang={lang}
-              t={t}
-              onClose={() => go({ stationId: null })}
-              onToggleFavorite={handleToggleFavorite}
-              onShareDeal={(st) => void handleShareDeal(st)}
-              onQuickLogFillUp={handleQuickLogFillUp}
-              onSelectFuelType={setFuelType}
-              onToggleStationPerk={handleToggleStationPerk}
-              onOpenReport={openReportFlow}
-              onSuggestStation={(id) => setSuggestStationId(id)}
+              props={{
+                item: selectedStation,
+                car: effectiveCar,
+                routeMode: Boolean(activeRoute),
+                navApp,
+                isFavorite: favoriteStationIds.includes(selectedStation.station.id),
+                mayor:
+                  liveMayors &&
+                  getStationMayor(
+                    liveMayors[selectedStation.station.id],
+                    driverStats.stationUpdateCounts[selectedStation.station.id] ?? 0
+                  ),
+                isSignedIn: account !== null,
+                isOwnPrice:
+                  account !== null &&
+                  driverStats.ownReportIds.includes(selectedStation.priceEntry?.reportId ?? -1),
+                lang,
+                t,
+                onClose: () => go({ stationId: null }),
+                onToggleFavorite: handleToggleFavorite,
+                onShareDeal: (st) => void handleShareDeal(st),
+                onQuickLogFillUp: handleQuickLogFillUp,
+                onSelectFuelType: setFuelType,
+                onToggleStationPerk: handleToggleStationPerk,
+                onOpenReport: openReportFlow,
+                onSuggestStation: (id) => setSuggestStationId(id),
+              }}
             />
           </PhoneSheet>
         )}
