@@ -16,6 +16,7 @@ import type { DriverStats, LeaderboardDriver, LiveStationMayorRecord } from '../
 import { sentFillUpId, type SavedGarage } from '../engine/garage';
 import { applyPriceChanges, type LivePrices, type PriceChange } from '../engine/livePrices';
 import type { ReporterModerationRecord } from '../engine/moderation';
+import type { CheckPricesResult, PriceCheckRequest } from '../engine/priceCheck';
 import type { ReportedPrice } from '../engine/priceHistory';
 import { fetchAllRows } from './paging';
 import { supabase } from './supabaseClient';
@@ -53,6 +54,8 @@ interface StationPriceRow {
   gps_verified: boolean;
   source: PriceEntry['source'];
   updated_at: string;
+  checked_at?: string | null;
+  status?: 'ok' | 'disputed' | null;
 }
 
 /** Not a list of names: asking for a column that the server lacks would cost all prices. */
@@ -66,6 +69,8 @@ function rowToPriceChange(row: StationPriceRow): PriceChange {
       price: Number(row.price),
       previousPrice: Number(row.previous_price),
       updatedAt: row.updated_at,
+      checkedAt: row.checked_at ?? row.updated_at,
+      status: row.status === 'disputed' ? 'disputed' : 'ok',
       reportId: row.report_id ?? null,
       confirmations: row.confirmations,
       flags: row.flags,
@@ -582,7 +587,9 @@ export async function saveAvatar(userId: string, image: Blob | null): Promise<st
 // Reports, votes and services: the server decides, the app only shows what it answered
 // ---------------------------------------------------------------------------------------------
 
-export type ServerAnswer<T> = ({ ok: true } & T) | { ok: false; error: string };
+export type ServerAnswer<T> =
+  | ({ ok: true } & T)
+  | { ok: false; error: string; restricted_until?: string };
 
 async function callServer<T>(name: string, args: Record<string, unknown>): Promise<ServerAnswer<T>> {
   const { data, error, status } = await db().rpc(name, args);
@@ -590,6 +597,15 @@ async function callServer<T>(name: string, args: Record<string, unknown>): Promi
   if (status === 0) return { ok: false, error: 'no_answer' };
   return { ok: false, error: status === 401 ? 'auth_required' : 'server_error' };
 }
+
+export const checkPrices = (req: PriceCheckRequest) =>
+  callServer<CheckPricesResult>('check_prices', {
+    p_station_id: req.stationId,
+    p_checks: req.checks,
+    p_at_station: req.atStation,
+    p_photo: req.photo,
+    ...(req.seenAt ? { p_seen_at: req.seenAt } : {}),
+  });
 
 export const submitPriceReport = (report: {
   stationId: string;

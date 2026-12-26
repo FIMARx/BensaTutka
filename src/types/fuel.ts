@@ -94,6 +94,10 @@ export interface PriceEntry {
   price: number;
   previousPrice: number;
   updatedAt: string; // ISO timestamp
+  /** Last time someone checked or confirmed this price; defaults to updatedAt on older backends. */
+  checkedAt?: string;
+  /** 'disputed' when multiple drivers called it wrong; defaults to 'ok' on older backends. */
+  status?: 'ok' | 'disputed';
   /** The report it came from; null for an earlier price that was brought back. It names no driver. */
   reportId: number | null;
   confirmations: number;

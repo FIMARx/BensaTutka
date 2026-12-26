@@ -57,6 +57,27 @@ const MESSAGES = new Map<string, { fi: string; en: string }>([
   ],
   ['no_updates', { fi: 'Syötä vähintään yksi hinta.', en: 'Enter at least one price.' }],
   [
+    'invalid_checks',
+    {
+      fi: 'Tarkistus ei ollut kelvollinen. Avaa asema uudelleen ja yritä toistamiseen.',
+      en: 'That price check was not valid. Reopen the station and try again.',
+    },
+  ],
+  [
+    'price_out_of_range',
+    {
+      fi: 'Hinta on hyväksytyn vaihteluvälin ulkopuolella. Tarkista luku.',
+      en: 'That price is outside the accepted range. Please check the number.',
+    },
+  ],
+  [
+    'too_late',
+    {
+      fi: 'Tarkistus odotti yhteyttä yli 30 minuuttia, joten sitä ei voitu enää lähettää.',
+      en: 'This check waited more than 30 minutes for a connection, so it could no longer be sent.',
+    },
+  ],
+  [
     'price_not_found',
     { fi: 'Tätä hintaa ei enää ole. Näytämme nyt uusimmat tiedot.', en: 'This price is gone. You now see the latest data.' },
   ],
