@@ -1,5 +1,11 @@
 import React, { useMemo } from 'react';
-import type { CarProfile, EvaluatedStation, LoyaltyWallet, StationBrand } from '../types/fuel';
+import {
+  FUEL_LABELS,
+  type CarProfile,
+  type EvaluatedStation,
+  type LoyaltyWallet,
+  type StationBrand,
+} from '../types/fuel';
 import { calculateAbcBonusCents, getEffectiveConsumption, nearbyLimitKm } from '../engine/fuelMath';
 import { carTitle } from '../engine/garageForms';
 import { formatDecimal, formatEur, formatPriceNum, type Language } from '../i18n/translations';
@@ -26,6 +32,52 @@ const CHAIN_GROUPS: Array<{ key: ChainGroupKey; badgeBrand: StationBrand; label:
   { key: 'ABC', badgeBrand: 'ABC', label: 'ABC' },
   { key: 'SEO', badgeBrand: 'SEO', label: 'SEO' },
 ];
+
+type PresetId = 's_group' | 'neste_plussa' | 'apps_only' | 'autoliitto';
+
+function detectActivePreset(wallet: LoyaltyWallet): PresetId | null {
+  const includeCashback = wallet.includeCashbackAndPoints !== false;
+  if (
+    includeCashback &&
+    wallet.abcMobileEnabled &&
+    !wallet.st1WayEnabled &&
+    !wallet.nesteAppEnabled &&
+    !wallet.kPlussaEnabled &&
+    !wallet.seoCardEnabled
+  ) {
+    return 's_group';
+  }
+  if (
+    includeCashback &&
+    wallet.nesteAppEnabled &&
+    wallet.kPlussaEnabled &&
+    !wallet.st1WayEnabled &&
+    !wallet.abcMobileEnabled &&
+    !wallet.seoCardEnabled
+  ) {
+    return 'neste_plussa';
+  }
+  if (
+    !includeCashback &&
+    wallet.st1WayEnabled &&
+    wallet.nesteAppEnabled &&
+    !wallet.abcMobileEnabled &&
+    !wallet.kPlussaEnabled &&
+    !wallet.seoCardEnabled
+  ) {
+    return 'apps_only';
+  }
+  if (
+    includeCashback &&
+    wallet.nesteAppEnabled &&
+    wallet.st1WayEnabled &&
+    wallet.kPlussaEnabled &&
+    wallet.abcMobileEnabled
+  ) {
+    return 'autoliitto';
+  }
+  return null;
+}
 
 export const DiscountsView: React.FC<DiscountsViewProps> = ({
   wallet,
@@ -56,12 +108,45 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
   const activeSt1Cents = wallet.st1WayEnabled ? wallet.st1WayCentsPerLiter : 0;
   const activeSeoCents = wallet.seoCardEnabled ? wallet.seoCentsPerLiter : 0;
 
-  const bestActiveCents = Math.max(activeSt1Cents, activeNesteCents, activeAbcCents, activeSeoCents);
+  const chainActiveCents: Record<ChainGroupKey, number> = {
+    Neste: activeNesteCents,
+    St1: activeSt1Cents,
+    ABC: activeAbcCents,
+    SEO: activeSeoCents,
+  };
+
+  const bestCardEntry = (
+    [
+      { label: 'St1 Way', cents: activeSt1Cents },
+      { label: fi ? 'Neste + Plussa' : 'Neste + Plussa', cents: activeNesteCents, onlyWhenBoth: true },
+      { label: 'Neste', cents: activeNesteCents },
+      { label: 'ABC S-Bonus', cents: activeAbcCents },
+      { label: 'SEO', cents: activeSeoCents },
+    ] as const
+  )
+    .filter((entry) =>
+      'onlyWhenBoth' in entry
+        ? wallet.nesteAppEnabled && includeCashback && wallet.kPlussaEnabled
+        : true
+    )
+    .sort((a, b) => b.cents - a.cents)[0];
+
+  const bestActiveCents = bestCardEntry?.cents ?? 0;
+  const bestCardName = bestActiveCents > 0 ? bestCardEntry.label : null;
   const annualSavingsEur = (annualLiters * bestActiveCents) / 100;
   const perFillSavingsEur = (car.typicalFillLiters * bestActiveCents) / 100;
 
-  // Live "cheapest verified station near you per chain" scoreboard
-  const chainBestNearby = useMemo(() => {
+  const anyCardEnabled =
+    wallet.st1WayEnabled ||
+    wallet.nesteAppEnabled ||
+    wallet.kPlussaEnabled ||
+    wallet.abcMobileEnabled ||
+    wallet.seoCardEnabled;
+
+  const activePreset = detectActivePreset(wallet);
+
+  // Live "cheapest verified station near you per chain" scoreboard + smart what-if insight
+  const chainComparison = useMemo(() => {
     const limitKm = nearbyLimitKm(nearbyEvaluated);
     const pool = nearbyEvaluated.filter(
       (e) => e.hasPrice && e.distanceKm <= limitKm && e.antiTroll.status !== 'suspected_troll'
@@ -83,15 +168,92 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
       }
     }
 
-    const foundPrices = Object.values(bestByGroup)
-      .filter((x): x is EvaluatedStation => Boolean(x))
-      .map((x) => x.effectivePrice);
-    const lowestPrice = foundPrices.length > 0 ? Math.min(...foundPrices) : Number.POSITIVE_INFINITY;
+    const ranked = (Object.entries(bestByGroup) as Array<[ChainGroupKey, EvaluatedStation | null]>)
+      .filter((entry): entry is [ChainGroupKey, EvaluatedStation] => entry[1] !== null)
+      .sort((a, b) => a[1].effectivePrice - b[1].effectivePrice);
 
-    return { bestByGroup, lowestPrice };
-  }, [nearbyEvaluated]);
+    const lowestPrice = ranked.length > 0 ? ranked[0][1].effectivePrice : Number.POSITIVE_INFINITY;
 
-  const applyPreset = (preset: 's_group' | 'neste_plussa' | 'apps_only' | 'autoliitto') => {
+    // Build an honest live insight from actual nearby prices
+    let insight: string | null = null;
+    if (ranked.length >= 1) {
+      const [winnerKey, winner] = ranked[0];
+
+      // Check if an unenabled loyalty card on a nearby priced chain would beat the current winner
+      const whatIfCandidates: Array<{
+        chain: ChainGroupKey;
+        cardLabelFi: string;
+        cardLabelEn: string;
+        projectedPrice: number;
+        gainCents: number;
+      }> = [];
+
+      const abcBest = bestByGroup.ABC;
+      if (abcBest && !wallet.abcMobileEnabled && includeCashback) {
+        const projected = Math.max(0.5, abcBest.pumpPrice - 0.04);
+        const gainCents = (winner.effectivePrice - projected) * 100;
+        if (gainCents >= 0.3) {
+          whatIfCandidates.push({
+            chain: 'ABC',
+            cardLabelFi: 'S-Bonuksella (4 %)',
+            cardLabelEn: 'S-Bonus (4%)',
+            projectedPrice: projected,
+            gainCents,
+          });
+        }
+      }
+
+      const st1Best = bestByGroup.St1;
+      if (st1Best && !wallet.st1WayEnabled) {
+        const projected = Math.max(0.5, st1Best.pumpPrice - 0.02);
+        const gainCents = (winner.effectivePrice - projected) * 100;
+        if (gainCents >= 0.3) {
+          whatIfCandidates.push({
+            chain: 'St1',
+            cardLabelFi: 'St1 Way -sovelluksella (-2 snt)',
+            cardLabelEn: 'St1 Way (-2 c)',
+            projectedPrice: projected,
+            gainCents,
+          });
+        }
+      }
+
+      const nesteBest = bestByGroup.Neste;
+      if (nesteBest && !wallet.nesteAppEnabled) {
+        const projected = Math.max(0.5, nesteBest.pumpPrice - 0.025);
+        const gainCents = (winner.effectivePrice - projected) * 100;
+        if (gainCents >= 0.3) {
+          whatIfCandidates.push({
+            chain: 'Neste',
+            cardLabelFi: 'Neste-apilla (-2,5 snt)',
+            cardLabelEn: 'Neste App (-2.5 c)',
+            projectedPrice: projected,
+            gainCents,
+          });
+        }
+      }
+
+      whatIfCandidates.sort((a, b) => b.gainCents - a.gainCents);
+      const topTip = whatIfCandidates[0];
+      if (topTip) {
+        insight = fi
+          ? `${topTip.cardLabelFi} ${topTip.chain} laskisi ${formatPriceNum(topTip.projectedPrice, lang)} €/L:aan — ${formatDecimal(topTip.gainCents, 1, lang)} snt/L halvempi kuin ${winnerKey}.`
+          : `With ${topTip.cardLabelEn}, ${topTip.chain} would drop to ${formatPriceNum(topTip.projectedPrice, lang)} €/L — ${formatDecimal(topTip.gainCents, 1, lang)} c/L below ${winnerKey}.`;
+      } else if (ranked.length >= 2) {
+        const [runnerUpKey, runnerUp] = ranked[1];
+        const marginCents = (runnerUp.effectivePrice - winner.effectivePrice) * 100;
+        if (marginCents >= 0.1) {
+          insight = fi
+            ? `${winnerKey} on nyt ${formatDecimal(marginCents, 1, lang)} snt/L halvempi kuin ${runnerUpKey} lähelläsi.`
+            : `${winnerKey} is currently ${formatDecimal(marginCents, 1, lang)} c/L cheaper than ${runnerUpKey} nearby.`;
+        }
+      }
+    }
+
+    return { bestByGroup, lowestPrice, insight };
+  }, [nearbyEvaluated, wallet.abcMobileEnabled, wallet.st1WayEnabled, wallet.nesteAppEnabled, includeCashback, fi, lang]);
+
+  const applyPreset = (preset: PresetId) => {
     if (preset === 's_group') {
       onChangeWallet({
         ...wallet,
@@ -142,12 +304,25 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
     }
   };
 
+  const clearAllCards = () => {
+    onChangeWallet({
+      ...wallet,
+      st1WayEnabled: false,
+      nesteAppEnabled: false,
+      kPlussaEnabled: false,
+      abcMobileEnabled: false,
+      seoCardEnabled: false,
+    });
+  };
+
+  const activeRowClass = 'bg-[var(--bg-elevated)]/40 border-l-2 border-l-[var(--signal-best)]';
+
   return (
     <div className="divide-y divide-[var(--border-subtle)]">
       {/* Header & Estimated Savings Metric + Annual Driving Selector */}
       <section className="px-4 py-4 space-y-3">
         <div className="flex items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-[17px] font-bold tracking-tight">
               {fi ? 'Kanta-asiakasedut' : 'Loyalty Discounts'}
             </h2>
@@ -164,9 +339,9 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
             <div className="font-telemetry text-[12px] text-[var(--text-secondary)] whitespace-nowrap mt-1">
               ~{formatEur(perFillSavingsEur, lang)} / {fi ? 'tankkaus' : 'fill'}
             </div>
-            {bestActiveCents > 0 && (
+            {bestCardName && (
               <div className="font-telemetry text-[12px] text-[var(--text-muted)] whitespace-nowrap">
-                {fi ? 'jopa' : 'up to'} -{formatDecimal(bestActiveCents, 1, lang)} {centsUnit}
+                {bestCardName} · -{formatDecimal(bestActiveCents, 1, lang)} {centsUnit}
               </div>
             )}
           </div>
@@ -175,8 +350,8 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
         {/* Editable Annual km/yr selector */}
         <div className="flex items-center justify-between gap-2">
           <div className="text-[12px] text-[var(--text-muted)] font-telemetry truncate">
-            {carTitle(car, lang)} · ~{annualLiters.toLocaleString(fi ? 'fi-FI' : 'en-US')} L/
-            {fi ? 'v' : 'yr'}
+            {carTitle(car, lang)} · {FUEL_LABELS[car.fuelType].short} · ~
+            {annualLiters.toLocaleString(fi ? 'fi-FI' : 'en-US')} L/{fi ? 'v' : 'yr'}
           </div>
           <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shrink-0">
             {ANNUAL_KM_OPTIONS.map((km) => (
@@ -185,7 +360,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                 type="button"
                 onClick={() => onChangeWallet({ ...wallet, annualKm: km })}
                 aria-pressed={annualKm === km}
-                className={`px-2 h-6 rounded-md text-[12px] font-bold font-telemetry cursor-pointer transition-colors ${
+                className={`px-2 h-7 rounded-md text-[12px] font-bold font-telemetry cursor-pointer transition-colors ${
                   annualKm === km
                     ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-sm)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -197,30 +372,54 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
           </div>
         </div>
 
-        {/* 1-Tap Finnish Driver Presets */}
-        <div className="flex flex-wrap gap-1.5">
-          {(
-            [
-              { id: 's_group', label: 'S-Ryhmä' },
-              { id: 'neste_plussa', label: 'K-Plussa + Neste' },
-              { id: 'apps_only', label: fi ? 'Vain sovellukset' : 'Apps only' },
-              { id: 'autoliitto', label: 'Autoliitto' },
-            ] as const
-          ).map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => applyPreset(preset.id)}
-              className="px-2.5 h-7 rounded-lg text-[12px] font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
-            >
-              {preset.label}
-            </button>
-          ))}
+        {/* Clean 2x2 Finnish Driver Presets + Clear action */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] font-semibold text-[var(--text-muted)]">
+              {fi ? 'Pikavalinnat' : 'Quick presets'}
+            </span>
+            {anyCardEnabled && (
+              <button
+                type="button"
+                onClick={clearAllCards}
+                className="text-[12px] font-semibold text-[var(--text-muted)] hover:text-[var(--signal-danger)] transition-colors cursor-pointer"
+              >
+                {fi ? 'Tyhjennä kortit' : 'Clear all'}
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(
+              [
+                { id: 's_group', label: 'S-Ryhmä' },
+                { id: 'neste_plussa', label: 'K-Plussa + Neste' },
+                { id: 'apps_only', label: fi ? 'Vain sovellukset' : 'Apps only' },
+                { id: 'autoliitto', label: 'Autoliitto' },
+              ] as const
+            ).map((preset) => {
+              const active = activePreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => applyPreset(preset.id)}
+                  className={`px-2.5 h-8 rounded-lg text-[12px] font-semibold border transition-colors cursor-pointer truncate ${
+                    active
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--accent-primary)]/70 shadow-[var(--shadow-sm)]'
+                      : 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-subtle)]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
       {/* Live "Cheapest Chain Near You Right Now" Comparison Strip */}
-      <section className="px-4 py-3.5 space-y-2">
+      <section className="px-4 py-3.5 space-y-2.5">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold text-[var(--text-secondary)]">
             {fi ? 'Halvin ketju lähelläsi juuri nyt' : 'Best net price near you now'}
@@ -232,16 +431,17 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
 
         <div className="grid grid-cols-4 gap-1.5">
           {CHAIN_GROUPS.map(({ key, badgeBrand, label }) => {
-            const best = chainBestNearby.bestByGroup[key];
+            const best = chainComparison.bestByGroup[key];
             const isWinner =
-              best !== null && Math.abs(best.effectivePrice - chainBestNearby.lowestPrice) < 0.0005;
+              best !== null && Math.abs(best.effectivePrice - chainComparison.lowestPrice) < 0.0005;
+            const activeCents = chainActiveCents[key];
             return (
               <button
                 key={key}
                 type="button"
                 disabled={!best}
                 onClick={() => best && onSelectStation(best.station.id)}
-                className={`flex flex-col items-center gap-1.5 px-1.5 py-2 rounded-xl border text-center transition-colors ${
+                className={`flex flex-col items-center gap-1 px-1.5 py-2 rounded-xl border text-center transition-colors ${
                   isWinner
                     ? 'bg-[var(--signal-best-bg)] border-[var(--signal-best)]/50 cursor-pointer'
                     : best
@@ -250,7 +450,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                 }`}
               >
                 <ChainBadge brand={badgeBrand} size="sm" />
-                <div className="font-telemetry text-[13px] font-extrabold leading-none text-[var(--text-primary)]">
+                <div className="font-telemetry text-[13px] font-extrabold leading-none text-[var(--text-primary)] mt-0.5">
                   {best ? formatPriceNum(best.effectivePrice, lang) : '—'}
                 </div>
                 <div
@@ -260,14 +460,25 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                 >
                   {isWinner ? (fi ? 'Halvin' : 'Lowest') : label}
                 </div>
+                {activeCents > 0 && best && (
+                  <div className="font-telemetry text-[12px] font-bold text-[var(--signal-best)] leading-none">
+                    -{formatDecimal(activeCents, 1, lang)}
+                  </div>
+                )}
               </button>
             );
           })}
         </div>
+
+        {chainComparison.insight && (
+          <p className="text-[12px] text-[var(--text-secondary)] leading-snug bg-[var(--bg-elevated)]/70 border border-[var(--border-subtle)] rounded-lg px-2.5 py-2">
+            {chainComparison.insight}
+          </p>
+        )}
       </section>
 
       {/* Instant Pump Discount vs Monthly Cashback Toggle */}
-      <section className="px-4 py-3 bg-[var(--bg-elevated)]/40">
+      <section className="px-4 py-3 bg-[var(--bg-elevated)]/30">
         <label className="flex items-center justify-between gap-3 cursor-pointer">
           <div className="min-w-0">
             <div className="text-xs font-semibold text-[var(--text-primary)]">
@@ -295,7 +506,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
 
       <form onSubmit={(e) => e.preventDefault()} className="divide-y divide-[var(--border-subtle)]">
         {/* St1 Way */}
-        <div className="px-4 py-3.5 space-y-3">
+        <div className={`px-4 py-3.5 space-y-3 transition-colors ${wallet.st1WayEnabled ? activeRowClass : ''}`}>
           <label className="flex items-center justify-between gap-3 cursor-pointer">
             <div className="flex items-center gap-3 min-w-0">
               <ChainBadge brand="St1" size="md" />
@@ -321,14 +532,27 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
           </label>
 
           {wallet.st1WayEnabled && (
-            <div className="pl-[60px]">
-              <div className="flex justify-between text-xs mb-1">
-                <label htmlFor="st1-cents" className="text-[var(--text-secondary)]">
+            <div className="space-y-2 pt-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="st1-cents" className="text-xs text-[var(--text-secondary)]">
                   {fi ? 'Sovellusalennus' : 'App / card discount'}
                 </label>
-                <span className="font-telemetry font-bold text-[var(--signal-best)]">
-                  -{formatDecimal(wallet.st1WayCentsPerLiter, 1, lang)} {centsUnit}
-                </span>
+                <div className="inline-flex gap-1">
+                  {[1.0, 1.5, 2.0, 2.5].map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => onChangeWallet({ ...wallet, st1WayCentsPerLiter: val })}
+                      className={`px-2 h-7 rounded-md font-telemetry text-[12px] font-bold border transition-colors cursor-pointer ${
+                        Math.abs(wallet.st1WayCentsPerLiter - val) < 0.05
+                          ? 'bg-[var(--bg-surface)] text-[var(--signal-best)] border-[var(--signal-best)]/50'
+                          : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      -{formatDecimal(val, 1, lang)}
+                    </button>
+                  ))}
+                </div>
               </div>
               <input
                 id="st1-cents"
@@ -349,8 +573,12 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
           )}
         </div>
 
-        {/* Neste App / Card + Independent Stackable K-Plussa */}
-        <div className="px-4 py-3.5 space-y-3">
+        {/* Neste App / Card + Clean Nested Stackable K-Plussa */}
+        <div
+          className={`px-4 py-3.5 space-y-3 transition-colors ${
+            wallet.nesteAppEnabled || (includeCashback && wallet.kPlussaEnabled) ? activeRowClass : ''
+          }`}
+        >
           <label className="flex items-center justify-between gap-3 cursor-pointer">
             <div className="flex items-center gap-3 min-w-0">
               <ChainBadge brand="Neste" size="md" />
@@ -376,14 +604,27 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
           </label>
 
           {wallet.nesteAppEnabled && (
-            <div className="pl-[60px]">
-              <div className="flex justify-between text-xs mb-1">
-                <label htmlFor="neste-cents" className="text-[var(--text-secondary)]">
+            <div className="space-y-2 pt-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="neste-cents" className="text-xs text-[var(--text-secondary)]">
                   {fi ? 'Jäsenalennus' : 'Member discount'}
                 </label>
-                <span className="font-telemetry font-bold text-[var(--signal-best)]">
-                  -{formatDecimal(wallet.nesteCentsPerLiter, 1, lang)} {centsUnit}
-                </span>
+                <div className="inline-flex gap-1">
+                  {[1.5, 2.1, 2.5, 3.0].map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => onChangeWallet({ ...wallet, nesteCentsPerLiter: val })}
+                      className={`px-2 h-7 rounded-md font-telemetry text-[12px] font-bold border transition-colors cursor-pointer ${
+                        Math.abs(wallet.nesteCentsPerLiter - val) < 0.05
+                          ? 'bg-[var(--bg-surface)] text-[var(--signal-best)] border-[var(--signal-best)]/50'
+                          : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      -{formatDecimal(val, 1, lang)}
+                    </button>
+                  ))}
+                </div>
               </div>
               <input
                 id="neste-cents"
@@ -403,21 +644,33 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
             </div>
           )}
 
+          {/* Clean Nested K-Plussa Sub-Card */}
           <div
-            className={`pl-[60px] pt-1.5 border-t border-[var(--border-subtle)]/60 ${
+            className={`rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2.5 ${
               !includeCashback ? 'opacity-50' : ''
             }`}
           >
             <label className="flex items-center justify-between gap-3 cursor-pointer">
-              <div>
-                <div className="text-xs font-semibold text-[var(--text-primary)]">
-                  {fi ? 'K-Plussa Nesteellä' : 'K-Plussa at Neste'}
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-[var(--text-primary)]">
+                    {fi ? 'K-Plussa Nesteellä' : 'K-Plussa at Neste'}
+                  </span>
+                  {includeCashback && wallet.kPlussaEnabled && (
+                    <span className="font-telemetry text-[12px] font-bold text-[var(--signal-best)]">
+                      +{formatDecimal(wallet.kPlussaCentsPerLiter, 1, lang)} {centsUnit}
+                    </span>
+                  )}
                 </div>
                 <div className="text-[12px] text-[var(--text-muted)]">
                   {!includeCashback
                     ? fi
                       ? 'Ohitettu (vain suorat alennukset)'
                       : 'Paused (instant discounts only)'
+                    : wallet.nesteAppEnabled && wallet.kPlussaEnabled
+                    ? fi
+                      ? `Yhdistyy Neste-appiin = yhteensä -${formatDecimal(activeNesteCents, 1, lang)} snt/L`
+                      : `Stacks with Neste App = -${formatDecimal(activeNesteCents, 1, lang)} c/L total`
                     : fi
                     ? `+${formatDecimal(wallet.kPlussaCentsPerLiter, 1, lang)} snt/L piste-etu (toimii myös yksin)`
                     : `+${formatDecimal(wallet.kPlussaCentsPerLiter, 1, lang)} c/L point value (stacks or standalone)`}
@@ -432,16 +685,18 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
           </div>
         </div>
 
-        {/* ABC-mobiili / S-Etukortti + Real Finnish Tankkausbonus (1–5 c/L + optional +0.5% Visa Maksutapaetu) */}
-        <div className={`px-4 py-3.5 space-y-3 ${!includeCashback ? 'opacity-55' : ''}`}>
+        {/* ABC-mobiili / S-Etukortti + Real Finnish Tankkausbonus */}
+        <div
+          className={`px-4 py-3.5 space-y-3 transition-colors ${
+            !includeCashback ? 'opacity-55' : wallet.abcMobileEnabled ? activeRowClass : ''
+          }`}
+        >
           <label className="flex items-center justify-between gap-3 cursor-pointer">
             <div className="flex items-center gap-3 min-w-0">
               <ChainBadge brand="ABC" size="md" />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold">
-                    {fi ? 'ABC-mobiili / S-Etukortti' : 'ABC-mobiili / S-Etukortti'}
-                  </span>
+                  <span className="text-sm font-semibold">ABC-mobiili / S-Etukortti</span>
                   {activeAbcCents > 0 && (
                     <span className="font-telemetry text-[12px] font-bold text-[var(--signal-best)]">
                       ≈ -{formatDecimal(activeAbcCents, 1, lang)} {centsUnit}
@@ -467,7 +722,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
           </label>
 
           {wallet.abcMobileEnabled && (
-            <div className="pl-[60px] space-y-3">
+            <div className="space-y-3 pt-0.5">
               <fieldset className="border-0 p-0">
                 <div className="flex items-center justify-between mb-1.5 gap-2">
                   <legend className="text-xs text-[var(--text-secondary)]">
@@ -508,7 +763,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                 </div>
               </fieldset>
 
-              {/* Single clean payment-method selector (no duplicate S-Bonus toggle!) */}
+              {/* Single clean payment-method selector */}
               <div className="space-y-1.5">
                 <div className="text-[12px] text-[var(--text-secondary)]">
                   {fi ? 'Maksutapa ABC:llä' : 'How you pay at ABC'}
@@ -561,8 +816,8 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
           )}
         </div>
 
-        {/* SEO Club Card + Slider */}
-        <div className="px-4 py-3.5 space-y-3">
+        {/* SEO Club Card + Quick Ticks & Slider */}
+        <div className={`px-4 py-3.5 space-y-3 transition-colors ${wallet.seoCardEnabled ? activeRowClass : ''}`}>
           <label className="flex items-center justify-between gap-3 cursor-pointer">
             <div className="flex items-center gap-3 min-w-0">
               <ChainBadge brand="SEO" size="md" />
@@ -590,14 +845,27 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
           </label>
 
           {wallet.seoCardEnabled && (
-            <div className="pl-[60px]">
-              <div className="flex justify-between text-xs mb-1">
-                <label htmlFor="seo-cents" className="text-[var(--text-secondary)]">
+            <div className="space-y-2 pt-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="seo-cents" className="text-xs text-[var(--text-secondary)]">
                   {fi ? 'Korttialennus' : 'Card discount'}
                 </label>
-                <span className="font-telemetry font-bold text-[var(--signal-best)]">
-                  -{formatDecimal(wallet.seoCentsPerLiter, 1, lang)} {centsUnit}
-                </span>
+                <div className="inline-flex gap-1">
+                  {[1.0, 1.5, 2.0, 2.5].map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => onChangeWallet({ ...wallet, seoCentsPerLiter: val })}
+                      className={`px-2 h-7 rounded-md font-telemetry text-[12px] font-bold border transition-colors cursor-pointer ${
+                        Math.abs(wallet.seoCentsPerLiter - val) < 0.05
+                          ? 'bg-[var(--bg-surface)] text-[var(--signal-best)] border-[var(--signal-best)]/50'
+                          : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      -{formatDecimal(val, 1, lang)}
+                    </button>
+                  ))}
+                </div>
               </div>
               <input
                 id="seo-cents"

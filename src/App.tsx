@@ -2172,8 +2172,8 @@ export function App() {
                         <span>
                           {pureWalletMath
                             ? lang === 'fi'
-                              ? 'Pelkkä €'
-                              : 'Pure €'
+                              ? 'Kulut'
+                              : 'Fuel'
                             : lang === 'fi'
                             ? '+ Aika'
                             : '+ Time'}
@@ -2854,6 +2854,7 @@ export function App() {
                   activeCarId: activeCar.id,
                   usualPrice: carFuelPrice,
                   countsTime: !pureWalletMath,
+                  onToggleCountsTime: handleTogglePureWallet,
                   isSignedIn: account !== null,
                   fillUpLogs: fillUps,
                   lang,

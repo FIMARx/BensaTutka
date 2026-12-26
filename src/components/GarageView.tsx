@@ -8,6 +8,7 @@ import { formatDecimal, formatEur, type Language } from '../i18n/translations';
 import { CarBrandBadge } from './CarBrandBadge';
 import { CarDialog, type CarDetails } from './CarDialog';
 import { FillUpSection } from './FillUpSection';
+import { ToggleSwitch } from './ToggleSwitch';
 
 interface GarageViewProps {
   cars: CarProfile[];
@@ -16,6 +17,7 @@ interface GarageViewProps {
   usualPrice: number;
   /** Whether the time spent driving counts when stations are compared */
   countsTime: boolean;
+  onToggleCountsTime?: () => void;
   isSignedIn: boolean;
   fillUpLogs: FillUpLog[];
   lang: Language;
@@ -32,6 +34,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
   activeCarId,
   usualPrice,
   countsTime,
+  onToggleCountsTime,
   isSignedIn,
   fillUpLogs,
   lang,
@@ -60,6 +63,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
   const estFillCostEur = activeCar.typicalFillLiters * usualPrice;
   const fullRangeKm = Math.round((activeCar.tankLiters / effectiveCons) * 100);
   const fillRangeKm = Math.round((activeCar.typicalFillLiters / effectiveCons) * 100);
+  const isFullTankFill = activeCar.typicalFillLiters >= activeCar.tankLiters;
   const costPer100KmEur = effectiveCons * usualPrice;
 
   // 10 km round-trip detour break-even math
@@ -67,6 +71,14 @@ export const GarageView: React.FC<GarageViewProps> = ({
   const detour10TimeEur = countsTime ? (10 / 54) * activeCar.hourlyTimeValueEur : 0;
   const detour10TotalEur = detour10FuelEur + detour10TimeEur;
   const breakEvenCentsPerLiter = (detour10TotalEur / activeCar.typicalFillLiters) * 100;
+
+  const halfFillLiters = Math.max(CAR_LIMITS.fill, Math.round(activeCar.tankLiters * 0.5));
+  const threeQuarterLiters = Math.max(CAR_LIMITS.fill, Math.round(activeCar.tankLiters * 0.75));
+  const fillPresets = [
+    { label: '½', liters: halfFillLiters },
+    { label: '¾', liters: threeQuarterLiters },
+    { label: fi ? 'Täysi' : 'Full', liters: activeCar.tankLiters },
+  ];
 
   return (
     <div className="divide-y divide-[var(--border-subtle)]">
@@ -183,16 +195,9 @@ export const GarageView: React.FC<GarageViewProps> = ({
       {/* Active Car Calibration + Fuel Grade + Season Mode */}
       <section className="px-4 py-4 space-y-4">
         <div className="space-y-2">
-          <div className="flex items-baseline justify-between gap-2">
-            <h3 className="text-sm font-bold truncate">{carTitle(activeCar, lang)}</h3>
-            <button
-              type="button"
-              onClick={() => setDialogFor(activeCar.id)}
-              className="text-[12px] font-semibold text-[var(--accent-text)] hover:underline cursor-pointer shrink-0"
-            >
-              {fi ? 'Muokkaa tietoja' : 'Edit specs'}
-            </button>
-          </div>
+          <h3 className="text-xs font-bold text-[var(--text-secondary)]">
+            {fi ? 'Polttoaine ja kulutus' : 'Fuel & calibration'}
+          </h3>
 
           {/* 1-Tap Editable Fuel Grade */}
           <div
@@ -218,15 +223,36 @@ export const GarageView: React.FC<GarageViewProps> = ({
           </div>
         </div>
 
-        {/* Typical fill-up */}
-        <div>
-          <div className="flex justify-between text-xs mb-1">
+        {/* Typical fill-up with 1-tap tank presets */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
             <label htmlFor="car-fill" className="text-[var(--text-secondary)]">
               {fi ? 'Tyypillinen tankkaus' : 'Typical fill-up'}
             </label>
-            <span className="font-telemetry font-bold">
-              {activeCar.typicalFillLiters} L / {activeCar.tankLiters} L
-            </span>
+            <div className="flex items-center gap-1.5">
+              <div className="inline-flex gap-1">
+                {fillPresets.map((preset) => {
+                  const selected = activeCar.typicalFillLiters === preset.liters;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => onUpdateCar({ ...activeCar, typicalFillLiters: preset.liters })}
+                      className={`px-2 h-6 rounded-md text-[12px] font-semibold border transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] border-[var(--accent-primary)]/50'
+                          : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="font-telemetry font-bold whitespace-nowrap">
+                {activeCar.typicalFillLiters} / {activeCar.tankLiters} L
+              </span>
+            </div>
           </div>
           <input
             id="car-fill"
@@ -248,10 +274,17 @@ export const GarageView: React.FC<GarageViewProps> = ({
             <label htmlFor="car-cons" className="text-[var(--text-secondary)]">
               {fi ? 'Kulutus' : 'Consumption'}
             </label>
-            <div className="flex items-center gap-1.5 font-telemetry font-bold">
-              <span>{formatDecimal(effectiveCons, 1, lang)} L/100 km</span>
-              {activeCar.winterMode && (
-                <span className="text-[12px] font-semibold text-[var(--signal-sky)]">(+12%)</span>
+            <div className="flex items-center gap-1.5 font-telemetry font-bold whitespace-nowrap">
+              {activeCar.winterMode ? (
+                <>
+                  <span className="text-[var(--text-muted)] font-semibold">
+                    {formatDecimal(activeCar.consumptionPer100km, 1, lang)} →
+                  </span>
+                  <span>{formatDecimal(effectiveCons, 1, lang)} L/100 km</span>
+                  <span className="text-[12px] font-semibold text-[var(--signal-sky)]">(+12%)</span>
+                </>
+              ) : (
+                <span>{formatDecimal(effectiveCons, 1, lang)} L/100 km</span>
               )}
             </div>
           </div>
@@ -299,43 +332,52 @@ export const GarageView: React.FC<GarageViewProps> = ({
           </div>
         </div>
 
-        {/* Driving time value */}
-        <div>
-          <div className="flex justify-between text-xs mb-1">
-            <label htmlFor="car-time" className="text-[var(--text-secondary)]">
-              {fi ? 'Ajoajan arvo' : 'Driving time value'}
-            </label>
-            <span className="font-telemetry font-bold">
-              {activeCar.hourlyTimeValueEur === 0
-                ? fi
-                  ? '0 €/h (vain bensa)'
-                  : '€0/h (fuel only)'
-                : fi
-                ? `${activeCar.hourlyTimeValueEur} €/h`
-                : `€${activeCar.hourlyTimeValueEur}/h`}
-            </span>
-          </div>
-          <input
-            id="car-time"
-            type="range"
-            min={0}
-            max={35}
-            step={1}
-            value={activeCar.hourlyTimeValueEur}
-            onChange={(e) =>
-              onUpdateCar({ ...activeCar, hourlyTimeValueEur: Number(e.target.value) })
-            }
-            className="bt-slider"
-          />
-          <p className="text-[12px] text-[var(--text-muted)] mt-1">
-            {countsTime
-              ? fi
-                ? 'Lasketaan mukaan, kun asemia vertaillaan. 0 €/h jättää ajan pois.'
-                : 'Counted when stations are compared. €0/h leaves the time out.'
-              : fi
-              ? 'Ei vaikuta nyt: asemalistan yläpuolella on valittuna "Pelkkä €".'
-              : 'Not in use now: "Pure €" is selected above the station list.'}
-          </p>
+        {/* Driving time value with direct ON/OFF switch */}
+        <div className="rounded-xl bg-[var(--bg-elevated)]/60 border border-[var(--border-subtle)] px-3 py-2.5 space-y-2">
+          <label className="flex items-center justify-between gap-3 cursor-pointer">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-[var(--text-primary)]">
+                  {fi ? 'Huomioi ajoajan arvo' : 'Count driving time'}
+                </span>
+                {countsTime && (
+                  <span className="font-telemetry text-xs font-bold text-[var(--accent-text)]">
+                    {fi ? `${activeCar.hourlyTimeValueEur} €/h` : `€${activeCar.hourlyTimeValueEur}/h`}
+                  </span>
+                )}
+              </div>
+              <div className="text-[12px] text-[var(--text-muted)]">
+                {countsTime
+                  ? fi
+                    ? 'Lisää kiertotien ajoajan hinnan asemien vertailuun'
+                    : 'Adds your detour driving time cost when ranking stations'
+                  : fi
+                  ? 'Pois päältä — vertaillaan vain tankkauksen ja ajon euroja'
+                  : 'Off — compares only fuel bill + detour fuel burn'}
+              </div>
+            </div>
+            {onToggleCountsTime && (
+              <ToggleSwitch checked={countsTime} onChange={() => onToggleCountsTime()} />
+            )}
+          </label>
+
+          {countsTime && (
+            <div className="pt-0.5">
+              <input
+                id="car-time"
+                aria-label={fi ? 'Ajoajan arvo (€/h)' : 'Driving time value (€/h)'}
+                type="range"
+                min={0}
+                max={35}
+                step={1}
+                value={activeCar.hourlyTimeValueEur}
+                onChange={(e) =>
+                  onUpdateCar({ ...activeCar, hourlyTimeValueEur: Number(e.target.value) })
+                }
+                className="bt-slider"
+              />
+            </div>
+          )}
         </div>
       </section>
 
@@ -370,8 +412,12 @@ export const GarageView: React.FC<GarageViewProps> = ({
             <div className="font-telemetry text-[15px] font-extrabold text-[var(--text-primary)] mt-0.5">
               ~{fullRangeKm} km
             </div>
-            <div className="text-[12px] font-telemetry text-[var(--text-muted)] mt-0.5">
-              {fillRangeKm} km / {activeCar.typicalFillLiters} L
+            <div className="text-[12px] font-telemetry text-[var(--text-muted)] mt-0.5 truncate">
+              {isFullTankFill
+                ? fi
+                  ? `Täysi (${activeCar.tankLiters} L)`
+                  : `Full (${activeCar.tankLiters} L)`
+                : `${fillRangeKm} km / ${activeCar.typicalFillLiters} L`}
             </div>
           </div>
 
