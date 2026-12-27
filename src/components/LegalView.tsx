@@ -70,10 +70,10 @@ export const LegalView: React.FC<LegalViewProps> = ({ doc, lang, onBack, onSwitc
                 ? 'BensaTutka (bensatutka.fi). Tietosuoja- ja tukiasioissa ota yhteyttä osoitteeseen '
                 : 'BensaTutka (bensatutka.fi). For privacy or support questions, contact '}
               <a
-                href="mailto:support@bensatutka.fi"
+                href="mailto:bensatutka@gmail.com"
                 className="font-semibold text-[var(--accent-text)] hover:underline"
               >
-                support@bensatutka.fi
+                bensatutka@gmail.com
               </a>{' '}
               {fi ? 'tai GitHub-repositorion kautta (' : 'or via GitHub ('}
               <a
