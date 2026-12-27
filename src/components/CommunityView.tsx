@@ -67,6 +67,7 @@ interface CommunityViewProps {
   onOpenDriverProfile?: (handle: string) => void;
   onOpenTown?: (slug: string) => void;
   onOpenLounge?: () => void;
+  hasUnreadLounge?: boolean;
   onSignIn: () => void;
 }
 
@@ -89,6 +90,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   onOpenDriverProfile,
   onOpenTown,
   onOpenLounge,
+  hasUnreadLounge = false,
   onSignIn,
 }) => {
   const fi = lang === 'fi';
@@ -222,10 +224,16 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               role="tab"
               aria-selected={false}
               onClick={onOpenLounge}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-bold border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="relative inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-bold border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               <ChatCircleDots size={15} weight="duotone" className="text-[var(--accent-text)]" />
               <span>{fi ? 'Bensabaari' : 'Lounge'}</span>
+              {hasUnreadLounge && (
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full bg-[var(--accent-primary)] shrink-0"
+                />
+              )}
             </button>
           </div>
         </div>

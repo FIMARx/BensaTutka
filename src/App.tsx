@@ -1823,12 +1823,53 @@ export function App() {
     showToast(detectedLang === 'fi' ? 'Asetukset palautettu' : 'Preferences reset');
   };
 
+  const [loungeUnread, setLoungeUnread] = useState(false);
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+
+  useEffect(() => {
+    if (activeTab === 'lounge') setLoungeUnread(false);
+  }, [activeTab]);
+
+  // Lazy unread indicator for Driver Lounge (0 kB startup cost; listens via Realtime pulse)
+  useEffect(() => {
+    let cancelled = false;
+    let unsub: (() => void) | null = null;
+    const readSeen = () => {
+      try {
+        return Number(localStorage.getItem('bensatutka:lounge-last-seen-id') || '0') || 0;
+      } catch {
+        return 0;
+      }
+    };
+    const timer = window.setTimeout(() => {
+      void import('./services/chatDb').then(async ({ fetchLatestChatMessageId, subscribeChatPulse }) => {
+        if (cancelled) return;
+        const latest = await fetchLatestChatMessageId();
+        if (cancelled) return;
+        const seen = readSeen();
+        if (latest && seen > 0 && latest > seen && activeTabRef.current !== 'lounge') {
+          setLoungeUnread(true);
+        }
+        unsub = subscribeChatPulse(({ latestMessageId }) => {
+          if (cancelled || activeTabRef.current === 'lounge') return;
+          if (latestMessageId > readSeen()) setLoungeUnread(true);
+        });
+      });
+    }, 2500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      unsub?.();
+    };
+  }, []);
+
   const navItems: Array<{ id: ActiveTab; label: string; Icon: PhosphorIcon; dot?: boolean }> = [
     { id: 'map', label: t.navExplore, Icon: GasPump },
     { id: 'route', label: t.navRoute, Icon: RoadHorizon, dot: Boolean(activeRoute) },
     { id: 'radar', label: t.navRadar, Icon: Gauge, dot: radarAnalysis.verdict === 'fill_now' },
     { id: 'ranks', label: t.navRanks, Icon: Trophy },
-    { id: 'lounge', label: t.navLounge, Icon: ChatCircleDots },
+    { id: 'lounge', label: t.navLounge, Icon: ChatCircleDots, dot: loungeUnread },
     { id: 'discounts', label: t.navDiscounts, Icon: SealPercent },
     { id: 'garage', label: t.navGarage, Icon: CarProfileIcon },
   ];
@@ -3052,6 +3093,7 @@ export function App() {
                     setPanelCollapsed(false);
                   },
                   onOpenLounge: () => openTab('lounge'),
+                  hasUnreadLounge: loungeUnread,
                   onSignIn: () => askToSignIn('general'),
                 }}
               />
@@ -3069,6 +3111,7 @@ export function App() {
                   onOpenLeague: () => openTab('ranks'),
                   onOpenDriverProfile: openDriverProfile,
                   onSelectStation: showStationOnMap,
+                  onSeenLatest: () => setLoungeUnread(false),
                   onSignIn: () => askToSignIn('general'),
                   onNotify: say,
                 }}
@@ -3482,6 +3525,7 @@ export function App() {
         <PhoneNav
           activeTab={activeTab}
           hasRoute={activeRoute !== null}
+          hasUnreadLounge={loungeUnread}
           lang={lang}
           t={t}
           onOpen={handlePhoneTab}

@@ -141,6 +141,9 @@ function rows(path, wantsOne) {
   if (path === '/rest/v1/rpc/station_price_history') {
     return [];
   }
+  if (path === '/rest/v1/chat_settings') {
+    return wantsOne ? { last_message_id: 2 } : [{ last_message_id: 2 }];
+  }
   if (path === '/rest/v1/rpc/list_chat_messages') {
     return {
       ok: true,
@@ -152,6 +155,14 @@ function rows(path, wantsOne) {
       emailVerified: true,
       reportsCount: 5,
       mutedUntil: null,
+      latestMessageId: 2,
+      pinnedMessage: {
+        id: 1,
+        handle: 'Test_driver_one',
+        chatRole: 'owner',
+        body: 'Muistakaa päivittää tiistain tolppahinnat!',
+        createdAt: new Date(Date.now() - 20 * 60_000).toISOString(),
+      },
       messages: [
         {
           id: 1,
@@ -169,7 +180,26 @@ function rows(path, wantsOne) {
           fuelType: '95E10',
           reactions: { '🔥': 3, '⛽': 2 },
           myReactions: ['🔥'],
-          createdAt: new Date(Date.now() - 8 * 60_000).toISOString(),
+          createdAt: new Date(Date.now() - 20 * 60_000).toISOString(),
+        },
+        {
+          id: 2,
+          handle: 'Matti',
+          avatarUrl: null,
+          leagueId: 3,
+          finlandRank: 4,
+          chatRole: 'user',
+          isAdmin: false,
+          isMine: false,
+          body: 'Kiitos @Test_driver_one kävin heti tankkaamassa!',
+          stationId: null,
+          stationName: null,
+          stationPrice: null,
+          fuelType: null,
+          replyTo: { id: 1, handle: 'Test_driver_one', body: 'Espoossa 95E10 taas alle 1,90 € tänään!' },
+          reactions: { '⛽': 1 },
+          myReactions: [],
+          createdAt: new Date(Date.now() - 5 * 60_000).toISOString(),
         },
       ],
     };

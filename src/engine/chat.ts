@@ -61,6 +61,14 @@ export interface ClientErrorRow {
   createdAt: string;
 }
 
+export interface ChatPinnedMessage {
+  id: number;
+  handle: string;
+  chatRole: ChatRole;
+  body: string;
+  createdAt: string;
+}
+
 export interface ChatFeedState {
   chatEnabled: boolean;
   onlineCount: number;
@@ -70,6 +78,8 @@ export interface ChatFeedState {
   emailVerified: boolean;
   reportsCount: number;
   mutedUntil: string | null;
+  pinnedMessage?: ChatPinnedMessage | null;
+  latestMessageId?: number;
   messages: ChatMessage[];
 }
 
@@ -205,4 +215,89 @@ export function describeChatError(code: string, lang: Language, mutedUntil?: str
 
 export function sanitizeChatDraft(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX_LENGTH);
+}
+
+export type ChatBodyToken =
+  | { kind: 'text'; text: string }
+  | { kind: 'mention'; handle: string };
+
+/** Splits message text into plain text and @handle mention tokens (no lookbehind — iOS 15.4 safe). */
+export function splitMessageMentions(body: string): ChatBodyToken[] {
+  if (!body) return [];
+  const re = /(^|[\s([{"'.,!?])@([A-Za-z0-9_äöåÄÖÅ-]{2,24})/g;
+  const tokens: ChatBodyToken[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(body)) !== null) {
+    const prefix = match[1];
+    const handle = match[2];
+    const mentionStart = match.index + prefix.length;
+    if (mentionStart > lastIndex) {
+      tokens.push({ kind: 'text', text: body.slice(lastIndex, mentionStart) });
+    }
+    tokens.push({ kind: 'mention', handle });
+    lastIndex = re.lastIndex;
+  }
+  if (lastIndex < body.length) {
+    tokens.push({ kind: 'text', text: body.slice(lastIndex) });
+  }
+  return tokens;
+}
+
+export function mentionsHandle(body: string, handle: string | null | undefined): boolean {
+  if (!body || !handle) return false;
+  const target = handle.trim().toLowerCase();
+  if (!target) return false;
+  return splitMessageMentions(body).some(
+    (tok) => tok.kind === 'mention' && tok.handle.toLowerCase() === target
+  );
+}
+
+/** If the composer draft ends with an active `@query`, returns the lowercase query string, else null. */
+export function extractTrailingMentionQuery(draft: string): string | null {
+  const match = draft.match(/(?:^|[\s(])@([A-Za-z0-9_äöåÄÖÅ-]{0,20})$/);
+  return match ? match[1].toLowerCase() : null;
+}
+
+export function chatDayKey(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function formatChatDayLabel(iso: string, lang: Language, now = Date.now()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const today = new Date(now);
+  const startOfMsg = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const diffDays = Math.round((startOfToday - startOfMsg) / 86_400_000);
+  const fi = lang === 'fi';
+  if (diffDays === 0) return fi ? 'Tänään' : 'Today';
+  if (diffDays === 1) return fi ? 'Eilen' : 'Yesterday';
+  return fi
+    ? `${d.getDate()}.${d.getMonth() + 1}.`
+    : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+export const LOUNGE_LAST_SEEN_KEY = 'bensatutka:lounge-last-seen-id';
+
+export function readLoungeLastSeenId(): number {
+  try {
+    const raw = localStorage.getItem(LOUNGE_LAST_SEEN_KEY);
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function writeLoungeLastSeenId(messageId: number): void {
+  if (!Number.isFinite(messageId) || messageId <= 0) return;
+  try {
+    const prev = readLoungeLastSeenId();
+    if (messageId > prev) localStorage.setItem(LOUNGE_LAST_SEEN_KEY, String(messageId));
+  } catch {
+    // ignore storage errors
+  }
 }

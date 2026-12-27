@@ -6,6 +6,7 @@ import type { Language, Translations } from '../i18n/translations';
 interface PhoneNavProps {
   activeTab: ActiveTab;
   hasRoute: boolean;
+  hasUnreadLounge?: boolean;
   lang: Language;
   t: Translations;
   onOpen: (tab: ActiveTab) => void;
@@ -13,7 +14,15 @@ interface PhoneNavProps {
 }
 
 /** The five buttons for the thumb: below the page, or at the left when the phone lies on its side. */
-export const PhoneNav: React.FC<PhoneNavProps> = ({ activeTab, hasRoute, lang, t, onOpen, onReport }) => {
+export const PhoneNav: React.FC<PhoneNavProps> = ({
+  activeTab,
+  hasRoute,
+  hasUnreadLounge = false,
+  lang,
+  t,
+  onOpen,
+  onReport,
+}) => {
   // The pages that are opened from "Me" belong to it; public driver profiles and Lounge belong to Ranks
   const current =
     activeTab === 'driver' || activeTab === 'lounge'
@@ -62,7 +71,7 @@ export const PhoneNav: React.FC<PhoneNavProps> = ({ activeTab, hasRoute, lang, t
         </span>
         <span>{t.navReport}</span>
       </button>
-      {page('ranks', t.navRanks, Trophy)}
+      {page('ranks', t.navRanks, Trophy, hasUnreadLounge)}
       {page('me', t.navMe, UserCircle)}
     </nav>
   );

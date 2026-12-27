@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowBendUpLeft,
   ArrowClockwise,
+  ArrowDown,
   Bug,
   CaretRight,
   ChartBar,
@@ -16,6 +17,7 @@ import {
   PlayCircle,
   Plus,
   Prohibit,
+  PushPin,
   ShieldCheck,
   ShieldStar,
   Smiley,
@@ -33,11 +35,17 @@ import { getCleanStationTitle } from '../engine/stationDisplay';
 import {
   CHAT_EMOJIS,
   CHAT_MAX_LENGTH,
+  chatDayKey,
   describeChatError,
+  extractTrailingMentionQuery,
+  formatChatDayLabel,
   formatChatTime,
   formatMuteRemaining,
   isChatMuted,
+  mentionsHandle,
   sanitizeChatDraft,
+  splitMessageMentions,
+  writeLoungeLastSeenId,
   type ChatEmoji,
   type ChatFeedState,
   type ChatMessage,
@@ -68,6 +76,7 @@ import {
   leaveChatPresence,
   postChatMessage,
   reportChatMessage,
+  subscribeChatPulse,
   toggleChatReaction,
   voteChatPoll,
   type ChatAdminAction,
@@ -82,11 +91,12 @@ interface LoungeChatViewProps {
   onOpenLeague?: () => void;
   onOpenDriverProfile?: (handle: string) => void;
   onSelectStation?: (stationId: string) => void;
+  onSeenLatest?: (latestMessageId: number) => void;
   onSignIn: () => void;
   onNotify?: (fiText: string, enText: string) => void;
 }
 
-const POLL_MS = 8_000;
+const HEARTBEAT_MS = 25_000;
 const RULES_STORAGE_KEY = 'bensatutka:lounge-rules-v1';
 
 function readRulesAccepted(): boolean {
@@ -124,6 +134,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
   onOpenLeague,
   onOpenDriverProfile,
   onSelectStation,
+  onSeenLatest,
   onSignIn,
   onNotify,
 }) => {
@@ -133,11 +144,14 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const lastNewestIdRef = useRef<number | null>(null);
+  const lastServerMaxIdRef = useRef<number>(0);
   const forceScrollRef = useRef<boolean>(true);
   const mountedRef = useRef<boolean>(true);
   const outboxFlushingRef = useRef<boolean>(false);
   const outboxRetryRef = useRef<number>(0);
   const outboxTimerRef = useRef<number | null>(null);
+  const pulseTimerRef = useRef<number | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
 
   // Touch swipe-to-reply & reaction long-press refs (from DigiKaveri chat-touch pattern)
   const swipeRef = useRef<{
@@ -168,10 +182,15 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
   const [replyTo, setReplyTo] = useState<ChatReplyRef | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [emojiQuery, setEmojiQuery] = useState('');
+  const [stationPickerOpen, setStationPickerOpen] = useState(false);
+  const [stationQuery, setStationQuery] = useState('');
   const [pollOpen, setPollOpen] = useState(false);
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [isScrolledUp, setIsScrolledUp] = useState(false);
+  const [unreadBelow, setUnreadBelow] = useState(0);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [adminBusy, setAdminBusy] = useState(false);
   const [openModMsgId, setOpenModMsgId] = useState<number | null>(null);
@@ -225,11 +244,19 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     if (res.ok) {
       setFeed(res.feed);
       setLoadError(null);
+      const maxId = Math.max(
+        res.feed.latestMessageId ?? 0,
+        res.feed.messages.reduce((m, item) => (item.id > m ? item.id : m), 0)
+      );
+      if (maxId > 0) {
+        writeLoungeLastSeenId(maxId);
+        onSeenLatest?.(maxId);
+      }
     } else if (!silent) {
       setLoadError(describeChatError(res.error, lang));
     }
     setLoading(false);
-  }, [lang]);
+  }, [lang, onSeenLatest]);
 
   // Offline-proof Outbox Flusher (idempotent clientUid + exponential backoff)
   const flushOutbox = useCallback(async () => {
@@ -331,7 +358,15 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
         void loadFeed(true);
       }
     };
-    const timer = window.setInterval(tick, POLL_MS);
+    const timer = window.setInterval(tick, HEARTBEAT_MS);
+    const unsubPulse = subscribeChatPulse(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
+      pulseTimerRef.current = window.setTimeout(() => {
+        pulseTimerRef.current = null;
+        void loadFeed(true);
+      }, 220);
+    });
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         void loadFeed(true);
@@ -353,6 +388,9 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     return () => {
       mountedRef.current = false;
       window.clearInterval(timer);
+      unsubPulse();
+      if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
+      if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
       if (outboxTimerRef.current) window.clearTimeout(outboxTimerRef.current);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
@@ -367,18 +405,57 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     else if (feed.myRole === 'owner') void loadErrors();
   }, [staffPanelOpen, staffTab, feed?.isAdmin, feed?.myRole, loadRoster, loadErrors]);
 
-  const closestPriced = useMemo<ChatStationAttachment | null>(() => {
-    const hit = nearbyEvaluated.find(
-      (e) => e.hasPrice && e.priceEntry && Number.isFinite(e.priceEntry.price)
-    );
-    if (!hit || !hit.priceEntry) return null;
-    return {
-      stationId: hit.station.id,
-      stationName: getCleanStationTitle(hit.station),
-      stationPrice: hit.priceEntry.price,
-      fuelType,
-    };
+  const pricedStationChoices = useMemo<
+    Array<ChatStationAttachment & { city: string; distanceKm: number }>
+  >(() => {
+    return nearbyEvaluated
+      .filter((e) => e.hasPrice && e.priceEntry && Number.isFinite(e.priceEntry.price))
+      .slice(0, 40)
+      .map((e) => ({
+        stationId: e.station.id,
+        stationName: getCleanStationTitle(e.station),
+        stationPrice: e.priceEntry!.price,
+        fuelType,
+        city: e.station.city ?? '',
+        distanceKm: e.distanceKm,
+      }));
   }, [nearbyEvaluated, fuelType]);
+
+  const filteredStations = useMemo(() => {
+    const q = stationQuery.trim().toLowerCase();
+    const list = q
+      ? pricedStationChoices.filter(
+          (s) =>
+            s.stationName.toLowerCase().includes(q) ||
+            s.city.toLowerCase().includes(q)
+        )
+      : pricedStationChoices;
+    return list.slice(0, 6);
+  }, [pricedStationChoices, stationQuery]);
+
+  const activeHandles = useMemo(() => {
+    if (!feed) return [] as string[];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (let i = feed.messages.length - 1; i >= 0; i--) {
+      const h = feed.messages[i].handle;
+      const key = h.toLowerCase();
+      if (!seen.has(key) && key !== account?.handle?.toLowerCase()) {
+        seen.add(key);
+        out.push(h);
+      }
+      if (out.length >= 16) break;
+    }
+    return out;
+  }, [feed, account?.handle]);
+
+  const mentionSuggestions = useMemo(() => {
+    const q = extractTrailingMentionQuery(draft);
+    if (q === null) return [] as string[];
+    return activeHandles
+      .filter((h) => !q || h.toLowerCase().startsWith(q))
+      .slice(0, 5);
+  }, [draft, activeHandles]);
 
   const myRole = feed?.myRole ?? 'user';
   const isOwner = myRole === 'owner';
@@ -427,13 +504,54 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     lastNewestIdRef.current = newestKey;
     if (newestKey === null) return;
 
+    const serverIds = sortedMessages.filter((m) => m.id > 0).map((m) => m.id);
+    const newServerCount =
+      lastServerMaxIdRef.current > 0
+        ? serverIds.filter((id) => id > lastServerMaxIdRef.current).length
+        : 0;
+    if (serverIds.length > 0) {
+      lastServerMaxIdRef.current = Math.max(lastServerMaxIdRef.current, ...serverIds);
+    }
+
     const el = listRef.current;
-    const nearBottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 120 : true;
+    const nearBottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 140 : true;
     if (forceScrollRef.current || (prevKey !== newestKey && nearBottom)) {
       forceScrollRef.current = false;
+      setUnreadBelow(0);
+      setIsScrolledUp(false);
       bottomRef.current?.scrollIntoView({ behavior: prevKey === null ? 'auto' : 'smooth', block: 'end' });
+    } else if (newServerCount > 0) {
+      setUnreadBelow((prev) => prev + newServerCount);
     }
   }, [sortedMessages]);
+
+  const jumpToBottom = () => {
+    setUnreadBelow(0);
+    setIsScrolledUp(false);
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  };
+
+  const jumpToMessage = (targetId: number) => {
+    const container = listRef.current;
+    const target = container?.querySelector<HTMLElement>(`[data-msg-id="${targetId}"]`);
+    if (!target) {
+      onNotify?.('Alkuperäinen viesti ei ole enää näkyvissä.', 'Original message is no longer in view.');
+      return;
+    }
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightedMsgId(targetId);
+    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedMsgId(null);
+    }, 1800);
+  };
+
+  const insertMention = (handle: string) => {
+    setDraft((prev) =>
+      prev.replace(/(^|[\s(])@[A-Za-z0-9_äöåÄÖÅ-]{0,20}$/, `$1@${handle} `).slice(0, CHAT_MAX_LENGTH)
+    );
+    inputRef.current?.focus();
+  };
 
   const muted = !isStaff && isChatMuted(feed?.mutedUntil ?? null);
   const banned = !isStaff && Boolean(feed?.isBanned);
@@ -657,9 +775,40 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
 
     if (action === 'delete_message' && opts?.messageId) {
       setFeed((prev) =>
-        prev ? { ...prev, messages: prev.messages.filter((m) => m.id !== opts.messageId) } : prev
+        prev
+          ? {
+              ...prev,
+              pinnedMessage:
+                prev.pinnedMessage?.id === opts.messageId ? null : prev.pinnedMessage,
+              messages: prev.messages.filter((m) => m.id !== opts.messageId),
+            }
+          : prev
       );
       onNotify?.('Viesti poistettu.', 'Message deleted.');
+    } else if (action === 'pin_message' && opts?.messageId) {
+      const targetMsg = feed?.messages.find((m) => m.id === opts.messageId);
+      if (targetMsg) {
+        setFeed((prev) =>
+          prev
+            ? {
+                ...prev,
+                pinnedMessage: {
+                  id: targetMsg.id,
+                  handle: targetMsg.handle,
+                  chatRole: targetMsg.chatRole,
+                  body: targetMsg.body,
+                  createdAt: targetMsg.createdAt,
+                },
+              }
+            : prev
+        );
+      } else {
+        void loadFeed(true);
+      }
+      onNotify?.('Viesti kiinnitetty ylös.', 'Message pinned to top.');
+    } else if (action === 'unpin_message') {
+      setFeed((prev) => (prev ? { ...prev, pinnedMessage: null } : prev));
+      onNotify?.('Kiinnitys poistettu.', 'Pinned message removed.');
     } else if (action === 'mute_user') {
       const hrs = opts?.hours ?? 24;
       setFeed((prev) =>
@@ -1115,15 +1264,53 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
       </div>
 
       {/* Scrollable Message Stream (oldest at top -> newest at bottom) */}
-      <div
-        ref={listRef}
-        onScroll={() => {
-          resetSwipe();
-          if (reactorsPopover) setReactorsPopover(null);
-        }}
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 space-y-2.5"
-        aria-label={fi ? 'Keskusteluviestit' : 'Lounge messages'}
-      >
+      <div className="flex-1 min-h-0 relative flex flex-col">
+        <div
+          ref={listRef}
+          onScroll={(e) => {
+            resetSwipe();
+            if (reactorsPopover) setReactorsPopover(null);
+            const el = e.currentTarget;
+            const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+            const scrolledUp = el.clientHeight >= 200 && distFromBottom > 240;
+            setIsScrolledUp(scrolledUp);
+            if (distFromBottom < 80 && unreadBelow > 0) setUnreadBelow(0);
+          }}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 space-y-2.5"
+          aria-label={fi ? 'Keskusteluviestit' : 'Lounge messages'}
+        >
+        {/* Owner/Mod Pinned Announcement Card (scrolls cleanly on short landscape phones) */}
+        {feed?.pinnedMessage && (
+          <div className="px-3 py-1.5 rounded-xl border border-[var(--accent-primary)]/45 bg-[var(--accent-primary-faint)] flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => jumpToMessage(feed.pinnedMessage!.id)}
+              className="flex items-center gap-2 min-w-0 flex-1 min-h-[44px] -my-1.5 text-left cursor-pointer"
+            >
+              <PushPin size={15} weight="fill" className="text-[var(--accent-text)] shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[var(--accent-text)] truncate" data-may-cut>
+                  {fi ? 'Kiinnitetty' : 'Pinned'} · {feed.pinnedMessage.handle}
+                </div>
+                <div className="text-xs text-[var(--text-primary)] truncate" data-may-cut>
+                  {feed.pinnedMessage.body}
+                </div>
+              </div>
+            </button>
+            {isStaff && (
+              <button
+                type="button"
+                disabled={adminBusy}
+                onClick={() => void runModAction('unpin_message')}
+                aria-label={fi ? 'Poista kiinnitys' : 'Unpin message'}
+                title={fi ? 'Poista kiinnitys' : 'Unpin message'}
+                className="inline-flex items-center justify-center w-11 h-11 -my-1.5 -mr-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+              >
+                <X size={15} weight="bold" />
+              </button>
+            )}
+          </div>
+        )}
         {loadError && (
           <div className="px-3 py-2.5 rounded-xl bg-[var(--signal-danger-bg)] border border-[var(--signal-danger-border)] text-xs text-[var(--signal-danger)]">
             {loadError}
@@ -1146,19 +1333,37 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
             </p>
           </div>
         ) : (
-          sortedMessages.map((msg) => {
+          sortedMessages.map((msg, msgIndex) => {
             const tier = leagueTier(msg.leagueId);
             const isReported = reportedIds.has(msg.id);
             const isPending = msg.id < 0;
             const canModThis = !isPending && !msg.isMine && canModerateTarget(msg.chatRole);
             const modMenuOpen = openModMsgId === msg.id;
+            const isPinned = Boolean(feed?.pinnedMessage && feed.pinnedMessage.id === msg.id);
+            const mentionsMe = !msg.isMine && mentionsHandle(msg.body, account?.handle);
+            const isHighlighted = highlightedMsgId === msg.id;
+            const prevMsg = msgIndex > 0 ? sortedMessages[msgIndex - 1] : null;
+            const showDayDivider =
+              !prevMsg || chatDayKey(prevMsg.createdAt) !== chatDayKey(msg.createdAt);
+            const dayLabel = showDayDivider ? formatChatDayLabel(msg.createdAt, lang) : '';
+            const bodyTokens = splitMessageMentions(msg.body);
             const pollTotalVotes = msg.poll
               ? Object.values(msg.poll.counts).reduce((sum, n) => sum + n, 0)
               : 0;
 
             return (
+              <React.Fragment key={msg.clientUid ?? msg.id}>
+                {showDayDivider && dayLabel && (
+                  <div className="flex items-center gap-2 py-1" aria-hidden="true">
+                    <span className="h-px flex-1 bg-[var(--border-subtle)]" />
+                    <span className="px-2.5 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-muted)]">
+                      {dayLabel}
+                    </span>
+                    <span className="h-px flex-1 bg-[var(--border-subtle)]" />
+                  </div>
+                )}
               <article
-                key={msg.clientUid ?? msg.id}
+                data-msg-id={msg.id > 0 ? msg.id : undefined}
                 onPointerDown={(e) => {
                   if (
                     isPending ||
@@ -1205,7 +1410,11 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                   }
                 }}
                 onPointerCancel={resetSwipe}
-                className={`p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2 transition-opacity ${
+                className={`p-3 rounded-xl border space-y-2 transition-colors ${
+                  mentionsMe
+                    ? 'bg-[var(--accent-primary-faint)] border-[var(--accent-primary)]/70'
+                    : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'
+                } ${isHighlighted ? 'ring-2 ring-[var(--accent-primary)]' : ''} ${
                   isPending ? 'opacity-75' : ''
                 }`}
               >
@@ -1278,20 +1487,44 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                   </span>
                 </div>
 
-                {/* Quoted reply reference */}
+                {/* Quoted reply reference (click to jump & highlight original message) */}
                 {msg.replyTo && (
-                  <div className="pl-2.5 py-1 border-l-2 border-[var(--accent-primary)] bg-[var(--bg-surface)] rounded-r-lg text-xs text-[var(--text-secondary)] space-y-0.5">
-                    <div className="font-bold text-[var(--accent-text)] truncate">
+                  <button
+                    type="button"
+                    onClick={() => jumpToMessage(msg.replyTo!.id)}
+                    className="w-full min-h-[44px] pl-2.5 pr-2 py-1.5 border-l-2 border-[var(--accent-primary)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] rounded-r-lg text-xs text-[var(--text-secondary)] text-left space-y-0.5 transition-colors cursor-pointer"
+                  >
+                    <div className="font-bold text-[var(--accent-text)] truncate" data-may-cut>
                       ↩ {msg.replyTo.handle}
                     </div>
-                    <div className="truncate">{msg.replyTo.body}</div>
-                  </div>
+                    <div className="truncate" data-may-cut>
+                      {msg.replyTo.body}
+                    </div>
+                  </button>
                 )}
 
-                {/* Message text (skip duplicate text when message is a pure poll) */}
+                {/* Message text with clickable @handle mentions (skip duplicate text for pure polls) */}
                 {(!msg.poll || msg.body !== msg.poll.question) && (
                   <p className="text-sm text-[var(--text-primary)] leading-relaxed break-words whitespace-pre-wrap">
-                    {msg.body}
+                    {bodyTokens.map((tok, i) =>
+                      tok.kind === 'mention' ? (
+                        <a
+                          key={i}
+                          href={`/kuski/${encodeURIComponent(tok.handle)}`}
+                          onClick={(e) => {
+                            if (onOpenDriverProfile) {
+                              e.preventDefault();
+                              onOpenDriverProfile(tok.handle);
+                            }
+                          }}
+                          className="inline font-bold text-[var(--accent-text)] hover:underline"
+                        >
+                          @{tok.handle}
+                        </a>
+                      ) : (
+                        <React.Fragment key={i}>{tok.text}</React.Fragment>
+                      )
+                    )}
                   </p>
                 )}
 
@@ -1471,15 +1704,37 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       )}
 
                       {msg.isMine ? (
-                        <button
-                          type="button"
-                          disabled={busyId === msg.id}
-                          onClick={() => void handleDeleteOwn(msg)}
-                          aria-label={fi ? 'Poista viesti' : 'Delete message'}
-                          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
-                        >
-                          <Trash size={15} weight="bold" />
-                        </button>
+                        <>
+                          {isStaff && (
+                            <button
+                              type="button"
+                              disabled={adminBusy}
+                              onClick={() =>
+                                void runModAction(isPinned ? 'unpin_message' : 'pin_message', {
+                                  messageId: msg.id,
+                                })
+                              }
+                              title={isPinned ? (fi ? 'Poista kiinnitys' : 'Unpin message') : fi ? 'Kiinnitä viesti' : 'Pin message'}
+                              aria-label={isPinned ? (fi ? 'Poista kiinnitys' : 'Unpin message') : fi ? 'Kiinnitä viesti' : 'Pin message'}
+                              className={`inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                                isPinned
+                                  ? 'text-[var(--accent-text)] bg-[var(--accent-primary-soft)]'
+                                  : 'text-[var(--text-muted)] hover:text-[var(--accent-text)] hover:bg-[var(--bg-subtle)]'
+                              }`}
+                            >
+                              <PushPin size={15} weight={isPinned ? 'fill' : 'bold'} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busyId === msg.id}
+                            onClick={() => void handleDeleteOwn(msg)}
+                            aria-label={fi ? 'Poista viesti' : 'Delete message'}
+                            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--signal-danger)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+                          >
+                            <Trash size={15} weight="bold" />
+                          </button>
+                        </>
                       ) : canModThis ? (
                         <>
                           <button
@@ -1525,8 +1780,8 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
 
                 {/* Long-press Reaction "Who reacted" banner */}
                 {reactorsPopover && reactorsPopover.msgId === msg.id && (
-                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-strong)] text-xs">
-                    <span className="text-[var(--text-secondary)] truncate">
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-strong)] text-xs">
+                    <span className="text-[var(--text-secondary)] truncate" data-may-cut>
                       <span className="mr-1.5">{reactorsPopover.emoji}</span>
                       {reactorsPopover.handles.join(', ')}
                     </span>
@@ -1534,7 +1789,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       type="button"
                       onClick={() => setReactorsPopover(null)}
                       aria-label={fi ? 'Sulje' : 'Close'}
-                      className="inline-flex items-center justify-center w-8 h-8 -my-1 -mr-1 text-[var(--text-muted)] cursor-pointer shrink-0"
+                      className="inline-flex items-center justify-center w-11 h-11 -my-1.5 -mr-1.5 text-[var(--text-muted)] cursor-pointer shrink-0"
                     >
                       <X size={14} weight="bold" />
                     </button>
@@ -1544,6 +1799,19 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                 {/* Inline per-message Moderation Strip */}
                 {canModThis && modMenuOpen && (
                   <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      disabled={adminBusy}
+                      onClick={() =>
+                        void runModAction(isPinned ? 'unpin_message' : 'pin_message', {
+                          messageId: msg.id,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-lg text-xs font-semibold bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)] text-[var(--accent-text)] cursor-pointer"
+                    >
+                      <PushPin size={13} weight="fill" />
+                      <span>{isPinned ? (fi ? 'Poista kiinnitys' : 'Unpin') : fi ? 'Kiinnitä' : 'Pin'}</span>
+                    </button>
                     <button
                       type="button"
                       disabled={adminBusy}
@@ -1606,10 +1874,34 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                   </div>
                 )}
               </article>
+              </React.Fragment>
             );
           })
         )}
         <div ref={bottomRef} />
+        </div>
+
+        {/* Non-overlapping Jump-to-Latest / Unread Messages Bar (never covers message cards) */}
+        {(isScrolledUp || unreadBelow > 0) && (
+          <div className="shrink-0 px-3.5 py-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex justify-center">
+            <button
+              type="button"
+              onClick={jumpToBottom}
+              className="inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded-full text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] shadow-[var(--shadow-sm)] cursor-pointer transition-colors"
+            >
+              <ArrowDown size={14} weight="bold" />
+              <span>
+                {unreadBelow > 0
+                  ? fi
+                    ? `${unreadBelow} ${unreadBelow === 1 ? 'uusi viesti' : 'uutta viestiä'}`
+                    : `${unreadBelow} new ${unreadBelow === 1 ? 'message' : 'messages'}`
+                  : fi
+                  ? 'Alimpaan'
+                  : 'Jump to latest'}
+              </span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Bottom-Docked Composer + Emoji Tray + Poll Builder */}
@@ -1660,6 +1952,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
+                    aria-label={fi ? 'Hae emojia' : 'Search emoji'}
                     value={emojiQuery}
                     onChange={(e) => setEmojiQuery(e.target.value)}
                     placeholder={fi ? 'Hae emojia (esim. bensa, auto, lumi)...' : 'Search emoji (e.g. fuel, car, fire)...'}
@@ -1693,6 +1986,68 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
               </div>
             )}
 
+            {/* Nearby Priced Station Picker Tray */}
+            {stationPickerOpen && (
+              <div className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] space-y-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    aria-label={fi ? 'Hae liitettävä asema' : 'Search station to attach'}
+                    value={stationQuery}
+                    onChange={(e) => setStationQuery(e.target.value)}
+                    placeholder={fi ? 'Valitse tai hae asema...' : 'Pick or search station...'}
+                    className="flex-1 min-w-0 h-11 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setStationPickerOpen(false)}
+                    aria-label={fi ? 'Sulje asemavalitsin' : 'Close station picker'}
+                    className="inline-flex items-center justify-center w-11 h-11 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+                  >
+                    <X size={16} weight="bold" />
+                  </button>
+                </div>
+                {filteredStations.length === 0 ? (
+                  <div className="py-2 text-center text-xs text-[var(--text-muted)]">
+                    {fi ? 'Ei hinnoiteltuja asemia hakusanalla.' : 'No priced stations matched.'}
+                  </div>
+                ) : (
+                  <div className="space-y-1 max-h-44 overflow-y-auto">
+                    {filteredStations.map((st) => (
+                      <button
+                        key={st.stationId}
+                        type="button"
+                        onClick={() => {
+                          setAttached({
+                            stationId: st.stationId,
+                            stationName: st.stationName,
+                            stationPrice: st.stationPrice,
+                            fuelType: st.fuelType,
+                          });
+                          setStationPickerOpen(false);
+                          setStationQuery('');
+                          inputRef.current?.focus();
+                        }}
+                        className="w-full min-h-[44px] px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center justify-between gap-2 text-left text-xs cursor-pointer transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[var(--text-primary)] truncate" data-may-cut>
+                            {st.stationName}
+                          </div>
+                          <div className="text-xs text-[var(--text-muted)] truncate" data-may-cut>
+                            {st.city} · {st.distanceKm.toFixed(1).replace('.', fi ? ',' : '.')} km
+                          </div>
+                        </div>
+                        <span className="font-telemetry font-extrabold text-[var(--accent-text)] shrink-0">
+                          {formatPriceNum(st.stationPrice, lang)} €/L
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Inline Live Poll Builder */}
             {pollOpen && (
               <form
@@ -1708,13 +2063,14 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                     type="button"
                     onClick={() => setPollOpen(false)}
                     aria-label={fi ? 'Sulje kysely' : 'Close poll builder'}
-                    className="inline-flex items-center justify-center w-10 h-10 -my-1 -mr-1 rounded-lg text-[var(--text-secondary)] cursor-pointer"
+                    className="inline-flex items-center justify-center w-11 h-11 -my-1.5 -mr-1.5 rounded-lg text-[var(--text-secondary)] cursor-pointer"
                   >
                     <X size={15} weight="bold" />
                   </button>
                 </div>
                 <input
                   type="text"
+                  aria-label={fi ? 'Kyselyn kysymys' : 'Poll question'}
                   maxLength={120}
                   value={pollQuestion}
                   onChange={(e) => setPollQuestion(e.target.value)}
@@ -1725,6 +2081,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                   <input
                     key={idx}
                     type="text"
+                    aria-label={fi ? `Vaihtoehto ${idx + 1}` : `Option ${idx + 1}`}
                     maxLength={60}
                     value={opt}
                     onChange={(e) =>
@@ -1816,6 +2173,26 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                   </p>
                 )}
 
+                {/* Live @handle mention autocomplete strip */}
+                {mentionSuggestions.length > 0 && (
+                  <div
+                    data-scroll-x
+                    className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+                    aria-label={fi ? 'Mainitse kuski' : 'Mention driver'}
+                  >
+                    {mentionSuggestions.map((handle) => (
+                      <button
+                        key={handle}
+                        type="button"
+                        onClick={() => insertMention(handle)}
+                        className="px-2.5 min-h-[44px] rounded-full bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-xs font-bold text-[var(--accent-text)] shrink-0 cursor-pointer transition-colors"
+                      >
+                        @{handle}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <label htmlFor="bt-lounge-input" className="sr-only">
                   {fi ? 'Kirjoita viesti Bensabaariin' : 'Write a message to the Driver Lounge'}
                 </label>
@@ -1845,6 +2222,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       type="button"
                       onClick={() => {
                         setEmojiOpen((v) => !v);
+                        setStationPickerOpen(false);
                         setPollOpen(false);
                       }}
                       aria-label={fi ? 'Emojit' : 'Emojis'}
@@ -1863,6 +2241,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       onClick={() => {
                         setPollOpen(true);
                         setEmojiOpen(false);
+                        setStationPickerOpen(false);
                       }}
                       aria-label={fi ? 'Luo kysely' : 'Create poll'}
                       title={fi ? 'Luo kysely' : 'Create poll'}
@@ -1871,13 +2250,22 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       <ChartBar size={18} weight="duotone" />
                     </button>
 
-                    {closestPriced && !attached && (
+                    {pricedStationChoices.length > 0 && !attached && (
                       <button
                         type="button"
-                        onClick={() => setAttached(closestPriced)}
-                        aria-label={fi ? 'Liitä lähin hinta' : 'Attach nearby station price'}
-                        title={fi ? `Liitä ${closestPriced.stationName}` : `Attach ${closestPriced.stationName}`}
-                        className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--accent-text)] transition-colors cursor-pointer shrink-0"
+                        onClick={() => {
+                          setStationPickerOpen((v) => !v);
+                          setEmojiOpen(false);
+                          setPollOpen(false);
+                        }}
+                        aria-expanded={stationPickerOpen}
+                        aria-label={fi ? 'Liitä aseman hinta' : 'Attach station price'}
+                        title={fi ? 'Liitä aseman hinta' : 'Attach station price'}
+                        className={`inline-flex items-center justify-center w-11 h-11 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                          stationPickerOpen
+                            ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)]'
+                            : 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--accent-text)]'
+                        }`}
                       >
                         <GasPump size={18} weight="duotone" />
                       </button>

@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   CHAT_EMOJIS,
   CHAT_MAX_LENGTH,
+  chatDayKey,
   describeChatError,
+  extractTrailingMentionQuery,
+  formatChatDayLabel,
   formatChatTime,
   formatMuteRemaining,
   isChatMuted,
+  mentionsHandle,
   sanitizeChatDraft,
+  splitMessageMentions,
 } from './chat';
 
 describe('Driver Lounge chat helpers', () => {
@@ -46,5 +51,39 @@ describe('Driver Lounge chat helpers', () => {
     expect(describeChatError('no_links', 'fi')).toContain('Linkit');
     expect(describeChatError('needs_first_report', 'en')).toContain('1 fuel price');
     expect(describeChatError('chat_paused', 'fi')).toContain('tauolla');
+  });
+
+  it('parses @handle mentions without breaking email addresses and detects self-mentions', () => {
+    expect(splitMessageMentions('Moi @FIMARx, oliko @Matti_99 paikalla?')).toEqual([
+      { kind: 'text', text: 'Moi ' },
+      { kind: 'mention', handle: 'FIMARx' },
+      { kind: 'text', text: ', oliko ' },
+      { kind: 'mention', handle: 'Matti_99' },
+      { kind: 'text', text: ' paikalla?' },
+    ]);
+    // Email-like token should not be matched as a mention
+    expect(splitMessageMentions('test@example')).toEqual([{ kind: 'text', text: 'test@example' }]);
+    expect(mentionsHandle('Hei @fimarx halpa diesel!', 'FIMARx')).toBe(true);
+    expect(mentionsHandle('Hei @Matti halpa diesel!', 'FIMARx')).toBe(false);
+  });
+
+  it('extracts trailing @mention autocomplete queries', () => {
+    expect(extractTrailingMentionQuery('Moi @fi')).toBe('fi');
+    expect(extractTrailingMentionQuery('@')).toBe('');
+    expect(extractTrailingMentionQuery('Moi @FIMARx ')).toBeNull();
+    expect(extractTrailingMentionQuery('Ei mainintaa')).toBeNull();
+  });
+
+  it('formats Today / Yesterday / date dividers in Finnish and English', () => {
+    const now = new Date(2026, 11, 27, 14, 0, 0).getTime();
+    const todayIso = new Date(2026, 11, 27, 9, 15, 0).toISOString();
+    const yesterdayIso = new Date(2026, 11, 26, 22, 30, 0).toISOString();
+    const olderIso = new Date(2026, 11, 24, 12, 0, 0).toISOString();
+    expect(chatDayKey(todayIso)).toBe('2026-12-27');
+    expect(formatChatDayLabel(todayIso, 'fi', now)).toBe('Tänään');
+    expect(formatChatDayLabel(todayIso, 'en', now)).toBe('Today');
+    expect(formatChatDayLabel(yesterdayIso, 'fi', now)).toBe('Eilen');
+    expect(formatChatDayLabel(yesterdayIso, 'en', now)).toBe('Yesterday');
+    expect(formatChatDayLabel(olderIso, 'fi', now)).toBe('24.12.');
   });
 });

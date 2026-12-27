@@ -4,6 +4,7 @@ import {
   type ChatFeedState,
   type ChatMessage,
   type ChatModerationRoster,
+  type ChatPinnedMessage,
   type ChatPoll,
   type ChatPollDraft,
   type ChatReplyRef,
@@ -136,6 +137,25 @@ export async function fetchChatFeed(
     ? (ans.messages as Record<string, unknown>[]).map(normalizeMessage)
     : [];
   const myRole = normalizeRole(ans.myRole, ans.isAdmin);
+  const rawPinned =
+    ans.pinnedMessage && typeof ans.pinnedMessage === 'object'
+      ? (ans.pinnedMessage as Record<string, unknown>)
+      : null;
+  const pinnedMessage: ChatPinnedMessage | null =
+    rawPinned && typeof rawPinned.id === 'number' && typeof rawPinned.body === 'string'
+      ? {
+          id: rawPinned.id,
+          handle: String(rawPinned.handle ?? 'Admin'),
+          chatRole: normalizeRole(rawPinned.chatRole),
+          body: rawPinned.body,
+          createdAt:
+            typeof rawPinned.createdAt === 'string' ? rawPinned.createdAt : new Date().toISOString(),
+        }
+      : null;
+  const latestMessageId = Math.max(
+    Number(ans.latestMessageId ?? 0),
+    list.reduce((max, m) => (m.id > max ? m.id : max), 0)
+  );
   return {
     ok: true,
     feed: {
@@ -147,9 +167,61 @@ export async function fetchChatFeed(
       emailVerified: Boolean(ans.emailVerified),
       reportsCount: Number(ans.reportsCount ?? 0),
       mutedUntil: typeof ans.mutedUntil === 'string' ? ans.mutedUntil : null,
+      pinnedMessage,
+      latestMessageId,
       messages: list,
     },
   };
+}
+
+/** Lightweight check for the Lounge unread dot — reads the single public chat_settings row. */
+export async function fetchLatestChatMessageId(): Promise<number | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from('chat_settings')
+      .select('last_message_id')
+      .eq('id', 1)
+      .maybeSingle();
+    if (error || !data) return null;
+    const id = Number((data as { last_message_id?: unknown }).last_message_id ?? 0);
+    return Number.isFinite(id) ? id : 0;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Subscribes to instant Realtime updates on the single `chat_settings` pulse row (zero PII).
+ * Fires whenever any message, reaction, poll vote, pin, or pause happens.
+ */
+export function subscribeChatPulse(
+  onPulse: (info: { latestMessageId: number }) => void
+): () => void {
+  if (!supabase) return () => {};
+  try {
+    const channel = supabase
+      .channel(`bt-lounge-pulse-${Math.random().toString(36).slice(2, 8)}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'chat_settings', filter: 'id=eq.1' },
+        (payload) => {
+          const next = payload.new as { last_message_id?: unknown } | undefined;
+          const latestMessageId = Number(next?.last_message_id ?? 0);
+          onPulse({ latestMessageId: Number.isFinite(latestMessageId) ? latestMessageId : 0 });
+        }
+      )
+      .subscribe();
+    return () => {
+      try {
+        void supabase?.removeChannel(channel);
+      } catch {
+        // ignore teardown errors
+      }
+    };
+  } catch {
+    return () => {};
+  }
 }
 
 export async function leaveChatPresence(sessionId: string): Promise<void> {
@@ -329,6 +401,8 @@ export async function deleteOwnChatMessage(messageId: number): Promise<ChatServe
 
 export type ChatAdminAction =
   | 'delete_message'
+  | 'pin_message'
+  | 'unpin_message'
   | 'mute_user'
   | 'unmute_user'
   | 'ban_user'
