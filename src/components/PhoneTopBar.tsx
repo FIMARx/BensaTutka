@@ -5,7 +5,7 @@ import { topSearch } from '../engine/topSearch';
 import type { Language } from '../i18n/translations';
 import {
   EXTRA_FUELS,
-  FUEL_LABELS,
+  fuelShortLabel,
   PRIMARY_FUELS,
   type CityHub,
   type FuelType,
@@ -60,7 +60,7 @@ export const FuelTabs: React.FC<FuelTabsProps> = ({
                 : 'font-medium text-[var(--text-secondary)]'
             }`}
           >
-            {FUEL_LABELS[fuel].short}
+            {fuelShortLabel(fuel, lang)}
             {isActive && (
               <span
                 aria-hidden="true"

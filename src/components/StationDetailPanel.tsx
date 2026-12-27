@@ -15,8 +15,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  EXTRA_FUELS,
   FUEL_LABELS,
+  fuelShortLabel,
+  isCngOnlyStation,
   PERK_META,
+  PRIMARY_FUELS,
   type CarProfile,
   type EvaluatedStation,
   type FuelType,
@@ -496,7 +500,20 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">
-            {(Object.keys(FUEL_LABELS) as FuelType[]).map((f) => {
+            {(isCngOnlyStation(station)
+              ? (['CNG'] as FuelType[])
+              : [
+                  ...PRIMARY_FUELS,
+                  ...EXTRA_FUELS.filter(
+                    (f) =>
+                      f === item.fuelType ||
+                      Boolean(station.prices[f]) ||
+                      (f === 'HVO' && Boolean(station.supportsHvo)) ||
+                      (f === 'CNG' && Boolean(station.supportsCng)) ||
+                      (f === 'LPO' && Boolean(station.supportsLpo))
+                  ),
+                ]
+            ).map((f) => {
               const entry = station.prices[f];
               const isActive = f === item.fuelType;
               return (
@@ -514,7 +531,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                       : 'bg-[var(--bg-elevated)]/40 border-[var(--border-subtle)]/60 text-[var(--text-muted)] opacity-55 cursor-not-allowed'
                   }`}
                 >
-                  <span className="font-semibold">{FUEL_LABELS[f].short}</span>
+                  <span className="font-semibold">{fuelShortLabel(f, lang)}</span>
                   <span className="font-telemetry font-bold">
                     {entry ? `${formatPriceNum(entry.price, lang)} €` : '—'}
                   </span>
@@ -923,7 +940,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               aria-expanded={historyOpen}
               className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
             >
-              <span>{lang === 'fi' ? '14 pv hintahistoria' : '14-day price history'}</span>
+              <span>{lang === 'fi' ? '30 pv hintahistoria' : '30-day price history'}</span>
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform ${historyOpen ? 'rotate-180' : ''}`}
               />

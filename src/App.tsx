@@ -35,6 +35,7 @@ import { stationList } from './data/stationStore';
 import {
   EXTRA_FUELS,
   FUEL_LABELS,
+  fuelShortLabel,
   PERK_META,
   PRIMARY_FUELS,
   type ActiveRoute,
@@ -161,7 +162,6 @@ import type {
 import { LazyDialog, LazyTab, LoadingNote } from './components/LazyTab';
 import { PAGES } from './components/pages';
 import { ConnectionNotice } from './components/ConnectionNotice';
-import { DriverAvatar, RankCrest } from './components/RankBadges';
 import type { AuthGateReason } from './components/AuthDialog';
 import { ToggleSwitch } from './components/ToggleSwitch';
 
@@ -2001,7 +2001,7 @@ export function App() {
                     : 'font-medium text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                 }`}
               >
-                <span>{FUEL_LABELS[f].short}</span>
+                <span>{fuelShortLabel(f, lang)}</span>
                 {active && (
                   <span
                     aria-hidden="true"
@@ -2044,14 +2044,15 @@ export function App() {
               }`}
             >
               {account.avatarDataUrl ? (
-                <DriverAvatar
-                  handle={account.handle}
-                  avatarDataUrl={account.avatarDataUrl}
-                  tier={driverProgress.tier.id}
-                  size="xs"
+                <img
+                  src={account.avatarDataUrl}
+                  alt=""
+                  width={20}
+                  height={20}
+                  className="w-5 h-5 rounded-full object-cover shrink-0 border border-[var(--border-subtle)]"
                 />
               ) : (
-                <RankCrest tier={driverProgress.tier.id} size={20} />
+                <Trophy size={16} weight="duotone" className="text-[var(--accent-text)] shrink-0" />
               )}
               <span className="font-telemetry">LVL {driverProgress.level}</span>
               <span className="hidden lg:inline font-telemetry text-[12px] text-[var(--text-muted)] font-semibold">

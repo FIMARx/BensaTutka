@@ -1,4 +1,4 @@
-import type { EvaluatedStation } from '../types/fuel';
+import { isCngOnlyStation, type EvaluatedStation } from '../types/fuel';
 import { shortAge, type PriceLevel } from '../engine/priceLevel';
 import { formatPriceNum, type Language } from '../i18n/translations';
 import { BRAND_LOGO_MAP } from './BrandIcons';
@@ -72,12 +72,21 @@ export function createPinButton(
   const logoInfo = BRAND_LOGO_MAP[item.station.brand];
   const logoWrap = document.createElement('span');
   logoWrap.className = 'bt-pin__logo';
-  logoWrap.style.backgroundColor = logoInfo.bg ?? '#FFFFFF';
-  const logoImg = document.createElement('img');
-  logoImg.src = logoInfo.src;
-  logoImg.alt = '';
-  logoImg.decoding = 'async';
-  logoWrap.appendChild(logoImg);
+  if (logoInfo.src) {
+    logoWrap.style.backgroundColor = logoInfo.bg ?? '#FFFFFF';
+    const logoImg = document.createElement('img');
+    logoImg.src = logoInfo.src;
+    logoImg.alt = '';
+    logoImg.decoding = 'async';
+    logoWrap.appendChild(logoImg);
+  } else {
+    const isGas = isCngOnlyStation(item.station);
+    logoWrap.style.backgroundColor = isGas ? '#0EA5E9' : '#FF6B1A';
+    logoWrap.innerHTML =
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M3 22V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17"/><path d="M3 10h12"/><path d="M15 7h2a2 2 0 0 1 2 2v6a2 2 0 0 0 2 2v0a2 2 0 0 0 2-2V9.8a2 2 0 0 0-.6-1.4L19 5"/>' +
+      '</svg>';
+  }
 
   const priceSpan = document.createElement('span');
   if (!item.hasPrice || (state.level === 'none' && !suspected)) {

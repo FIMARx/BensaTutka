@@ -273,15 +273,40 @@ export interface HikeRadarAnalysis {
   nextPredictedHikeLabel: string;
 }
 
-export const FUEL_LABELS: Record<FuelType, { short: string; full: string; color: string }> = {
+export const FUEL_LABELS: Record<
+  FuelType,
+  { short: string; shortEn?: string; full: string; color: string }
+> = {
   '95E10': { short: '95E10', full: '95 E10 Bensiini', color: '#10B981' },
   '98E5': { short: '98E5', full: '98 E5 High Octane', color: '#3B82F6' },
   diesel: { short: 'Diesel', full: 'Diesel / Pro Diesel', color: '#64748B' },
   RE85: { short: 'RE85', full: 'RE85 Bioethanol', color: '#8B5CF6' },
   HVO: { short: 'HVO', full: 'Biodiesel / Neste MY (HVO)', color: '#16A34A' },
-  CNG: { short: 'Kaasu', full: 'Biokaasu / CNG', color: '#0EA5E9' },
-  LPO: { short: 'Polttoöljy', full: 'Kevyt polttoöljy', color: '#D97706' },
+  CNG: { short: 'Kaasu', shortEn: 'Biogas', full: 'Biokaasu / CNG', color: '#0EA5E9' },
+  LPO: { short: 'Polttoöljy', shortEn: 'Fuel oil', full: 'Kevyt polttoöljy', color: '#D97706' },
 };
+
+export function fuelShortLabel(fuel: FuelType, lang: 'fi' | 'en'): string {
+  const entry = FUEL_LABELS[fuel];
+  return lang === 'en' && entry.shortEn ? entry.shortEn : entry.short;
+}
+
+/** Pure biogas/CNG stations (e.g. Gasum, Roihu) that do not sell petrol or diesel. */
+export function isCngOnlyStation(station: Station): boolean {
+  return Boolean(
+    station.supportsCng &&
+      station.brand === 'Other' &&
+      !station.supportsRe85 &&
+      !station.supportsHvo &&
+      !station.supportsLpo &&
+      !station.prices['95E10'] &&
+      !station.prices['98E5'] &&
+      !station.prices.diesel &&
+      !station.prices.RE85 &&
+      !station.prices.HVO &&
+      !station.prices.LPO
+  );
+}
 
 export const BRAND_COLORS: Record<StationBrand, string> = {
   Neste: '#005AA0',

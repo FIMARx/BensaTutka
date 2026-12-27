@@ -1,16 +1,17 @@
-import type {
-  ActiveRoute,
-  AntiTrollAssessment,
-  CarProfile,
-  CycleDayPoint,
-  EvaluatedStation,
-  FuelType,
-  HikeRadarAnalysis,
-  LoyaltyBreakdown,
-  LoyaltyWallet,
-  PriceEntry,
-  Station,
-  StationBrand,
+import {
+  isCngOnlyStation,
+  type ActiveRoute,
+  type AntiTrollAssessment,
+  type CarProfile,
+  type CycleDayPoint,
+  type EvaluatedStation,
+  type FuelType,
+  type HikeRadarAnalysis,
+  type LoyaltyBreakdown,
+  type LoyaltyWallet,
+  type PriceEntry,
+  type Station,
+  type StationBrand,
 } from '../types/fuel';
 import { formatDecimal, formatEur, type Language } from '../i18n/translations';
 import { finnishWeekday } from './finnishTime';
@@ -460,24 +461,26 @@ export function evaluateStations(params: {
   } = params;
 
   const eligible =
-    fuelType === 'RE85'
-      ? stations.filter((s) => Boolean(s.prices.RE85 || s.supportsRe85))
-      : fuelType === 'HVO'
-      ? stations.filter((s) =>
-          Boolean(
-            s.prices.HVO ||
-              s.supportsHvo ||
-              s.brand === 'Neste' ||
-              s.brand === 'Neste Express' ||
-              s.brand === 'St1' ||
-              s.brand === 'ABC'
-          )
-        )
-      : fuelType === 'CNG'
+    fuelType === 'CNG'
       ? stations.filter((s) => Boolean(s.prices.CNG || s.supportsCng))
+      : fuelType === 'RE85'
+      ? stations.filter((s) => !isCngOnlyStation(s) && Boolean(s.prices.RE85 || s.supportsRe85))
+      : fuelType === 'HVO'
+      ? stations.filter(
+          (s) =>
+            !isCngOnlyStation(s) &&
+            Boolean(
+              s.prices.HVO ||
+                s.supportsHvo ||
+                s.brand === 'Neste' ||
+                s.brand === 'Neste Express' ||
+                s.brand === 'St1' ||
+                s.brand === 'ABC'
+            )
+        )
       : fuelType === 'LPO'
-      ? stations.filter((s) => Boolean(s.prices.LPO || s.supportsLpo))
-      : stations;
+      ? stations.filter((s) => !isCngOnlyStation(s) && Boolean(s.prices.LPO || s.supportsLpo))
+      : stations.filter((s) => !isCngOnlyStation(s));
   if (eligible.length === 0) return [];
 
   // Pre-build O(1) spatial grid index for fast nationwide anti-troll assessment

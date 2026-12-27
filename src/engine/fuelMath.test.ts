@@ -4,7 +4,7 @@ import {
   DEFAULT_LOYALTY_WALLET,
   FINLAND_HUBS,
 } from '../data/finlandStations';
-import type { CarProfile, CycleDayPoint, LoyaltyWallet, PriceEntry, Station } from '../types/fuel';
+import { isCngOnlyStation, type CarProfile, type CycleDayPoint, type LoyaltyWallet, type PriceEntry, type Station } from '../types/fuel';
 import {
   analyzePriceHikeRadar,
   calculateLoyaltyDiscount,
@@ -85,7 +85,10 @@ describe('BensaTutka Nationwide Finland Engines', () => {
     expect(STATIONS.some((s) => /teboil/i.test(s.name))).toBe(false);
     expect(STATIONS.every((s) => Object.keys(s.prices).length === 0)).toBe(true);
 
-    // Unpriced real stations still evaluate distance & route safely with zero fake winners
+    // Unpriced real stations still evaluate distance & route safely with zero fake winners,
+    // and CNG-only biogas stations (e.g. Gasum) are excluded from 95E10 petrol results.
+    const expectedNonCng = STATIONS.filter((s) => !isCngOnlyStation(s)).length;
+    expect(expectedNonCng).toBeLessThan(STATIONS.length);
     const unpricedEval = evaluateStations({
       stations: STATIONS,
       fuelType: '95E10',
@@ -93,7 +96,7 @@ describe('BensaTutka Nationwide Finland Engines', () => {
       wallet: DEFAULT_LOYALTY_WALLET,
       userLocation: { lat: 60.1699, lng: 24.9384 },
     });
-    expect(unpricedEval.length).toBe(STATIONS.length);
+    expect(unpricedEval.length).toBe(expectedNonCng);
     expect(unpricedEval.every((e) => !e.hasPrice && !e.isBestDeal)).toBe(true);
 
     const emptyRadar = analyzePriceHikeRadar(unpricedEval, [], 30);

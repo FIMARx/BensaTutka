@@ -40,7 +40,13 @@ import {
   getPriceFreshness,
   type Language,
 } from '../i18n/translations';
-import { FUEL_LABELS, type FuelType, type Station } from '../types/fuel';
+import {
+  FUEL_LABELS,
+  fuelShortLabel,
+  isCngOnlyStation,
+  type FuelType,
+  type Station,
+} from '../types/fuel';
 import { convertSekToEurPerLiter, fetchMarketSnapshot } from '../services/marketDb';
 import { PhotoScanner } from './PhotoScanner';
 import { StationPicker } from './StationPicker';
@@ -241,7 +247,10 @@ const PriceCheckFlow: React.FC<
   const standingHere = station !== null && atStationResult?.stationId === station.id;
   const ownSet = useMemo(() => new Set(ownReportIds), [ownReportIds]);
 
+  const cngOnly = Boolean(station && isCngOnlyStation(station));
+
   const visibleFuels: FuelType[] = useMemo(() => {
+    if (cngOnly) return ['CNG'];
     const fuels: FuelType[] = [...MAIN_FUELS];
     const hasRe85 =
       showRe85 ||
@@ -279,6 +288,7 @@ const PriceCheckFlow: React.FC<
     }
     return fuels;
   }, [
+    cngOnly,
     showRe85,
     showHvo,
     initialFuelType,
@@ -953,7 +963,7 @@ const PriceCheckFlow: React.FC<
                                 htmlFor={`pylon-price-${fuel}`}
                                 className="block text-sm font-bold text-[var(--text-primary)] leading-tight cursor-pointer"
                               >
-                                {FUEL_LABELS[fuel].short}
+                                {fuelShortLabel(fuel, lang)}
                               </label>
                               <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                                 <span
@@ -1065,7 +1075,7 @@ const PriceCheckFlow: React.FC<
                   </div>
 
                   {/* Optional RE85 & HVO Biodiesel expanders */}
-                  {(!visibleFuels.includes('RE85') || !visibleFuels.includes('HVO')) && (
+                  {!cngOnly && (!visibleFuels.includes('RE85') || !visibleFuels.includes('HVO')) && (
                     <div className="flex flex-wrap items-center gap-2">
                       {!visibleFuels.includes('RE85') && (
                         <button
