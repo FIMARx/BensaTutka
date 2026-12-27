@@ -19,6 +19,7 @@ const SCENARIOS = [
   // Tight tablet & laptop breakpoints (wide boundary 768px, short 13" laptop 620px, 6-fuel bar)
   { id: 'tablet-768-home-extrafuels', path: '/', w: 768, h: 1024, lang: 'fi', theme: 'dark', extraFuels: true },
   { id: 'tablet-768-home-light', path: '/', w: 768, h: 1024, lang: 'en', theme: 'light' },
+  { id: 'tablet-768-ranks-fi', path: '/liiga', w: 768, h: 1024, lang: 'fi', theme: 'dark' },
   { id: 'laptop-1024-short-620', path: '/', w: 1024, h: 620, lang: 'fi', theme: 'dark' },
   { id: 'laptop-1024-home-extrafuels', path: '/', w: 1024, h: 768, lang: 'fi', theme: 'dark', extraFuels: true },
   { id: 'laptop-1280-home-extrafuels', path: '/', w: 1280, h: 800, lang: 'en', theme: 'light', extraFuels: true },

@@ -480,7 +480,13 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 >
                   <RankCrest tier={tier.id} size={24} />
                   <span className="text-[12px] font-semibold text-[var(--text-primary)] mt-1 truncate max-w-full">
-                    {fi ? tier.nameFi : tier.nameEn === 'Bensa Legend' ? 'Legend' : tier.nameEn}
+                    {fi
+                      ? tier.nameFi === 'Bensalegenda'
+                        ? 'Legenda'
+                        : tier.nameFi
+                      : tier.nameEn === 'Bensa Legend'
+                      ? 'Legend'
+                      : tier.nameEn}
                   </span>
                   <span className="font-telemetry text-[12px] text-[var(--text-muted)] leading-none mt-0.5">
                     {xpTag}
