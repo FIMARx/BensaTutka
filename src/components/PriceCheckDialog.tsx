@@ -30,7 +30,7 @@ import { getCleanStationTitle } from '../engine/stationDisplay';
 import {
   getSpeechRecognitionCtor,
   isVoiceRecognitionSupported,
-  parseVoicePrices,
+  parseVoicePricesBest,
   type BrowserSpeechRecognition,
 } from '../engine/voicePrice';
 import { useModalDialog } from '../hooks/useModalDialog';
@@ -179,8 +179,10 @@ const PriceCheckFlow: React.FC<
   });
   const [voiceTranscript, setVoiceTranscript] = useState<string>('');
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+  const [voiceMatched, setVoiceMatched] = useState(false);
   const voiceSupported = useMemo(() => isVoiceRecognitionSupported(), []);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const voiceTimerRef = useRef<number | null>(null);
 
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -188,8 +190,16 @@ const PriceCheckFlow: React.FC<
 
   const inputRefs = useRef<Partial<Record<FuelType, HTMLInputElement | null>>>({});
 
+  const clearVoiceTimer = () => {
+    if (voiceTimerRef.current !== null) {
+      window.clearTimeout(voiceTimerRef.current);
+      voiceTimerRef.current = null;
+    }
+  };
+
   useEffect(() => {
     return () => {
+      clearVoiceTimer();
       try {
         recognitionRef.current?.abort();
       } catch {
@@ -476,6 +486,7 @@ const PriceCheckFlow: React.FC<
   const startVoiceInLang = (targetLang: 'fi-FI' | 'en-US') => {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) return;
+    clearVoiceTimer();
     try {
       recognitionRef.current?.abort();
     } catch {
@@ -484,41 +495,74 @@ const PriceCheckFlow: React.FC<
     try {
       const rec = new Ctor();
       rec.lang = targetLang;
-      rec.continuous = false;
+      // Keep listening through natural pauses so slower / non-native speakers aren't cut off mid-price
+      rec.continuous = true;
       rec.interimResults = true;
-      rec.maxAlternatives = 3;
+      rec.maxAlternatives = 5;
       setVoiceTranscript('');
       setVoiceFeedback(null);
+      setVoiceMatched(false);
       setNotice(null);
 
       let latestMatched = false;
       let latestHeard = '';
+
+      const scheduleAutoStop = (ms: number) => {
+        clearVoiceTimer();
+        voiceTimerRef.current = window.setTimeout(() => {
+          if (recognitionRef.current === rec) {
+            try {
+              rec.stop();
+            } catch {
+              // ignore stop error
+            }
+          }
+        }, ms);
+      };
+
+      // Safety auto-stop if completely silent for 9s
+      scheduleAutoStop(9000);
+
       rec.onresult = (event) => {
         if (recognitionRef.current !== rec) return;
-        let combined = '';
-        for (let i = 0; i < event.results.length; i++) {
-          combined += event.results[i][0].transcript + ' ';
-        }
-        const trimmed = combined.trim();
-        latestHeard = trimmed;
-        setVoiceTranscript(trimmed);
 
-        // Try top transcript first, then any browser alternatives if top didn't parse
-        let parsed = parseVoicePrices(trimmed, activeStepFuel);
-        if (parsed.matchedFuels.length === 0 && event.results.length > 0) {
-          const lastRes = event.results[event.results.length - 1];
-          for (let alt = 1; alt < lastRes.length; alt++) {
-            const altCandidate = parseVoicePrices(lastRes[alt].transcript, activeStepFuel);
-            if (altCandidate.matchedFuels.length > 0) {
-              parsed = altCandidate;
-              setVoiceTranscript(lastRes[alt].transcript.trim());
-              break;
-            }
+        // Deduplicate cumulative segments (Android Chrome continuous mode sometimes repeats prior prefix)
+        const topSegments: string[] = [];
+        for (let i = 0; i < event.results.length; i++) {
+          const seg = event.results[i][0]?.transcript?.trim() ?? '';
+          if (!seg) continue;
+          const prev = topSegments[topSegments.length - 1];
+          if (prev && seg.toLowerCase().startsWith(prev.toLowerCase())) {
+            topSegments[topSegments.length - 1] = seg;
+          } else {
+            topSegments.push(seg);
+          }
+        }
+        const combinedTop = topSegments.join(' ').trim();
+        latestHeard = combinedTop;
+
+        // Build candidate list: full combined transcript + every alternative for the latest segment
+        const candidates: string[] = [];
+        if (combinedTop) candidates.push(combinedTop);
+        if (event.results.length > 0) {
+          const lastIdx = event.results.length - 1;
+          const lastRes = event.results[lastIdx];
+          const prefixBeforeLast = topSegments.slice(0, -1).join(' ').trim();
+          for (let alt = 0; alt < lastRes.length; alt++) {
+            const altText = lastRes[alt]?.transcript?.trim() ?? '';
+            if (!altText) continue;
+            const fullAlt = prefixBeforeLast ? `${prefixBeforeLast} ${altText}` : altText;
+            if (!candidates.includes(fullAlt)) candidates.push(fullAlt);
+            if (!candidates.includes(altText)) candidates.push(altText);
           }
         }
 
+        const parsed = parseVoicePricesBest(candidates, activeStepFuel);
+        setVoiceTranscript(parsed.chosenTranscript || combinedTop);
+
         if (parsed.matchedFuels.length > 0) {
           latestMatched = true;
+          setVoiceMatched(true);
           setChanges((prev) => ({ ...prev, ...parsed.prices }));
           setDrafts((prev) => {
             const next = { ...prev };
@@ -532,15 +576,21 @@ const PriceCheckFlow: React.FC<
           setProblems({});
           if (parsed.prices.RE85 !== undefined) setShowRe85(true);
           if (parsed.prices.HVO !== undefined) setShowHvo(true);
-          const labels = parsed.matchedFuels.map((f) => fuelShortLabel(f, lang)).join(', ');
-          setVoiceFeedback(
-            fi ? `Luettu puheesta: ${labels}` : `Heard from voice: ${labels}`
-          );
+          const summary = parsed.matchedFuels
+            .map((f) => `${fuelShortLabel(f, lang)} ${formatPriceNum(parsed.prices[f]!, lang)} €`)
+            .join(', ');
+          setVoiceFeedback(fi ? `Täytetty: ${summary}` : `Filled: ${summary}`);
+          // Auto-stop smoothly 2.4s after user stops adding more fuels
+          scheduleAutoStop(2400);
+        } else {
+          // User is still speaking (e.g. just said "diesel..."), give them 5 more seconds
+          scheduleAutoStop(5000);
         }
       };
 
       rec.onerror = (ev) => {
         if (recognitionRef.current !== rec) return;
+        clearVoiceTimer();
         setListening(false);
         if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
           setVoiceFeedback(
@@ -565,17 +615,18 @@ const PriceCheckFlow: React.FC<
 
       rec.onend = () => {
         if (recognitionRef.current !== rec) return;
+        clearVoiceTimer();
         setListening(false);
         if (!latestMatched) {
           setVoiceFeedback((prev) =>
             prev ??
             (latestHeard
               ? fi
-                ? 'Hintoja ei tunnistettu kuullusta tekstistä. Sano esim. «diesel 2 euroa 15 senttiä».'
-                : 'No fuel price matched what was heard. Try “diesel 2.15” or switch FI/EN.'
+                ? 'Hintaa ei tunnistettu kuullusta tekstistä. Puhu rauhallisesti tai vaihda FI/EN.'
+                : 'No fuel price matched what was heard. Speak slowly, or switch FI/EN.'
               : fi
-              ? 'Hintoja ei tunnistettu puheesta. Kokeile uudelleen, esim. «ysiviis 1,899».'
-              : 'No prices recognized. Try again, e.g. “95 1.899”.')
+              ? 'Hintoja ei tunnistettu puheesta. Kokeile uudelleen, esim. «diesel 2 euroa 15 senttiä».'
+              : 'No prices recognized. Try again, e.g. “diesel 2.15”.')
           );
         }
       };
@@ -584,6 +635,7 @@ const PriceCheckFlow: React.FC<
       setListening(true);
       rec.start();
     } catch {
+      clearVoiceTimer();
       setListening(false);
       setVoiceFeedback(
         fi ? 'Puheentunnistusta ei voitu käynnistää.' : 'Could not start voice recognition.'
@@ -593,6 +645,7 @@ const PriceCheckFlow: React.FC<
 
   const toggleVoiceInput = () => {
     if (listening) {
+      clearVoiceTimer();
       const activeRec = recognitionRef.current;
       recognitionRef.current = null;
       try {
@@ -1213,8 +1266,8 @@ const PriceCheckFlow: React.FC<
                                 ? 'Lopeta sanelu'
                                 : 'Stop voice'
                               : fi
-                              ? 'Sanele hinnat'
-                              : 'Speak prices'}
+                              ? `Sanele (${voiceLang === 'fi-FI' ? 'FI' : 'EN'})`
+                              : `Speak (${voiceLang === 'fi-FI' ? 'FI' : 'EN'})`}
                           </span>
                         </button>
                       )}
@@ -1276,7 +1329,23 @@ const PriceCheckFlow: React.FC<
                         <p className="text-[var(--text-secondary)] italic">“{voiceTranscript}”</p>
                       )}
                       {voiceFeedback && (
-                        <p className="font-medium text-[var(--text-primary)]">{voiceFeedback}</p>
+                        <p
+                          className={`font-medium ${
+                            voiceMatched ? 'text-[var(--signal-good)]' : 'text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {voiceFeedback}
+                        </p>
+                      )}
+                      {!listening && !voiceMatched && voiceFeedback && (
+                        <button
+                          type="button"
+                          onClick={() => startVoiceInLang(voiceLang)}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-semibold bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-[var(--text-primary)] cursor-pointer transition-colors"
+                        >
+                          <Mic className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                          <span>{fi ? 'Kokeile uudelleen' : 'Try again'}</span>
+                        </button>
                       )}
                     </div>
                   )}
