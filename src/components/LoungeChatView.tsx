@@ -212,7 +212,10 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
     const el = inputRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(120, Math.max(44, el.scrollHeight))}px`;
+    const borderPx = el.offsetHeight - el.clientHeight;
+    const needed = el.scrollHeight + borderPx;
+    el.style.height = `${Math.min(120, Math.max(44, needed))}px`;
+    el.style.overflowY = needed > 120 ? 'auto' : 'hidden';
   }, [draft]);
 
   const loadFeed = useCallback(async (silent = false) => {
@@ -1833,7 +1836,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                     }
                   }}
                   placeholder={fi ? 'Kirjoita viesti...' : 'Say something...'}
-                  className="w-full min-h-[44px] max-h-[120px] px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45 focus:border-[var(--accent-primary)] resize-none overflow-y-auto"
+                  className="w-full min-h-[44px] max-h-[120px] px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45 focus:border-[var(--accent-primary)] resize-none overflow-y-hidden"
                 />
 
                 <div className="flex items-center justify-between gap-1.5">
