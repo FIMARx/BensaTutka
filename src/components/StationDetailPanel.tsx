@@ -844,7 +844,10 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                   <img
                     src={stationPhoto.photoUrl}
                     alt={`${station.name}`}
+                    width={900}
+                    height={506}
                     loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover"
                   />
                 </div>

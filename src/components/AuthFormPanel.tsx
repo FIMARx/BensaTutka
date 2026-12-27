@@ -398,7 +398,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
             placeholder={fi ? 'Vähintään 8 merkkiä' : 'At least 8 characters'}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none text-sm placeholder:text-[var(--text-muted)]"
+            className="w-full px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45 text-sm placeholder:text-[var(--text-muted)]"
           />
         </div>
 
@@ -418,7 +418,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
             placeholder={fi ? 'Toista salasana' : 'Repeat password'}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className="w-full px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none text-sm placeholder:text-[var(--text-muted)]"
+            className="w-full px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45 text-sm placeholder:text-[var(--text-muted)]"
           />
         </div>
 
@@ -507,7 +507,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
           placeholder={fi ? 'nimi@esimerkki.fi' : 'name@example.com'}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="w-full px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none text-sm placeholder:text-[var(--text-muted)]"
+          className="w-full px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45 text-sm placeholder:text-[var(--text-muted)]"
         />
       </div>
 
@@ -530,7 +530,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
             placeholder={fi ? 'esim. Mikko_E90' : 'e.g. Mikko_E90'}
             value={handle}
             onChange={(e) => setHandle(e.target.value)}
-            className="w-full px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none text-sm placeholder:text-[var(--text-muted)]"
+            className="w-full px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45 text-sm placeholder:text-[var(--text-muted)]"
           />
           <p id="auth-handle-hint" className="text-[12px] text-[var(--text-muted)] mt-1 leading-snug">
             {HANDLE_RULE[lang]}{' '}
@@ -579,7 +579,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
               }
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className={`w-full pl-3 ${nativePasswordReveal ? 'pr-3' : 'pr-10'} h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none text-sm placeholder:text-[var(--text-muted)]`}
+              className={`w-full pl-3 ${nativePasswordReveal ? 'pr-3' : 'pr-10'} h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45 text-sm placeholder:text-[var(--text-muted)]`}
             />
             {!nativePasswordReveal && (
               <button
@@ -621,7 +621,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
             placeholder={fi ? 'Toista salasana' : 'Repeat password'}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className="w-full px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none text-sm placeholder:text-[var(--text-muted)]"
+            className="w-full px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45 text-sm placeholder:text-[var(--text-muted)]"
           />
         </div>
       )}

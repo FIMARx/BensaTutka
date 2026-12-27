@@ -27,6 +27,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { FUEL_LABELS, type DriverAccount, type EvaluatedStation, type FuelType } from '../types/fuel';
+import { useModalDialog } from '../hooks/useModalDialog';
 import { leagueTier } from '../engine/gamification';
 import { getCleanStationTitle } from '../engine/stationDisplay';
 import {
@@ -153,6 +154,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
 
   const [rulesAccepted, setRulesAccepted] = useState<boolean>(() => readRulesAccepted());
   const [rulesChecked, setRulesChecked] = useState<boolean>(false);
+  const rulesDialogRef = useModalDialog(!rulesAccepted, () => {});
   const [feed, setFeed] = useState<ChatFeedState | null>(null);
   const [outbox, setOutbox] = useState<OutboxItem[]>(() =>
     account ? readStoredOutbox(account.id) : []
@@ -967,7 +969,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       if (staffFeedback) setStaffFeedback(null);
                     }}
                     placeholder={fi ? 'esim. Matti99' : 'e.g. Matti99'}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
+                    className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45 focus:border-[var(--accent-primary)]"
                   />
                   <div className="flex flex-wrap gap-1.5">
                     {isOwner && (
@@ -1322,7 +1324,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                           >
                             <span
                               aria-hidden="true"
-                              className="absolute inset-y-0 left-0 bg-[var(--accent-primary-soft)] transition-all duration-300"
+                              className="absolute inset-y-0 left-0 bg-[var(--accent-primary-soft)] transition-[width] duration-300"
                               style={{ width: `${pct}%` }}
                             />
                             <span className="relative flex items-center justify-between gap-2 text-xs">
@@ -1831,7 +1833,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                     }
                   }}
                   placeholder={fi ? 'Kirjoita viesti...' : 'Say something...'}
-                  className="w-full min-h-[44px] max-h-[120px] px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] resize-none overflow-y-auto"
+                  className="w-full min-h-[44px] max-h-[120px] px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45 focus:border-[var(--accent-primary)] resize-none overflow-y-auto"
                 />
 
                 <div className="flex items-center justify-between gap-1.5">
@@ -1898,15 +1900,15 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
         )}
       </div>
 
-      {/* First-visit Community Rules Popup */}
-      {!rulesAccepted && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="bt-lounge-rules-title"
-          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
-        >
-          <div className="w-full max-w-sm rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] p-5 space-y-4">
+      {/* First-visit Community Rules Native Modal Dialog */}
+      <dialog
+        ref={rulesDialogRef}
+        onCancel={(e) => e.preventDefault()}
+        aria-labelledby="bt-lounge-rules-title"
+        className="bt-dialog max-w-sm w-[calc(100%-2rem)]"
+      >
+        {!rulesAccepted && (
+          <div className="p-5 space-y-4">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-[var(--accent-primary-soft)] flex items-center justify-center shrink-0">
                 <ShieldCheck size={22} weight="duotone" className="text-[var(--accent-text)]" />
@@ -1973,7 +1975,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
               />
               <span
                 aria-hidden="true"
-                className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-all peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-primary)] ${
+                className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-primary)] ${
                   rulesChecked
                     ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-[var(--on-accent)]'
                     : 'bg-[var(--bg-surface)] border-[var(--border-strong)] text-transparent'
@@ -1997,8 +1999,8 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
               {fi ? 'Hyväksy ja siirry chattiin' : 'Accept and enter chat'}
             </button>
           </div>
-        </div>
-      )}
+        )}
+      </dialog>
     </div>
   );
 };

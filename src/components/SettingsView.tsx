@@ -379,7 +379,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       disabled={savingHandle}
                       autoFocus
                       aria-label={fi ? 'Muokkaa nimimerkkiä' : 'Edit driver handle'}
-                      className="flex-1 min-w-0 h-9 px-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--accent-primary)] text-sm font-semibold focus:outline-none"
+                      className="flex-1 min-w-0 h-9 px-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--accent-primary)] text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45"
                     />
                     <button
                       type="submit"

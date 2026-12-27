@@ -167,7 +167,7 @@ export const CarDialog: React.FC<CarDialogProps> = ({ car, lang, onSave, onClose
           <legend className="text-xs font-medium text-[var(--text-secondary)] mb-1.5">
             {fi ? 'Polttoaine' : 'Fuel grade'}
           </legend>
-          <div className="grid grid-cols-4 p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+          <div className="grid grid-cols-3 gap-0.5 p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
             {(Object.keys(FUEL_LABELS) as FuelType[]).map((f) => (
               <label
                 key={f}

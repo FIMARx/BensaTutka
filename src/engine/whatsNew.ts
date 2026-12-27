@@ -13,8 +13,8 @@ export const WHATS_NEW_STORAGE_KEY = 'bensatutka:whats-new-seen';
 export const APP_RELEASES: readonly AppRelease[] = [
   {
     id: '2026-12-27',
-    titleFi: 'Bensabaari, kyselyt & oma ulkoasu',
-    titleEn: 'Driver Lounge, Live Polls & Custom Themes',
+    titleFi: 'Bensabaari, kyselyt ja teemat',
+    titleEn: 'Lounge, Polls & Themes',
     itemsFi: [
       'Bensabaari-livechat: keskustele hinnoista, liitä aseman hintakortti, luo kyselyitä ja pyyhkäise vastataksesi',
       'Oma ulkoasu Asetuksissa: HSV-värivalitsin, 7 taustasävyä, oma fontti ja kulmien pyöristys',

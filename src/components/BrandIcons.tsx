@@ -149,6 +149,8 @@ export const ChainBadge: React.FC<{ brand: StationBrand; size?: 'sm' | 'md' }> =
       <img
         src={logo.src}
         alt={logo.alt}
+        width={size === 'md' ? 48 : 40}
+        height={size === 'md' ? 32 : 24}
         loading="lazy"
         decoding="async"
         className="w-full h-full object-contain block"

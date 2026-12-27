@@ -381,6 +381,9 @@ export const DriverAvatar: React.FC<DriverAvatarProps> = ({
       <img
         src={avatarDataUrl}
         alt={handle}
+        width={size === 'lg' ? 64 : size === 'md' ? 44 : size === 'sm' ? 32 : 24}
+        height={size === 'lg' ? 64 : size === 'md' ? 44 : size === 'sm' ? 32 : 24}
+        decoding="async"
         onError={() => setBrokenImage(avatarDataUrl)}
         className={`${dims} rounded-full object-cover border-2 ${ringColor[tier]} bg-[var(--bg-elevated)] shrink-0`}
       />
@@ -432,7 +435,7 @@ export const AchievementBadgeTile: React.FC<AchievementBadgeTileProps> = ({ prog
 
   return (
     <div
-      className={`p-2.5 rounded-xl border transition-all space-y-2 ${
+      className={`p-2.5 rounded-xl border transition-colors space-y-2 ${
         unlocked
           ? 'bg-[var(--bg-elevated)] border-[var(--border-strong)]'
           : 'bg-[var(--bg-elevated)]/30 border-[var(--border-subtle)] opacity-70'
@@ -485,7 +488,7 @@ export const AchievementBadgeTile: React.FC<AchievementBadgeTileProps> = ({ prog
         </div>
         <div className="h-1.5 rounded-full bg-[var(--bg-surface)] overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all duration-300 ${
+            className={`h-full rounded-full transition-[width] duration-300 ${
               stars === 4 ? 'bg-amber-300' : 'bg-[var(--accent-primary)]'
             }`}
             style={{ width: `${Math.max(value > 0 ? 8 : 0, percentToNext)}%` }}

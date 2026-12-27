@@ -1898,25 +1898,25 @@ export function App() {
     <div className="bt-frame flex flex-col sideways:flex-row overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Classic, Calm Top Header — 3 airy balanced zones */}
       {isWide && (
-      <header className="shrink-0 z-30 relative flex items-center justify-between gap-4 px-4 sm:px-5 h-[60px] bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
+      <header className="shrink-0 z-30 relative flex items-center justify-between gap-2 lg:gap-4 px-3 lg:px-5 h-[60px] bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
         {/* Left: Quiet Brand Identity + Subtle Location */}
-        <div className="flex items-center gap-3.5 min-w-0">
-          <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 lg:gap-3.5 min-w-0 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <BensaTutkaLogo size={24} />
-            <span className="font-semibold text-[15px] tracking-[-0.015em] text-[var(--text-primary)]">
+            <span className="hidden lg:inline font-semibold text-[15px] tracking-[-0.015em] text-[var(--text-primary)]">
               BensaTutka
             </span>
           </div>
 
           <span
             aria-hidden="true"
-            className="hidden sm:block w-px h-4 bg-[var(--border-subtle)]"
+            className="hidden lg:block w-px h-4 bg-[var(--border-subtle)]"
           />
 
           <button
             type="button"
             onClick={handleRequestGps}
-            className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2 -ml-1.5 rounded-md text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer max-w-[200px]"
+            className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2 rounded-md text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer max-w-[120px] lg:max-w-[200px]"
             title={
               lang === 'fi'
                 ? 'Paikanna uudelleen'
@@ -1939,8 +1939,9 @@ export function App() {
         {/* Center: Classic Borderless Fuel Grade Tabs with Crisp Underline */}
         <div
           role="group"
+          data-scroll-x
           aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
-          className="flex items-center gap-1 h-full"
+          className="flex-1 min-w-0 flex items-center justify-center gap-0.5 lg:gap-1 h-full overflow-x-auto no-scrollbar"
         >
           {(showExtraFuels || EXTRA_FUELS.includes(fuelType)
             ? [...PRIMARY_FUELS, ...EXTRA_FUELS]
@@ -1953,7 +1954,7 @@ export function App() {
                 type="button"
                 onClick={() => setFuelType(f)}
                 aria-pressed={active}
-                className={`relative h-full px-3.5 inline-flex items-center text-[13px] transition-colors cursor-pointer ${
+                className={`relative h-full px-2.5 lg:px-3.5 inline-flex items-center shrink-0 whitespace-nowrap text-[13px] transition-colors cursor-pointer ${
                   active
                     ? 'font-semibold text-[var(--text-primary)]'
                     : 'font-medium text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
@@ -1963,7 +1964,7 @@ export function App() {
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-[var(--accent-primary)]"
+                    className="absolute inset-x-2.5 lg:inset-x-3 bottom-0 h-[2px] rounded-full bg-[var(--accent-primary)]"
                   />
                 )}
               </button>
@@ -1972,7 +1973,7 @@ export function App() {
         </div>
 
         {/* Right: Quiet Car Label · Driver Rank Pill · Report Action */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => openTab('garage')}
@@ -1992,7 +1993,7 @@ export function App() {
               onClick={() => openTab('ranks')}
               title={
                 lang === 'fi'
-                  ? `${driverProgress.fullTierLabelFi} · ${driverProgress.xp} XP — avaa viikkolista & merkit`
+                  ? `${driverProgress.fullTierLabelFi} · ${driverProgress.xp} XP — avaa viikkolista ja merkit`
                   : `${driverProgress.fullTierLabelEn} · ${driverProgress.xp} XP — open leaderboard & badges`
               }
               className={`inline-flex items-center gap-1.5 px-2.5 h-9 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
@@ -2012,7 +2013,7 @@ export function App() {
                 <RankCrest tier={driverProgress.tier.id} size={20} />
               )}
               <span className="font-telemetry">LVL {driverProgress.level}</span>
-              <span className="hidden sm:inline font-telemetry text-[12px] text-[var(--text-muted)] font-semibold">
+              <span className="hidden lg:inline font-telemetry text-[12px] text-[var(--text-muted)] font-semibold">
                 {driverProgress.xp} XP
               </span>
             </button>
@@ -2020,7 +2021,7 @@ export function App() {
             <button
               type="button"
               onClick={() => askToSignIn('general')}
-              className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold border transition-colors cursor-pointer bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-primary)]"
+              className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 h-9 rounded-lg text-xs font-semibold border transition-colors cursor-pointer bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-primary)]"
             >
               <SignInIcon size={15} weight="bold" className="text-[var(--accent-text)]" />
               <span>{lang === 'fi' ? 'Kirjaudu' : 'Sign in'}</span>
@@ -2030,10 +2031,12 @@ export function App() {
           <button
             type="button"
             onClick={() => openReportFlow(selectedStationId)}
-            className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-lg text-[13px] font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] transition-colors cursor-pointer"
+            aria-label={t.reportPrice}
+            className="inline-flex items-center gap-1.5 px-2.5 lg:px-3.5 h-9 rounded-lg text-[13px] font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-            <span className="hidden sm:inline">{t.reportPrice}</span>
+            <Plus className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
+            <span className="hidden lg:inline">{t.reportPrice}</span>
+            <span className="inline lg:hidden">{lang === 'fi' ? 'Ilmoita' : 'Report'}</span>
           </button>
         </div>
       </header>
@@ -2091,9 +2094,9 @@ export function App() {
         {isWide && (
         <nav
           aria-label={lang === 'fi' ? 'Päävalikko' : 'Primary navigation'}
-          className="flex flex-col items-center justify-between gap-3 overflow-y-auto w-[88px] shrink-0 py-4 px-2 bg-[var(--bg-surface)] border-r border-[var(--border-subtle)]"
+          className="flex flex-col items-center justify-between gap-2 overflow-hidden w-[88px] shrink-0 py-2.5 xl:py-3.5 px-2 bg-[var(--bg-surface)] border-r border-[var(--border-subtle)]"
         >
-          <div className="flex flex-col items-center gap-1.5 w-full">
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col items-center gap-1 w-full">
             {navItems.map(({ id, label, Icon, dot }) => {
               const isActive = activeTab === id && !panelCollapsed;
               return (
@@ -2109,14 +2112,14 @@ export function App() {
                         : t.collapsePanel
                       : label
                   }
-                  className={`group relative flex flex-col items-center justify-center gap-1.5 w-full py-2.5 px-1 rounded-xl text-[12px] tracking-[0.01em] border transition-all duration-150 cursor-pointer ${
+                  className={`group relative shrink-0 flex flex-col items-center justify-center gap-1 w-full py-2 xl:py-2.5 px-1 rounded-xl text-[12px] tracking-[0.01em] border transition-colors duration-150 cursor-pointer ${
                     isActive
                       ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-sm)]'
                       : 'border-transparent text-[var(--text-muted)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
                   <Icon
-                    size={22}
+                    size={21}
                     weight={isActive ? 'duotone' : 'regular'}
                     className={`transition-colors ${
                       isActive
@@ -2124,11 +2127,11 @@ export function App() {
                         : 'text-[var(--text-muted)] group-hover:text-[var(--text-secondary)]'
                     }`}
                   />
-                  <span className="leading-[1.35] truncate max-w-full">{label}</span>
+                  <span className="leading-[1.3] truncate max-w-full">{label}</span>
                   {dot && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-2 right-2.5 w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)]"
+                      className="absolute top-1.5 right-2.5 w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)]"
                     />
                   )}
                 </button>
@@ -2136,20 +2139,20 @@ export function App() {
             })}
           </div>
 
-          {/* Quiet balanced footer — Dedicated Settings & Driver Account */}
-          <div className="w-full pt-3 border-t border-[var(--border-subtle)] flex flex-col items-center">
+          {/* Quiet balanced footer — Dedicated Settings & Driver Account (always pinned in view) */}
+          <div className="shrink-0 w-full pt-2 border-t border-[var(--border-subtle)] flex flex-col items-center">
             <button
               type="button"
               onClick={() => handleRailTabClick('settings')}
               aria-current={activeTab === 'settings' && !panelCollapsed ? 'page' : undefined}
-              className={`group relative flex flex-col items-center justify-center gap-1.5 w-full py-2.5 px-1 rounded-xl text-[12px] tracking-[0.01em] border transition-all duration-150 cursor-pointer ${
+              className={`group relative flex flex-col items-center justify-center gap-1 w-full py-2 xl:py-2.5 px-1 rounded-xl text-[12px] tracking-[0.01em] border transition-colors duration-150 cursor-pointer ${
                 activeTab === 'settings' && !panelCollapsed
                   ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-sm)]'
                   : 'border-transparent text-[var(--text-muted)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
               }`}
             >
               <GearSix
-                size={22}
+                size={21}
                 weight={activeTab === 'settings' && !panelCollapsed ? 'duotone' : 'regular'}
                 className={
                   activeTab === 'settings' && !panelCollapsed
@@ -2157,7 +2160,7 @@ export function App() {
                     : 'text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors'
                 }
               />
-              <span className="leading-[1.35] truncate max-w-full">{t.navSettings}</span>
+              <span className="leading-[1.3] truncate max-w-full">{t.navSettings}</span>
             </button>
           </div>
         </nav>

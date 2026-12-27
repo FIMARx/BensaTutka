@@ -99,7 +99,7 @@ export const PointsView: React.FC<PointsViewProps> = ({
           className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden"
         >
           <div
-            className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-300"
+            className="h-full rounded-full bg-[var(--accent-primary)] transition-[width] duration-300"
             style={{ width: `${Math.max(4, progress.levelPercent)}%` }}
           />
         </div>

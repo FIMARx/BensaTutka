@@ -921,7 +921,7 @@ const PriceCheckFlow: React.FC<
                                     : isFocused
                                     ? 'border-[var(--accent-primary)] text-[var(--text-primary)]'
                                     : 'border-[var(--border-strong)] text-[var(--text-primary)]'
-                                } placeholder:font-semibold placeholder:text-[var(--text-muted)]/55 focus:outline-none`}
+                                } placeholder:font-semibold placeholder:text-[var(--text-muted)]/55 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45`}
                               />
                               <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[var(--text-muted)] pointer-events-none">
                                 €

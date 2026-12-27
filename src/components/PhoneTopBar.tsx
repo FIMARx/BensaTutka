@@ -36,6 +36,7 @@ export const FuelTabs: React.FC<FuelTabsProps> = ({
   return (
     <div
       role="group"
+      data-scroll-x={fuels.length > 4 ? '' : undefined}
       aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
       className={`${
         fuels.length > 4
@@ -170,7 +171,7 @@ export const PhoneTopBar: React.FC<PhoneTopBarProps> = ({
           onFocus={() => setIsOpen(true)}
           onBlur={() => setIsOpen(false)}
           onKeyDown={handleKeyDown}
-          className="flex-1 min-w-0 h-full px-2.5 bg-transparent text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+          className="flex-1 min-w-0 h-full px-2.5 bg-transparent text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none"
         />
         {query ? (
           <button

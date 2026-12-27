@@ -975,7 +975,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                         setIsEditingTarget(false);
                         setTargetDraft(formatPriceNum(currentFuelTarget, lang));
                       }}
-                      className="flex-1 min-w-0 text-center px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none font-telemetry text-sm font-bold"
+                      className="flex-1 min-w-0 text-center px-3 h-10 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus:border-[var(--accent-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45 font-telemetry text-sm font-bold"
                     />
 
                     <button

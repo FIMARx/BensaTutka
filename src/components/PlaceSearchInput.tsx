@@ -118,7 +118,7 @@ export const PlaceSearchInput: React.FC<PlaceSearchInputProps> = ({
               field.confirm();
               close();
             }}
-            className="w-full bg-transparent text-sm font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] py-1.5 min-h-11 wide:min-h-9 pr-6 focus:outline-none truncate"
+            className="w-full bg-transparent text-sm font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] py-1.5 min-h-11 wide:min-h-9 pr-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45 rounded-md truncate"
           />
           {field.isSearching && (
             <Loader2 className="w-3.5 h-3.5 text-[var(--accent-text)] animate-spin absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none" />

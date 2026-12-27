@@ -512,7 +512,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                         ? 'Kerro lyhyesti itsestäsi tai ajoreiteistäsi…'
                         : 'Tell other drivers a bit about yourself…'
                     }
-                    className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45"
                   />
                 </div>
 
@@ -531,7 +531,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                       value={draft.homeTown}
                       onChange={(e) => setDraft({ ...draft, homeTown: e.target.value })}
                       placeholder={fi ? 'esim. Espoo' : 'e.g. Espoo'}
-                      className="w-full h-11 px-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="w-full h-11 px-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45"
                     />
                   </div>
 
@@ -560,7 +560,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                       value={draft.carLabel}
                       onChange={(e) => setDraft({ ...draft, carLabel: e.target.value })}
                       placeholder={fi ? 'esim. Seat Toledo' : 'e.g. Seat Toledo'}
-                      className="w-full h-11 px-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="w-full h-11 px-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45"
                     />
                   </div>
                 </div>
@@ -610,7 +610,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                               })
                             }
                             placeholder={`@${spec.placeholder}`}
-                            className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:opacity-40 focus:border-[var(--accent-primary)] focus:outline-none"
+                            className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:opacity-40 focus:border-[var(--accent-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45"
                           />
                         </div>
                       );

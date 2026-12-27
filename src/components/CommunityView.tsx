@@ -286,6 +286,15 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   type="button"
                   onClick={onToggleSound}
                   aria-pressed={soundEnabled}
+                  aria-label={
+                    soundEnabled
+                      ? fi
+                        ? 'XP-äänet päällä'
+                        : 'XP chime & haptics on'
+                      : fi
+                      ? 'XP-äänet pois'
+                      : 'XP chime muted'
+                  }
                   title={
                     soundEnabled
                       ? fi
@@ -332,7 +341,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
               <div className="h-2 rounded-full bg-[var(--bg-elevated)] overflow-hidden border border-[var(--border-subtle)]">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[var(--accent-primary)] to-amber-400 transition-all duration-500"
+                  className="h-full rounded-full bg-gradient-to-r from-[var(--accent-primary)] to-amber-400 transition-[width] duration-500"
                   style={{ width: `${Math.max(6, progress.tierPercent)}%` }}
                 />
               </div>
@@ -533,7 +542,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
                   <div className="h-1.5 rounded-full bg-[var(--bg-surface)] overflow-hidden mt-1.5">
                     <div
-                      className={`h-full rounded-full transition-all duration-300 ${
+                      className={`h-full rounded-full transition-[width] duration-300 ${
                         task.done ? 'bg-[var(--signal-best)]' : 'bg-[var(--accent-primary)]'
                       }`}
                       style={{ width: `${Math.max(task.progress > 0 ? 10 : 0, pct)}%` }}
@@ -637,7 +646,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </div>
             <div className="h-1.5 rounded-full bg-[var(--bg-surface)] overflow-hidden">
               <div
-                className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-300"
+                className="h-full rounded-full bg-[var(--accent-primary)] transition-[width] duration-300"
                 style={{ width: `${Math.max(townFreshness.checkedWithin24h > 0 ? 5 : 0, townFreshness.percent)}%` }}
               />
             </div>

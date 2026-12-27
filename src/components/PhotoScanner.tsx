@@ -285,7 +285,7 @@ export const PhotoScanner: React.FC<PhotoScannerProps> = ({ lang, progress, onPr
           </div>
           <div className="h-1.5 w-full rounded-full bg-[var(--bg-subtle)] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-200"
+              className="h-full rounded-full bg-[var(--accent-primary)] transition-[width] duration-200"
               style={{ width: `${Math.max(12, progress.progress)}%` }}
             />
           </div>
@@ -297,6 +297,9 @@ export const PhotoScanner: React.FC<PhotoScannerProps> = ({ lang, progress, onPr
           <img
             src={photoUrl}
             alt={fi ? 'Kuva hintataulusta' : 'Photo of the price sign'}
+            width={64}
+            height={64}
+            decoding="async"
             className="w-16 h-16 object-cover rounded-lg border border-[var(--border-subtle)] shrink-0 bg-black"
           />
           {result && (
