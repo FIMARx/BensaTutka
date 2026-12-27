@@ -54,6 +54,19 @@ jobs:
       - name: Check the build for code that older phones do not know
         run: npm run check:build
 
+      - name: Verify Worker SSR, API & assets (smoke test)
+        run: |
+          npx wrangler dev --local --port 8787 --ip 127.0.0.1 > wrangler-smoke.log 2>&1 &
+          WRANGLER_PID=$!
+          trap 'kill $WRANGLER_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8787/api/health >/dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          node scripts/smoke-live.mjs http://127.0.0.1:8787 || { cat wrangler-smoke.log; exit 1; }
+
       - name: Upload build output
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
@@ -149,8 +162,3 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
-
-      - name: Verify live production (smoke test)
-        run: |
-          sleep 6
-          npm run smoke
