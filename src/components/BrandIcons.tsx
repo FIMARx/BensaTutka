@@ -64,6 +64,86 @@ const NAMED_CHAIN_LOGOS: Array<{ match: RegExp; logo: StationLogoSpec }> = [
     logo: { src: '/logos/tarmo.png', alt: 'Tarmo', padClass: 'p-0.5', bg: '#FFFFFF' },
   },
   {
+    match: /\bgt\b/i,
+    logo: { src: '/logos/gt.svg', alt: 'GT', padClass: 'p-0', bg: '#E6007E', pinFullBleed: true },
+  },
+  {
+    match: /\bysi5\b/i,
+    logo: { src: '/logos/ysi5.svg', alt: 'Ysi5', padClass: 'p-0', bg: '#112240', pinFullBleed: true },
+  },
+  {
+    match: /\bunion\b/i,
+    logo: { src: '/logos/union.svg', alt: 'Union', padClass: 'p-0', bg: '#003580', pinFullBleed: true },
+  },
+  {
+    match: /\bk-(?:market|kauppa|mäkeläisen|makelaisen)/i,
+    logo: { src: '/logos/k-market.svg', alt: 'K-Market', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bm\s*plus\b/i,
+    logo: { src: '/logos/mplus.png', alt: 'M Plus', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bcefmof\b/i,
+    logo: { src: '/logos/cefmof.png', alt: 'Cefmof Hydrogen', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bsnellman\b/i,
+    logo: { src: '/logos/snellman.png', alt: 'Snellman', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bmustankorkea\b/i,
+    logo: { src: '/logos/mustankorkea.svg', alt: 'Mustankorkea', padClass: 'p-0.5', bg: '#181C24' },
+  },
+  {
+    match: /lempäälän\s*lämpö|lempaalan\s*lampo/i,
+    logo: { src: '/logos/lempaalanlampo.svg', alt: 'Lempäälän Lämpö', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bmetener\b/i,
+    logo: { src: '/logos/metener.svg', alt: 'Metener', padClass: 'px-1 py-0.5', bg: '#0E5A36' },
+  },
+  {
+    match: /\bwega\b/i,
+    logo: { src: '/logos/wega.svg', alt: 'Wega Fuels', padClass: 'px-1 py-0.5', bg: '#102438' },
+  },
+  {
+    match: /\bdemeca\b/i,
+    logo: { src: '/logos/demeca.png', alt: 'Demeca', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bjep(?:uan|po)\b/i,
+    logo: { src: '/logos/jeppobiogas.png', alt: 'Jeppo Biogas', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /ruskon\s*biokaasu/i,
+    logo: { src: '/logos/kiertokaari.png', alt: 'Kiertokaari', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /auran\s*keidas/i,
+    logo: { src: '/logos/aurankeidas.png', alt: 'Auran Keidas', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /onnenliekki/i,
+    logo: { src: '/logos/tuuri.png', alt: 'Onnenliekki Tuuri', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /suomutuntur/i,
+    logo: { src: '/logos/suomu.png', alt: 'Suomutunturi', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /martinselko/i,
+    logo: { src: '/logos/martinselkonen.png', alt: 'Martinselkonen', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /napapiirin\s*järvilomat|napapiirin\s*jarvilomat/i,
+    logo: { src: '/logos/napapiirin.png', alt: 'Napapiirin Järvilomat', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bfutura\b/i,
+    logo: BRAND_LOGO_MAP.Neste,
+  },
+  {
     match: /^st\s*1\b|^st$/i,
     logo: BRAND_LOGO_MAP.St1,
   },
