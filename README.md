@@ -6,18 +6,20 @@
   <h1>BensaTutka</h1>
 
   <p>
-    <strong>Suomen älykäs polttoaineen hintatutka — Smart Fuel Price Radar for Finland</strong>
+    <strong>Suomen älykäs polttoaineen hintatutka — Smart Fuel Price Radar for Finland &amp; Haaparanta</strong>
   </p>
 
   <p>
     <a href="https://bensatutka.fi">
-      <img src="https://img.shields.io/badge/Live-bensatutka.fi-FF6B00?style=flat-square" alt="Live site bensatutka.fi" />
+      <img src="https://img.shields.io/badge/Live-bensatutka.fi-FF6B1A?style=flat-square" alt="Live site bensatutka.fi" />
     </a>
-    <a href="https://github.com/FIMARx/BensaTutka/actions/workflows/ci.yml">
-      <img src="https://github.com/FIMARx/BensaTutka/actions/workflows/ci.yml/badge.svg" alt="CI & Deploy" />
+    <a href="https://github.com/FIMARx/BensaTutka/actions/workflows/deploy.yml">
+      <img src="https://github.com/FIMARx/BensaTutka/actions/workflows/deploy.yml/badge.svg" alt="CI & Deploy" />
     </a>
-    <img src="https://img.shields.io/badge/Stations-1%2C495%20in%20Finland-10B981?style=flat-square" alt="1,495 Finnish stations" />
+    <img src="https://img.shields.io/badge/Stations-1%2C723%20(FI%20%2B%20SE)-10B981?style=flat-square" alt="1,723 stations across Finland and Haaparanta" />
+    <img src="https://img.shields.io/badge/Fuels-7%20Grades-F59E0B?style=flat-square" alt="7 fuel grades" />
     <img src="https://img.shields.io/badge/Languages-FI%20%7C%20EN-3B82F6?style=flat-square" alt="Finnish and English" />
+    <img src="https://img.shields.io/badge/Ads%20%26%20Trackers-Zero-64748B?style=flat-square" alt="Zero ads and zero trackers" />
   </p>
 
   <p>
@@ -26,6 +28,8 @@
     <a href="https://github.com/FIMARx/BensaTutka/issues/new/choose">Report a Bug</a>
     ·
     <a href="https://github.com/FIMARx/BensaTutka/discussions">Ideas &amp; Discussion</a>
+    ·
+    <a href="CONTRIBUTING.md">Contribute</a>
   </p>
 </div>
 
@@ -33,34 +37,49 @@
 
 ## Why BensaTutka?
 
-A pump that is 3 cents cheaper per liter across town often costs **more** once you count the fuel burned driving there and back. **BensaTutka** calculates the **real net cost** of filling up your specific car across nearly **1,500 active Finnish stations** (Neste, Neste Express, ABC, St1, and SEO) — combining live driver-reported prices, round-trip detour fuel burn, winter consumption, and Finnish loyalty discounts.
+A pump that is 3 cents cheaper per liter across town often costs **more** once you count the fuel burned driving there and back. **BensaTutka** calculates the **true net cost** of filling up your specific car across **1,723 stations** in Finland and Haaparanta (Sweden) — combining live driver-reported prices, round-trip detour fuel burn, winter consumption, Finnish loyalty discounts, and real-time oil market trends — completely free, with **zero ads and zero tracking**.
 
-> **Suomeksi:** BensaTutka etsii aidosti halvimman tankkauspaikan (95E10, 98E5, Diesel, RE85) huomioiden autosi kulutuksen, talvikelin (+12 %), kiertotien polttoainekulut sekä kanta-asiakasedut (St1 Way, Neste, K-Plussa, ABC S-Bonus ja SEO).
+> **Suomeksi:** BensaTutka laskee todellisen tankkaushinnan omalla autollasi (kulutus, talvikeli +12 %, kiertotien polttoaine, kanta-asiakasedut) yli **1 700 asemalla** Suomessa ja Haaparannassa. Mukana kaikki 7 polttoainetta (**95E10, 98E5, Diesel, RE85, HVO-biodiesel, Biokaasu ja Polttoöljy**), hintatutka ja Brent-raakaöljyvertailu, reittihaku, oma tankkauspäiväkirja sekä live-Bensabaari.
 
 ---
 
-## Key Features
+## What It Does
 
-| Feature | What it does |
+### Fuel Intelligence & Market Data
+| Feature | Details |
 | --- | --- |
-| **True Net-Savings Ranking** | Ranks stations by actual fill-up bill + round-trip fuel burn (and optional driving-time value) so you avoid "detour traps". |
+| **True Net-Savings Ranking** | Ranks stations by actual fill-up bill + round-trip detour fuel burn (and optional driving-time value) so you skip "detour traps". |
 | **Finnish Loyalty Math** | Live net pricing for **St1 Way**, **Neste App + stackable K-Plussa**, **ABC Tankkausbonus (1–5%) + S-Etukortti Visa Maksutapaetu (+0.5%)**, and **SEO**. |
-| **Fast Inline Price Updates & OCR** | Update 95E10, 98E5, Diesel, and RE85 on one screen with 4-digit auto-advance (`1899 → 1,899`), quick cent steppers, or on-device camera pylon OCR (`Tesseract.js`). |
-| **Price Hike Radar** | Tracks local price trends, calculates Finland's live weekly price rhythm from real reports, and warns when nearby chains start hiking prices. |
-| **Highway Route Finder** | Plans Finnish road routes (OSRM) and finds the best net-savings fuel stops along your corridor with configurable detour limits. |
-| **Personal Garage & Fill-Up Log** | Multi-car garage with brand emblems, winter mode (+12% consumption), live 10 km detour break-even readout, and real measured L/100 km tracking. |
-| **Driver Community & Anti-Troll** | Verified-email accounts with Cloudflare Turnstile, at-station GPS verification, explainable points history, weekly tasks, Station Crowns, and 10 rank leagues. |
-| **Mobile-First PWA** | Installable on Android & iOS, native app handoff to **Waze**, **Google Maps**, and **Apple Maps**, light/dark auto theme, Easy Read mode, and WebGL/raster map fallback. |
+| **All 7 Fuel Grades** | **95E10**, **98E5**, **Diesel**, **RE85**, **HVO Biodiesel (Neste MY)**, **CNG / Biogas**, and **Fuel Oil (LPO / Polttoöljy)** — with CNG-only stations cleanly isolated from petrol/diesel rankings. |
+| **Haaparanta Border Stations + Live SEK → €** | Includes **OKQ8**, **Preem**, **INGO**, and **St1** in Haaparanta with a built-in live **ECB SEK → € converter** right inside the report modal. |
+| **30-Day Price Charts & Brent Crude Benchmark** | Interactive 30-day dual line chart per station plus live **Brent crude oil (`BZ=F`, €/barrel & 30d trend)** vs. Finnish pump averages in Radar. |
+| **Price Hike Radar** | Detects nearby chain hikes in real time, tracks Finland's weekly price rhythm from real reports, and highlights cheapest holdouts before prices jump. |
+| **Highway Route Finder & Trip Splitter** | Quick Finnish highway corridors (**Vt 1–9, Kehä III**) and custom OSRM routes with configurable detour limits and a built-in passenger trip-cost splitter. |
+
+### Fast Price Reporting (No Login Required)
+- **Guest or Signed-In:** Anyone can report prices without an account; signed-in drivers earn XP, streaks, Station Crowns, and rank leagues.
+- **1-Hand Thumb Reporting:** Instant `−5 / −1 / +1 / +5 snt` cent steppers right on the active fuel row plus 4-digit auto-advance (`1899 → 1,899`).
+- **Voice Price Dictation (`FI / EN`):** Continuous listening with a 1-tap `FI / EN` toggle, accented Finnish phonetic tolerance, split compound numbers (`"diesel kaksi euroa viisitoista senttiä"` → `2.150`), and multi-alternative scoring.
+- **On-Device Camera Pylon OCR:** Snap a price sign directly in the browser with `Tesseract.js` — images never leave your device.
+- **Official Brand Icons Everywhere:** Crisp vector & official logos for **St1, Neste, ABC, SEO, Gasum, Gulf, BIG Biokaasu, Kärkkäinen, Ritoil, ESE, Tarmo, OKQ8, Preem, INGO, and Circle K**.
+
+### Garage, Community & Power-User Freedom
+- **Personal Garage & Fill-Up Log:** Multi-car garage with brand emblems, winter mode (+12% consumption), live 10 km detour break-even readout, real measured L/100 km, and **CSV import/export** (compatible with **Tankkaus.com**).
+- **Driver Lounge (`Bensabaari`):** Live Realtime community chat with online driver count, `@handle` mentions + autocomplete, nearby station price cards, quoted replies, pinned notices, and anti-spam moderation.
+- **Public Driver Profiles & Gamification:** Shareable `/kuski/<handle>` profiles with rank badges (Top #1–#100, 10 rank tiers), social links, Station Crowns, weekly tasks, and explainable XP history.
+- **Full Appearance Customizer:** Preset themes, custom accent color picker, light/dark/system mode, typography selector (system & custom fonts), button/card corner radius, and Easy Read mode.
+- **Mobile-First PWA:** Installable on Android & iOS, direct native navigation handoff to **Waze**, **Google Maps**, and **Apple Maps**, WebGL 3D vector map + automatic Leaflet raster fallback.
 
 ---
 
-## Tech Stack
+## Architecture & Tech Stack
 
-- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS
-- **Maps & Routing:** MapLibre GL (OpenFreeMap vector tiles + 3D buildings + satellite toggle), Leaflet raster fallback, OSRM routing, OpenStreetMap Nominatim
-- **OCR:** On-device `Tesseract.js` pylon sign scanner
-- **Backend:** Supabase (PostgreSQL, Row Level Security, RPCs, Realtime, Auth with email verification & Cloudflare Turnstile, Storage)
-- **Hosting & CI:** Cloudflare Workers Static Assets + GitHub Actions (typecheck, Vitest unit suite, legacy browser build checks for iOS 15.4 / Chrome 105 / Firefox 115, and automated 208-screen mobile layout checks)
+- **Frontend:** React 19, TypeScript 5, Vite 8, Tailwind CSS 4
+- **Maps & Routing:** MapLibre GL (OpenFreeMap vector tiles, 3D buildings, satellite toggle), Leaflet raster fallback, OSRM routing, OpenStreetMap Nominatim
+- **On-Device OCR & Voice:** `Tesseract.js` 7 + Web Speech API with custom bilingual Finnish/English parser
+- **Backend:** Supabase (PostgreSQL, Row Level Security, RPCs, Realtime, Auth with Cloudflare Turnstile & Resend custom SMTP at `noreply@bensatutka.fi`, Storage)
+- **Edge & SEO:** Cloudflare Workers Static Assets (`worker/index.ts`) providing SSR HTML price tables & city landing pages (`/kaupunki/<city>`), edge-cached `/api/market` (6h cache for live Brent crude + ECB FX), and security headers
+- **CI/CD:** GitHub Actions ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)) running grammar, i18n, typecheck, 422 unit tests, bundle/legacy-browser checks, local Worker smoke tests (21 endpoints), and automated Cloudflare Workers deployment
 
 ---
 
@@ -68,47 +87,52 @@ A pump that is 3 cents cheaper per liter across town often costs **more** once y
 
 ### Prerequisites
 - Node.js 20+
-- A Supabase project (optional for UI preview; required for live prices and driver accounts)
+- A Supabase project *(optional for UI preview; required for live prices, chat, and driver accounts)*
 
-### Setup
-1. Clone the repository and install dependencies:
+### Quick Start
+1. Clone and install dependencies:
    ```bash
    git clone https://github.com/FIMARx/BensaTutka.git
    cd BensaTutka
    npm install
    ```
-2. Copy `.env.example` to `.env.local` and configure your Supabase keys:
+2. Copy `.env.example` to `.env.local` and configure your environment:
    ```bash
    cp .env.example .env.local
    ```
    Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (plus `VITE_TURNSTILE_SITE_KEY` if Cloudflare Turnstile is enabled in Supabase Auth).
-3. Start the dev server:
+3. Start the development server:
    ```bash
    npm run dev
    ```
 
-### Scripts
+### Scripts & Quality Gates
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Start local Vite development server |
-| `npm run typecheck` | Run TypeScript (`tsc --noEmit`) |
-| `npm test` | Run the Vitest unit test suite |
+| `npm run dev` | Start local Vite dev server |
+| `npm run typecheck` | Run TypeScript compiler (`tsc --noEmit`) |
+| `npm test` | Run Vitest unit & guideline test suite (72 files, 422 tests) |
 | `npm run build` | Typecheck and build production bundle in `dist/` |
-| `npm run check:build` | Verify startup bundle budget (≤ 240 kB) and iOS 15.4 / Chrome 105 / Firefox 115 compatibility |
+| `npm run check:build` | Enforce startup bundle budget (≤ 240 kB) and iOS 15.4 / Chrome 105 / Firefox 115 compatibility |
+| `npm run check:finnish` | Audit Finnish UI copy for natural grammar |
+| `npm run check:i18n` | Verify zero Finnish string leaks in the English UI |
+| `npm run check:phones` | Run automated Playwright layout & touch-target audit across phone viewports |
+| `npm run check:desktop` | Run automated Playwright responsive & ellipsis truncation audit across tablet/desktop viewports |
+| `npm run smoke` | Run 21-point live/local Cloudflare Worker smoke check (SSR, `/api/market`, SEO, headers) |
 | `npm run deploy` | Build and deploy to Cloudflare Workers (`wrangler.jsonc`) |
 
 ---
 
-## Contributing & Feedback
+## Contributing & Security
 
-- **In the app:** Go to **Settings → Report a bug** (pre-fills build version and display settings with zero personal data).
-- **Bug reports & station fixes:** Open an issue using the [GitHub issue templates](https://github.com/FIMARx/BensaTutka/issues/new/choose).
-- **Ideas & roadmap discussion:** Join [GitHub Discussions](https://github.com/FIMARx/BensaTutka/discussions).
-- **Guidelines & Security:** See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+- **In the app:** Open **Settings → Report a bug** (pre-fills build version and display settings with zero personal data).
+- **Bugs & station fixes:** Open an issue via the [GitHub issue templates](https://github.com/FIMARx/BensaTutka/issues/new/choose).
+- **Ideas & feedback:** Join [GitHub Discussions](https://github.com/FIMARx/BensaTutka/discussions) or email `bensatutka@gmail.com`.
+- **Guidelines:** See [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md).
 
 ---
 
 <p align="center">
-  Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Tiles by <a href="https://openfreemap.org/">OpenFreeMap</a> &amp; OpenMapTiles
+  Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Tiles by <a href="https://openfreemap.org/">OpenFreeMap</a> &amp; OpenMapTiles · FX rates by <a href="https://www.frankfurter.app/">ECB / Frankfurter</a>
 </p>
