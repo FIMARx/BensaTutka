@@ -100,7 +100,7 @@ export const StationCard: React.FC<StationCardProps> = ({
           className="w-full text-left flex items-center justify-between gap-2.5 cursor-pointer"
         >
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <ChainBadge brand={station.brand} size="sm" />
+            <ChainBadge brand={station.brand} stationName={station.name} size="sm" />
             <h3 className="text-[15px] font-bold text-[var(--text-primary)] truncate">
               {displayTitle}
             </h3>

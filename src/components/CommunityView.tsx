@@ -694,7 +694,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   className="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer text-left"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <ChainBadge brand={item.station.brand} size="sm" />
+                    <ChainBadge brand={item.station.brand} stationName={item.station.name} size="sm" />
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-[var(--text-primary)] truncate">
                         {getCleanStationTitle(item.station)}

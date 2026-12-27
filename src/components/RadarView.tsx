@@ -402,7 +402,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                     className="w-full flex items-center justify-between gap-2.5 px-2.5 py-2 hover:bg-[var(--bg-hover)] transition-colors cursor-pointer text-left"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <ChainBadge brand={item.station.brand} size="sm" />
+                      <ChainBadge brand={item.station.brand} stationName={item.station.name} size="sm" />
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
                           {getCleanStationTitle(item.station)}
@@ -458,7 +458,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                   className="w-full flex items-center justify-between gap-2.5 px-2.5 py-2 hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer text-left"
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <ChainBadge brand={item.station.brand} size="sm" />
+                    <ChainBadge brand={item.station.brand} stationName={item.station.name} size="sm" />
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
                         {getCleanStationTitle(item.station)}

@@ -1,10 +1,15 @@
 import React, { useId } from 'react';
 import { BRAND_COLORS, type StationBrand } from '../types/fuel';
 
-export const BRAND_LOGO_MAP: Record<
-  StationBrand,
-  { src: string; alt: string; padClass?: string; bg?: string }
-> = {
+export interface StationLogoSpec {
+  src: string;
+  alt: string;
+  padClass?: string;
+  bg?: string;
+  pinFullBleed?: boolean;
+}
+
+export const BRAND_LOGO_MAP: Record<StationBrand, StationLogoSpec> = {
   St1: { src: '/logos/st1.svg', alt: 'St1', padClass: 'p-1', bg: '#FFFFFF' },
   Neste: { src: '/logos/neste.svg', alt: 'Neste', padClass: 'px-1.5 py-1', bg: '#FFFFFF' },
   'Neste Express': { src: '/logos/neste.svg', alt: 'Neste Express', padClass: 'px-1.5 py-1', bg: '#FFFFFF' },
@@ -12,6 +17,68 @@ export const BRAND_LOGO_MAP: Record<
   SEO: { src: '/logos/seo.png', alt: 'SEO', padClass: 'px-1.5 py-1', bg: '#FFFFFF' },
   Other: { src: '', alt: 'Other', padClass: 'p-0.5', bg: '#272C36' },
 };
+
+const NAMED_CHAIN_LOGOS: Array<{ match: RegExp; logo: StationLogoSpec }> = [
+  {
+    match: /\bokq8\b/i,
+    logo: { src: '/logos/okq8.svg', alt: 'OKQ8', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bpreem\b/i,
+    logo: { src: '/logos/preem.svg', alt: 'Preem', padClass: 'p-0', bg: '#FFAC3A', pinFullBleed: true },
+  },
+  {
+    match: /\bingo\b/i,
+    logo: { src: '/logos/ingo.svg', alt: 'INGO', padClass: 'p-0', bg: '#FF7000', pinFullBleed: true },
+  },
+  {
+    match: /\bcircle\s*k\b/i,
+    logo: { src: '/logos/circlek.svg', alt: 'Circle K', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bgasum\b/i,
+    logo: { src: '/logos/gasum.png', alt: 'Gasum', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bgulf\b/i,
+    logo: { src: '/logos/gulf.svg', alt: 'Gulf', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bbig(?:\b|-)/i,
+    logo: { src: '/logos/big-biokaasu.png', alt: 'BIG Biokaasu', padClass: 'p-0.5', bg: '#12161E' },
+  },
+  {
+    match: /kärkkäinen|karkkainen/i,
+    logo: { src: '/logos/karkkainen.svg', alt: 'Kärkkäinen', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\britoil\b/i,
+    logo: { src: '/logos/ritoil.svg', alt: 'Ritoil', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bese\b/i,
+    logo: { src: '/logos/ese.png', alt: 'ESE', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\btarmo\b/i,
+    logo: { src: '/logos/tarmo.png', alt: 'Tarmo', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /^st\s*1\b|^st$/i,
+    logo: BRAND_LOGO_MAP.St1,
+  },
+];
+
+/** Resolves the real official brand logo for any station, including Swedish & Finnish chains under brand='Other'. */
+export function getStationLogo(brand: StationBrand, stationName?: string): StationLogoSpec {
+  if (brand !== 'Other') return BRAND_LOGO_MAP[brand];
+  if (stationName) {
+    for (const entry of NAMED_CHAIN_LOGOS) {
+      if (entry.match.test(stationName)) return entry.logo;
+    }
+  }
+  return BRAND_LOGO_MAP.Other;
+}
 
 export const BensaTutkaLogo: React.FC<{ size?: number }> = ({ size = 26 }) => {
   const uid = useId();
@@ -123,19 +190,39 @@ export const AppleMapsIcon: React.FC<{ className?: string }> = ({ className = 'w
   </svg>
 );
 
-export const ChainBadge: React.FC<{ brand: StationBrand; size?: 'sm' | 'md' }> = ({
-  brand,
-  size = 'sm',
-}) => {
-  const logo = BRAND_LOGO_MAP[brand];
+export const ChainBadge: React.FC<{
+  brand: StationBrand;
+  stationName?: string;
+  size?: 'sm' | 'md';
+}> = ({ brand, stationName, size = 'sm' }) => {
+  const logo = getStationLogo(brand, stationName);
   if (!logo.src) {
+    const isGas = Boolean(
+      stationName && /biokaasu|biogas|kaasuasema|\bcng\b|\bcbg\b|\blbg\b|\bhydrogen\b/i.test(stationName)
+    );
     return (
       <span
-        className={`inline-flex items-center justify-center rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)] font-bold text-[12px] shrink-0 select-none ${
+        style={{ backgroundColor: isGas ? '#0EA5E9' : '#FF6B1A' }}
+        aria-label={stationName || brand}
+        className={`inline-flex items-center justify-center rounded-md border border-black/15 text-white shrink-0 select-none ${
           size === 'md' ? 'w-12 h-8' : 'w-10 h-6'
         }`}
       >
-        ⛽
+        <svg
+          width={size === 'md' ? 16 : 13}
+          height={size === 'md' ? 16 : 13}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M3 22V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17" />
+          <path d="M3 10h12" />
+          <path d="M15 7h2a2 2 0 0 1 2 2v6a2 2 0 0 0 2 2v0a2 2 0 0 0 2-2V9.8a2 2 0 0 0-.6-1.4L19 5" />
+        </svg>
       </span>
     );
   }

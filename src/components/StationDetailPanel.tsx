@@ -251,7 +251,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
       <div className="shrink-0 flex items-start justify-between gap-2.5 pl-4 pr-2 pb-2.5 wide:px-4 wide:py-3.5 pt-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
         <div className="min-w-0 flex items-start gap-2.5 flex-1">
           <div className="mt-0.5 shrink-0 sideways:hidden">
-            <ChainBadge brand={station.brand} size="md" />
+            <ChainBadge brand={station.brand} stationName={station.name} size="md" />
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="text-[16px] font-bold tracking-tight leading-snug break-words">

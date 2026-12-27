@@ -223,7 +223,7 @@ export const PhoneTopBar: React.FC<PhoneTopBarProps> = ({
                 }`}
               >
                 {option.station ? (
-                  <ChainBadge brand={option.station.brand} size="sm" />
+                  <ChainBadge brand={option.station.brand} stationName={option.station.name} size="sm" />
                 ) : (
                   <MapPin className="w-5 h-5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
                 )}

@@ -138,7 +138,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
-            <ChainBadge brand={station.brand} size="md" />
+            <ChainBadge brand={station.brand} stationName={station.name} size="md" />
             <div className="min-w-0">
               <h2
                 className={`font-bold text-[var(--text-primary)] leading-tight truncate ${

@@ -1,7 +1,7 @@
 import { isCngOnlyStation, type EvaluatedStation } from '../types/fuel';
 import { shortAge, type PriceLevel } from '../engine/priceLevel';
 import { formatPriceNum, type Language } from '../i18n/translations';
-import { BRAND_LOGO_MAP } from './BrandIcons';
+import { getStationLogo } from './BrandIcons';
 
 interface PinState {
   selected: boolean;
@@ -69,11 +69,12 @@ export function createPinButton(
   btn.className = classes.join(' ');
   btn.setAttribute('aria-label', pinLabel(item, state));
 
-  const logoInfo = BRAND_LOGO_MAP[item.station.brand];
+  const logoInfo = getStationLogo(item.station.brand, item.station.name);
   const logoWrap = document.createElement('span');
   logoWrap.className = 'bt-pin__logo';
   if (logoInfo.src) {
     logoWrap.style.backgroundColor = logoInfo.bg ?? '#FFFFFF';
+    if (logoInfo.pinFullBleed) logoWrap.style.padding = '0';
     const logoImg = document.createElement('img');
     logoImg.src = logoInfo.src;
     logoImg.alt = '';

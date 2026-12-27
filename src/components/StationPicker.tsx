@@ -26,7 +26,7 @@ const MAX_SHOWN = 30;
 
 const StationName: React.FC<{ station: Station; large?: boolean }> = ({ station, large }) => (
   <div className="flex items-center gap-2.5 min-w-0 flex-1">
-    <ChainBadge brand={station.brand} size="sm" />
+    <ChainBadge brand={station.brand} stationName={station.name} size="sm" />
     <div className="min-w-0 flex-1">
       <div className={`${large ? 'text-sm' : 'text-xs'} font-bold text-[var(--text-primary)] truncate`}>
         {getCleanStationTitle(station)}

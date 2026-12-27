@@ -186,7 +186,7 @@ export const TownPricesView: React.FC<TownPricesViewProps> = ({
                   onClick={() => onSelectStation(item.station.id)}
                   className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
                 >
-                  <ChainBadge brand={item.station.brand} size="sm" />
+                  <ChainBadge brand={item.station.brand} stationName={item.station.name} size="sm" />
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-[var(--text-primary)] truncate">
                       {getCleanStationTitle(item.station)}
