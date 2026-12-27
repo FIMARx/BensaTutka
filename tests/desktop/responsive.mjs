@@ -53,6 +53,7 @@ const SCENARIOS = [
   { id: 'pc-1440-discounts-light', path: '/edut', w: 1440, h: 900, lang: 'en', theme: 'light' },
   { id: 'pc-1440-garage-extrafuels', path: '/auto', w: 1440, h: 900, lang: 'fi', theme: 'dark', extraFuels: true },
   { id: 'pc-1440-settings-light', path: '/asetukset', w: 1440, h: 900, lang: 'fi', theme: 'light' },
+  { id: 'pc-1440-settings-dark-en', path: '/asetukset', w: 1440, h: 900, lang: 'en', theme: 'dark' },
   { id: 'pc-1440-driver-dark', path: '/kuski/Test_driver_one', w: 1440, h: 900, lang: 'fi', theme: 'dark' },
   { id: 'pc-1440-town-light', path: '/hinnat/helsinki', w: 1440, h: 900, lang: 'en', theme: 'light' },
   { id: 'pc-1440-privacy-dark', path: '/tietosuoja', w: 1440, h: 900, lang: 'fi', theme: 'dark' },
@@ -162,11 +163,21 @@ function runDesktopChecks(minContrast) {
     }
   }
 
-  // 6. Clipped button labels
+  // 6. Clipped button labels & ellipsis-truncated text (mirrors phone layout-check)
   for (const b of scope.querySelectorAll('button')) {
     if (!isVis(b) || b.closest('[data-may-cut]')) continue;
     if (b.scrollWidth > b.clientWidth + 2 && getComputedStyle(b).overflowX !== 'visible') {
       findings.push(`clipped button label: ${labelOf(b)} (${b.scrollWidth} > ${b.clientWidth})`);
+    }
+  }
+  for (const el of scope.querySelectorAll('*')) {
+    if (!el.innerText?.trim() || !isVis(el) || el.closest('[data-may-cut]')) continue;
+    const style = getComputedStyle(el);
+    const isCut =
+      (style.textOverflow === 'ellipsis' && style.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) ||
+      (style.webkitLineClamp !== 'none' && el.scrollHeight > el.clientHeight + 1);
+    if (isCut) {
+      findings.push(`truncated text: "${el.innerText.replace(/\s+/g, ' ').trim().slice(0, 40)}"`);
     }
   }
 
