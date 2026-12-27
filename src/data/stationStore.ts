@@ -12,6 +12,7 @@ interface CompactRawStation {
   ln: number;
   p: StationPerk[];
   e85: number;
+  hvo?: number;
   cng?: number;
   lpo?: number;
 }
@@ -28,6 +29,7 @@ const expand = (s: CompactRawStation): Station => ({
   perks: [...s.p],
   prices: {},
   supportsRe85: s.e85 === 1,
+  supportsHvo: s.hvo === 1,
   supportsCng: s.cng === 1,
   supportsLpo: s.lpo === 1,
 });

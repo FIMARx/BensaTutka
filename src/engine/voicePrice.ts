@@ -52,6 +52,7 @@ const WORD_DIGITS: Record<string, string> = {
 
 const FUEL_ALIASES: Array<{ pattern: RegExp; fuel: FuelType }> = [
   { pattern: /\b(?:re\s*85|re85|e\s*85|e85|etanoli|bioetanoli|re\s+kasi\s+viis)\b/gi, fuel: 'RE85' },
+  { pattern: /\b(?:hvo\s*100|hvo|biodiesel|biodiiseli|neste\s*my|my\s*diesel|uusiutuva\s*diesel)\b/gi, fuel: 'HVO' },
   { pattern: /\b(?:biokaasu|maakaasu|kaasu|cng|cbg|biogas)\b/gi, fuel: 'CNG' },
   { pattern: /\b(?:polttoöljy|polttooljy|moottoripolttoöljy|pölö|lpo|heating\s*oil)\b/gi, fuel: 'LPO' },
   { pattern: /\b(?:98\s*e\s*5|98e5|ysikasi|ysi\s*kasi|e\s*5|98)\b/gi, fuel: '98E5' },
@@ -125,12 +126,13 @@ export function parseVoicePrices(
   const prices: Partial<Record<FuelType, number>> = {};
   const matchedFuels: FuelType[] = [];
 
-  const markerRe = /__fuel_(95e10|98e5|diesel|re85|cng|lpo)__/gi;
+  const markerRe = /__fuel_(95e10|98e5|diesel|re85|hvo|cng|lpo)__/gi;
   const canonicalFuel: Record<string, FuelType> = {
     '95e10': '95E10',
     '98e5': '98E5',
     diesel: 'diesel',
     re85: 'RE85',
+    hvo: 'HVO',
     cng: 'CNG',
     lpo: 'LPO',
   };

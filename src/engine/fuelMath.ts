@@ -27,6 +27,7 @@ export const LOWEST_PRICE: Record<FuelType, number> = {
   '98E5': 1.5,
   diesel: 1.5,
   RE85: 1.05,
+  HVO: 1.5,
   CNG: 0.8,
   LPO: 0.8,
 };
@@ -461,6 +462,17 @@ export function evaluateStations(params: {
   const eligible =
     fuelType === 'RE85'
       ? stations.filter((s) => Boolean(s.prices.RE85 || s.supportsRe85))
+      : fuelType === 'HVO'
+      ? stations.filter((s) =>
+          Boolean(
+            s.prices.HVO ||
+              s.supportsHvo ||
+              s.brand === 'Neste' ||
+              s.brand === 'Neste Express' ||
+              s.brand === 'St1' ||
+              s.brand === 'ABC'
+          )
+        )
       : fuelType === 'CNG'
       ? stations.filter((s) => Boolean(s.prices.CNG || s.supportsCng))
       : fuelType === 'LPO'

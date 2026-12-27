@@ -50,4 +50,12 @@ describe('parseVoicePrices', () => {
     expect(res.prices).toEqual({});
     expect(res.matchedFuels).toEqual([]);
   });
+
+  it('parses HVO / Neste MY biodiesel spoken prices without colliding with regular diesel', () => {
+    const res = parseVoicePrices(
+      'neste my kaksi pilkku nolla yhdeksän yhdeksän, diesel yksi pilkku kasi neljä ysi'
+    );
+    expect(res.prices.HVO).toBe(2.099);
+    expect(res.prices.diesel).toBe(1.849);
+  });
 });

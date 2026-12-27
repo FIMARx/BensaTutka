@@ -34,6 +34,7 @@ describe('Cloudflare Worker SSR & API route sync with wrangler.jsonc', () => {
       '/',
       '/api/health',
       '/api/weather',
+      '/api/market',
       '/api/prices.json',
       '/api/og/station/fi-n-404475753',
       '/api/og/town/espoo',

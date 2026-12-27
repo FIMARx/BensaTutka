@@ -301,6 +301,25 @@ export function startStandIn({ dist, port }) {
       res.setHeader('Content-Type', 'application/json');
       return res.end(JSON.stringify({ ok: true, temp: -3, code: 71, wind: 4, isDay: true }));
     }
+    if (path === '/api/market') {
+      res.setHeader('Content-Type', 'application/json');
+      return res.end(
+        JSON.stringify({
+          ok: true,
+          fetchedAt: new Date().toISOString(),
+          sekPerEur: 11.24,
+          usdPerEur: 1.07,
+          brentUsdPerBbl: 87.94,
+          brentEurPerLiter: 0.517,
+          brentChangePct30d: -4.2,
+          brentSeries: [
+            { date: '2026-12-10', usdBbl: 91.8, eurLiter: 0.54 },
+            { date: '2026-12-18', usdBbl: 89.2, eurLiter: 0.524 },
+            { date: '2026-12-26', usdBbl: 87.94, eurLiter: 0.517 },
+          ],
+        })
+      );
+    }
     // No offline copy here: requests that pass through a service worker can't be answered by the
     // checks in Safari and Firefox, and would reach the real servers. tests/sw.test.mjs covers it.
     if (path === '/sw.js') {

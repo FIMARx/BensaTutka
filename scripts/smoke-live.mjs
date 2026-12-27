@@ -50,6 +50,10 @@ const weatherRes = await fetch(`${base}/api/weather?lat=60.2&lng=24.9`).catch(()
 const weatherJson = weatherRes?.ok ? await weatherRes.json().catch(() => null) : null;
 check('Worker /api/weather returns live driving weather', Boolean(weatherRes?.ok && weatherJson?.ok === true && typeof weatherJson?.temp === 'number'), `status ${weatherRes?.status}`);
 
+const marketRes = await fetch(`${base}/api/market`).catch(() => null);
+const marketJson = marketRes?.ok ? await marketRes.json().catch(() => null) : null;
+check('Worker /api/market returns Brent oil & SEK/EUR rate', Boolean(marketRes?.ok && marketJson?.ok === true && typeof marketJson?.sekPerEur === 'number'), `status ${marketRes?.status}`);
+
 const cheapestRes = await fetch(`${base}/halvimmat`).catch(() => null);
 const cheapestHtml = cheapestRes?.ok ? await cheapestRes.text() : '';
 check('SSR /halvimmat renders national cheapest page', Boolean(cheapestRes?.ok && /Suomen halvin bensa/i.test(cheapestHtml)), `status ${cheapestRes?.status}`);

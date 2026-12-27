@@ -775,18 +775,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="flex items-center justify-between gap-3 py-1">
             <div className="min-w-0">
               <div className="text-xs font-medium text-[var(--text-primary)]">
-                {fi ? 'Biokaasu (CNG) ja polttoöljy' : 'Biogas (CNG) & heating oil'}
+                {fi ? 'Biodiesel (HVO), biokaasu ja polttoöljy' : 'Biodiesel (HVO), biogas & heating oil'}
               </div>
               <div className="text-[12px] text-[var(--text-secondary)] leading-snug">
                 {fi
-                  ? 'Näytä lisäpolttoaineet yläpalkissa ja kartalla (yli 80 kaasuasemaa)'
-                  : 'Show extra fuels in the top bar and map (80+ biogas stations)'}
+                  ? 'Näytä Neste MY / HVO -biodiesel, CNG-biokaasu ja polttoöljy yläpalkissa ja kartalla'
+                  : 'Show HVO biodiesel (Neste MY), CNG biogas, and heating oil in the top bar and map'}
               </div>
             </div>
             <ToggleSwitch
               checked={showExtraFuels}
               onChange={onChangeShowExtraFuels}
-              ariaLabel={fi ? 'Näytä biokaasu ja polttoöljy' : 'Show biogas and heating oil'}
+              ariaLabel={fi ? 'Näytä biodiesel, biokaasu ja polttoöljy' : 'Show biodiesel, biogas and heating oil'}
             />
           </div>
         )}

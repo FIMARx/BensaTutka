@@ -41,6 +41,7 @@ import {
   type Language,
 } from '../i18n/translations';
 import { FUEL_LABELS, type FuelType, type Station } from '../types/fuel';
+import { convertSekToEurPerLiter, fetchMarketSnapshot } from '../services/marketDb';
 import { PhotoScanner } from './PhotoScanner';
 import { StationPicker } from './StationPicker';
 
@@ -98,6 +99,7 @@ const DEFAULT_START_PRICE: Record<FuelType, number> = {
   '98E5': 1.949,
   diesel: 1.749,
   RE85: 1.399,
+  HVO: 1.999,
   CNG: 1.65,
   LPO: 1.35,
 };
@@ -142,6 +144,9 @@ const PriceCheckFlow: React.FC<
   const [view, setView] = useState<'sign' | 'wrong'>('sign');
   const [focusedFuel, setFocusedFuel] = useState<FuelType | null>(null);
   const [showRe85, setShowRe85] = useState<boolean>(initialFuelType === 'RE85');
+  const [showHvo, setShowHvo] = useState<boolean>(initialFuelType === 'HVO');
+  const [sekPerEur, setSekPerEur] = useState<number>(11.35);
+  const [sekInput, setSekInput] = useState<string>('');
 
   /** Raw text currently in edited inline fields. Absent key = untouched (shows live snapshot price). */
   const [drafts, setDrafts] = useState<Partial<Record<FuelType, string>>>({});
@@ -210,9 +215,28 @@ const PriceCheckFlow: React.FC<
       setShowRe85(
         initialFuelType === 'RE85' || Boolean(station?.supportsRe85 || station?.prices.RE85)
       );
+      setShowHvo(
+        initialFuelType === 'HVO' || Boolean(station?.prices.HVO)
+      );
+      setSekInput('');
       setView('sign');
     }
   }, [station, snapshotStationId, initialFuelType]);
+
+  const isSwedishStation = Boolean(
+    station && (station.id.startsWith('se-') || station.city === 'Haaparanta')
+  );
+
+  useEffect(() => {
+    if (!isSwedishStation) return;
+    let active = true;
+    void fetchMarketSnapshot().then((m) => {
+      if (active && m?.sekPerEur) setSekPerEur(m.sekPerEur);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isSwedishStation]);
 
   const standingHere = station !== null && atStationResult?.stationId === station.id;
   const ownSet = useMemo(() => new Set(ownReportIds), [ownReportIds]);
@@ -226,6 +250,15 @@ const PriceCheckFlow: React.FC<
       changes.RE85 !== undefined ||
       drafts.RE85 !== undefined;
     if (hasRe85) fuels.push('RE85');
+    if (
+      showHvo ||
+      initialFuelType === 'HVO' ||
+      snapshot.HVO !== undefined ||
+      changes.HVO !== undefined ||
+      drafts.HVO !== undefined
+    ) {
+      fuels.push('HVO');
+    }
     if (
       initialFuelType === 'CNG' ||
       Boolean(station?.supportsCng) ||
@@ -247,20 +280,31 @@ const PriceCheckFlow: React.FC<
     return fuels;
   }, [
     showRe85,
+    showHvo,
     initialFuelType,
     station?.supportsRe85,
     station?.supportsCng,
     station?.supportsLpo,
     snapshot.RE85,
+    snapshot.HVO,
     snapshot.CNG,
     snapshot.LPO,
     changes.RE85,
+    changes.HVO,
     changes.CNG,
     changes.LPO,
     drafts.RE85,
+    drafts.HVO,
     drafts.CNG,
     drafts.LPO,
   ]);
+
+  const activeStepFuel: FuelType =
+    focusedFuel && visibleFuels.includes(focusedFuel)
+      ? focusedFuel
+      : visibleFuels.includes(initialFuelType)
+      ? initialFuelType
+      : visibleFuels[0];
 
   const pricedFuels = useMemo(
     () => ALL_FUELS.filter((fuel) => snapshot[fuel] !== undefined),
@@ -791,6 +835,66 @@ const PriceCheckFlow: React.FC<
                     </div>
                   </div>
 
+                  {/* Haaparanta (Sweden) live SEK -> EUR converter */}
+                  {isSwedishStation && (
+                    <div className="p-2.5 rounded-xl bg-[var(--accent-primary-faint)] border border-[var(--accent-primary)]/45 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-[var(--accent-text)]">
+                          {fi ? 'Haaparanta: SEK → € -muunnin' : 'Haparanda: SEK → € converter'}
+                        </span>
+                        <span className="font-telemetry text-xs text-[var(--text-muted)]">
+                          1 € = {formatDecimal(sekPerEur, 2, lang)} kr
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="relative flex-1 min-w-0">
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={fi ? 'Ruotsin hinta kruunuina per litra' : 'Swedish price in SEK per liter'}
+                            value={sekInput}
+                            onChange={(e) => setSekInput(e.target.value)}
+                            placeholder={fi ? 'esim. 17,49' : 'e.g. 17.49'}
+                            className="w-full h-11 pl-3 pr-10 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-strong)] font-telemetry text-base font-bold text-[var(--text-primary)]"
+                          />
+                          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[var(--text-muted)] pointer-events-none">
+                            kr/L
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const rawSek = Number(sekInput.replace(',', '.').trim());
+                            const eur = convertSekToEurPerLiter(rawSek, sekPerEur);
+                            if (eur > 0) {
+                              handleInlineInput(activeStepFuel, formatPriceNum(eur, lang));
+                              setSekInput('');
+                            }
+                          }}
+                          disabled={
+                            convertSekToEurPerLiter(
+                              Number(sekInput.replace(',', '.').trim()),
+                              sekPerEur
+                            ) <= 0
+                          }
+                          className="shrink-0 min-h-[44px] px-3 rounded-lg text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] disabled:opacity-45 cursor-pointer"
+                        >
+                          {(() => {
+                            const eur = convertSekToEurPerLiter(
+                              Number(sekInput.replace(',', '.').trim()),
+                              sekPerEur
+                            );
+                            return eur > 0
+                              ? `${formatPriceNum(eur, lang)} € → ${FUEL_LABELS[activeStepFuel].short}`
+                              : fi
+                              ? `Syötä (${FUEL_LABELS[activeStepFuel].short})`
+                              : `Apply (${FUEL_LABELS[activeStepFuel].short})`;
+                          })()}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* All-at-once inline pylon rows */}
                   <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] overflow-hidden">
                     {visibleFuels.map((fuel, index) => {
@@ -929,8 +1033,8 @@ const PriceCheckFlow: React.FC<
                             </div>
                           </div>
 
-                          {/* Quick cent nudges directly under the focused fuel row */}
-                          {isFocused && (
+                          {/* 1-hand quick cent nudges — always ready on the active fuel row without opening keyboard */}
+                          {activeStepFuel === fuel && (
                             <div className="grid grid-cols-4 gap-1.5 mt-2">
                               {[-5, -1, 1, 5].map((cents) => (
                                 <button
@@ -960,21 +1064,38 @@ const PriceCheckFlow: React.FC<
                     })}
                   </div>
 
-                  {/* Optional RE85 expander for stations without RE85 yet */}
-                  {!visibleFuels.includes('RE85') && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowRe85(true);
-                        window.requestAnimationFrame(() => inputRefs.current.RE85?.focus());
-                      }}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer transition-colors"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>
-                        {fi ? 'Lisää myös RE85-hinta' : 'Also add RE85 price'}
-                      </span>
-                    </button>
+                  {/* Optional RE85 & HVO Biodiesel expanders */}
+                  {(!visibleFuels.includes('RE85') || !visibleFuels.includes('HVO')) && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!visibleFuels.includes('RE85') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowRe85(true);
+                            setFocusedFuel('RE85');
+                            window.requestAnimationFrame(() => inputRefs.current.RE85?.focus());
+                          }}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>{fi ? 'Lisää RE85' : 'Add RE85'}</span>
+                        </button>
+                      )}
+                      {!visibleFuels.includes('HVO') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowHvo(true);
+                            setFocusedFuel('HVO');
+                            window.requestAnimationFrame(() => inputRefs.current.HVO?.focus());
+                          }}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>{fi ? 'Lisää HVO / Biodiesel' : 'Add HVO / Biodiesel'}</span>
+                        </button>
+                      )}
+                    </div>
                   )}
 
                   {/* Photo scanner & voice entry actions */}

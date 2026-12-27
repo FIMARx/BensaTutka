@@ -130,7 +130,7 @@ describe('findPriceAlerts', () => {
   const settings = {
     hikeContagionEnabled: true,
     targetPriceEnabled: true,
-    targetEffectivePriceByFuel: { '95E10': 1.9, '98E5': 1.9, diesel: 1.9, RE85: 1.3, CNG: 1.55, LPO: 1.35 },
+    targetEffectivePriceByFuel: { '95E10': 1.9, '98E5': 1.9, diesel: 1.9, RE85: 1.3, HVO: 1.92, CNG: 1.55, LPO: 1.35 },
     targetRadiusKm: 15,
     localLowAlertEnabled: true,
     browserNotificationsEnabled: false,

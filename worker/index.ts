@@ -403,6 +403,100 @@ async function fetchDrivingWeather(request: Request, ctx: ExecutionContext): Pro
   }
 }
 
+const LITERS_PER_BARREL = 158.987;
+
+async function fetchMarketSnapshot(request: Request, ctx: ExecutionContext): Promise<Response> {
+  const cache = caches.default;
+  const cacheKey = new Request(new URL('/api/market', request.url).toString(), { method: 'GET' });
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+
+  let sekPerEur = 11.35;
+  let usdPerEur = 1.07;
+  let brentSeries: Array<{ date: string; usdBbl: number; eurLiter: number }> = [];
+
+  try {
+    const [fxRes, oilRes] = await Promise.all([
+      fetchWithTimeout('https://api.frankfurter.app/latest?from=EUR&to=SEK,USD', {
+        headers: { 'User-Agent': 'BensaTutka/1.0 (+https://bensatutka.fi)' },
+      }).catch(() => null),
+      fetchWithTimeout('https://query1.finance.yahoo.com/v8/finance/chart/BZ=F?range=1mo&interval=1d', {
+        headers: { 'User-Agent': 'Mozilla/5.0 BensaTutka/1.0' },
+      }).catch(() => null),
+    ]);
+
+    if (fxRes?.ok) {
+      const fx = (await fxRes.json()) as { rates?: { SEK?: number; USD?: number } };
+      if (typeof fx.rates?.SEK === 'number' && fx.rates.SEK > 5 && fx.rates.SEK < 25) {
+        sekPerEur = Number(fx.rates.SEK.toFixed(4));
+      }
+      if (typeof fx.rates?.USD === 'number' && fx.rates.USD > 0.5 && fx.rates.USD < 2.5) {
+        usdPerEur = Number(fx.rates.USD.toFixed(4));
+      }
+    }
+
+    if (oilRes?.ok) {
+      const oil = (await oilRes.json()) as {
+        chart?: {
+          result?: Array<{
+            timestamp?: number[];
+            indicators?: { quote?: Array<{ close?: Array<number | null> }> };
+          }>;
+        };
+      };
+      const r0 = oil.chart?.result?.[0];
+      const ts = r0?.timestamp ?? [];
+      const closes = r0?.indicators?.quote?.[0]?.close ?? [];
+      const seenDates = new Set<string>();
+      for (let i = 0; i < ts.length; i++) {
+        const c = closes[i];
+        if (typeof c !== 'number' || !Number.isFinite(c) || c <= 10 || c > 300) continue;
+        const date = new Date(ts[i] * 1000).toISOString().slice(0, 10);
+        if (seenDates.has(date)) continue;
+        seenDates.add(date);
+        brentSeries.push({
+          date,
+          usdBbl: Number(c.toFixed(2)),
+          eurLiter: Number((c / usdPerEur / LITERS_PER_BARREL).toFixed(3)),
+        });
+      }
+    }
+  } catch {
+    // Graceful fallback handled below
+  }
+
+  const first = brentSeries[0] ?? null;
+  const last = brentSeries.length > 0 ? brentSeries[brentSeries.length - 1] : null;
+  const brentChangePct30d =
+    first && last && first.usdBbl > 0
+      ? Number((((last.usdBbl - first.usdBbl) / first.usdBbl) * 100).toFixed(1))
+      : null;
+
+  const response = new Response(
+    JSON.stringify({
+      ok: true,
+      fetchedAt: new Date().toISOString(),
+      sekPerEur,
+      usdPerEur,
+      brentUsdPerBbl: last?.usdBbl ?? null,
+      brentEurPerLiter: last?.eurLiter ?? null,
+      brentChangePct30d,
+      brentSeries,
+    }),
+    {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600, s-maxage=21600',
+      },
+    }
+  );
+  if (brentSeries.length > 0) {
+    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  }
+  return response;
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -424,6 +518,16 @@ export default {
         });
       }
       return fetchDrivingWeather(request, ctx);
+    }
+
+    if (request.method === 'GET' && pathname === '/api/market') {
+      if (!allowApiRequest(clientIp)) {
+        return new Response(JSON.stringify({ ok: false, error: 'rate_limited' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '60' },
+        });
+      }
+      return fetchMarketSnapshot(request, ctx);
     }
 
     if (request.method === 'GET' && pathname === '/api/prices.json') {

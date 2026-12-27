@@ -93,7 +93,6 @@ import {
 import { summarizeEarned, type WeeklyTask, type XpEventRow } from './engine/points';
 import type { GpsFix } from './engine/priceReport';
 import { describeServerError } from './engine/serverMessages';
-import { playCelebrationFeedback } from './engine/soundFx';
 import { withTimeout } from './engine/withTimeout';
 import { driverStore, useDriver } from './hooks/useDriver';
 import { linkedFuel, linkedOpenReport, placeStore, useAppPlace } from './hooks/useAppPlace';
@@ -1430,7 +1429,8 @@ export function App() {
       tookCrown;
     if (onlyNews && !isNews) return;
 
-    playCelebrationFeedback(isNews || event.newTownUnlocked ? 'major' : 'xp', soundEnabled);
+    const celebKind = isNews || event.newTownUnlocked ? 'major' : 'xp';
+    void import('./engine/soundFx').then((m) => m.playCelebrationFeedback(celebKind, soundEnabled));
     const title = tookCrown
       ? lang === 'fi'
         ? 'Olet nyt aseman kuningas!'

@@ -29,6 +29,7 @@ import { getEffectiveConsumption } from '../engine/fuelMath';
 import { finnishWeekday } from '../engine/finnishTime';
 import { targetPrice } from '../engine/priceAlerts';
 import { computeWeeklyRhythm, labelledDays, type PriceHistory } from '../engine/priceHistory';
+import { fetchMarketSnapshot, type MarketSnapshot } from '../services/marketDb';
 import {
   getActivePushSubscription,
   isIosNeedsHomeScreen,
@@ -87,6 +88,17 @@ export const RadarView: React.FC<RadarViewProps> = ({
   const [tripKm, setTripKm] = useState<number>(180);
   const [tripRoundTrip, setTripRoundTrip] = useState<boolean>(false);
   const [tripPeople, setTripPeople] = useState<number>(1);
+  const [market, setMarket] = useState<MarketSnapshot | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchMarketSnapshot().then((m) => {
+      if (active) setMarket(m);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const pushSupported = isWebPushSupported();
   const iosNeedsInstall = isIosNeedsHomeScreen();
   const nearestTown = nearbyEvaluated[0]?.station.city ?? '';
@@ -1318,6 +1330,100 @@ export const RadarView: React.FC<RadarViewProps> = ({
           );
         })()}
       </section>
+
+      {/* Section 5: Brent Crude Oil Benchmark vs. Local Pump Price (30d) */}
+      {market && market.brentUsdPerBbl !== null && market.brentEurPerLiter !== null && (
+        <section className="px-4 py-4 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold text-[var(--text-primary)]">
+                {isFi ? 'Raakaöljy (Brent) vs. pumppuhinta' : 'Brent Crude vs. pump price'}
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                {isFi
+                  ? '30 pv markkinahinta — kuinka suuri osa litrahinnasta on öljyä'
+                  : '30-day market trend — how much of each liter is raw crude'}
+              </p>
+            </div>
+            {market.brentChangePct30d !== null && (
+              <span
+                className={`shrink-0 px-2 py-0.5 rounded-full font-telemetry text-xs font-bold ${
+                  market.brentChangePct30d <= 0
+                    ? 'bg-[var(--signal-best-faint)] text-[var(--signal-best)]'
+                    : 'bg-[var(--signal-danger-bg)] text-[var(--signal-danger)]'
+                }`}
+              >
+                {market.brentChangePct30d > 0 ? '+' : ''}
+                {formatDecimal(market.brentChangePct30d, 1, lang)}% / 30 {isFi ? 'pv' : 'd'}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center">
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">Brent / bbl</div>
+              <div className="font-telemetry text-sm font-bold text-[var(--text-primary)]">
+                ${formatDecimal(market.brentUsdPerBbl, 2, lang)}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">
+                {isFi ? 'Raakaöljy / L' : 'Raw oil / L'}
+              </div>
+              <div className="font-telemetry text-sm font-bold text-[var(--accent-text)]">
+                {formatPriceNum(market.brentEurPerLiter, lang)} €
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">
+                {isFi ? 'Öljyn osuus' : 'Oil share'}
+              </div>
+              <div className="font-telemetry text-sm font-bold text-[var(--text-primary)]">
+                {radar.localMedianNow > 0
+                  ? `${Math.round((market.brentEurPerLiter / radar.localMedianNow) * 100)}%`
+                  : `${Math.round((market.brentEurPerLiter / 1.9) * 100)}%`}
+              </div>
+            </div>
+          </div>
+
+          {market.brentSeries.length >= 2 && (() => {
+            const pts = market.brentSeries;
+            const min = Math.min(...pts.map((p) => p.usdBbl));
+            const max = Math.max(...pts.map((p) => p.usdBbl));
+            const span = Math.max(0.5, max - min);
+            const w = 280;
+            const h = 58;
+            const d = pts
+              .map((p, i) => {
+                const x = (i / (pts.length - 1)) * w;
+                const y = h - 6 - ((p.usdBbl - min) / span) * (h - 12);
+                return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)},${y.toFixed(1)}`;
+              })
+              .join(' ');
+            return (
+              <div className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1">
+                <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-14 overflow-visible" aria-hidden="true">
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke="#0EA5E9"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <div className="flex items-center justify-between font-telemetry text-xs text-[var(--text-muted)]">
+                  <span>{pts[0].date.slice(5)}</span>
+                  <span>
+                    ${formatDecimal(min, 1, lang)} – ${formatDecimal(max, 1, lang)}
+                  </span>
+                  <span>{pts[pts.length - 1].date.slice(5)}</span>
+                </div>
+              </div>
+            );
+          })()}
+        </section>
+      )}
     </div>
   );
 };

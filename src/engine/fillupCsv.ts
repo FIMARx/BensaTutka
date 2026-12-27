@@ -84,6 +84,7 @@ function parseFlexibleDate(raw: string | undefined): string {
 function parseFuelColumn(raw: string | undefined, fallback: FuelType): FuelType {
   const s = (raw ?? '').trim().toLowerCase();
   if (/98|e5/.test(s)) return '98E5';
+  if (/hvo|biodiesel|neste\s*my|my\s*diesel|uusiutuva/.test(s)) return 'HVO';
   if (/diesel|diiseli/.test(s)) return 'diesel';
   if (/e85|re85/.test(s)) return 'RE85';
   if (/cng|cbg|kaasu|biokaasu/.test(s)) return 'CNG';

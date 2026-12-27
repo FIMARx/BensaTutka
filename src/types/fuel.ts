@@ -1,7 +1,7 @@
-export type FuelType = '95E10' | '98E5' | 'diesel' | 'RE85' | 'CNG' | 'LPO';
+export type FuelType = '95E10' | '98E5' | 'diesel' | 'RE85' | 'HVO' | 'CNG' | 'LPO';
 
 export const PRIMARY_FUELS: FuelType[] = ['95E10', '98E5', 'diesel', 'RE85'];
-export const EXTRA_FUELS: FuelType[] = ['CNG', 'LPO'];
+export const EXTRA_FUELS: FuelType[] = ['HVO', 'CNG', 'LPO'];
 
 export type StationBrand = 'Neste' | 'Neste Express' | 'St1' | 'ABC' | 'SEO' | 'Other';
 
@@ -131,6 +131,7 @@ export interface Station {
   perks: StationPerk[];
   prices: Partial<Record<FuelType, PriceEntry>>;
   supportsRe85?: boolean;
+  supportsHvo?: boolean;
   supportsCng?: boolean;
   supportsLpo?: boolean;
   isOsmLive?: boolean;
@@ -277,6 +278,7 @@ export const FUEL_LABELS: Record<FuelType, { short: string; full: string; color:
   '98E5': { short: '98E5', full: '98 E5 High Octane', color: '#3B82F6' },
   diesel: { short: 'Diesel', full: 'Diesel / Pro Diesel', color: '#64748B' },
   RE85: { short: 'RE85', full: 'RE85 Bioethanol', color: '#8B5CF6' },
+  HVO: { short: 'HVO', full: 'Biodiesel / Neste MY (HVO)', color: '#16A34A' },
   CNG: { short: 'Kaasu', full: 'Biokaasu / CNG', color: '#0EA5E9' },
   LPO: { short: 'Polttoöljy', full: 'Kevyt polttoöljy', color: '#D97706' },
 };

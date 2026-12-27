@@ -18,6 +18,7 @@ export interface OcrProgressUpdate {
 
 const FUEL_LABEL_PATTERNS: Array<{ fuel: FuelType; re: RegExp }> = [
   { fuel: 'RE85', re: /\b(?:r?e\s*[8b][5s]+|eko\s*e?\s*[8b][5s]+|bio\s*85|flexfuel)\b/i },
+  { fuel: 'HVO', re: /\b(?:neste\s*my|my\s*d[1il]esel|hvo\s*100|hvo|biod[1il]esel|uusiutuva)\b/i },
   { fuel: '98E5', re: /\b(?:98\s*e?\s*[5s]+|98\s*e|e\s*5|futura\s*98|smart\s*98|v-?power|98)\b/i },
   {
     fuel: '95E10',
@@ -25,7 +26,7 @@ const FUEL_LABEL_PATTERNS: Array<{ fuel: FuelType; re: RegExp }> = [
   },
   {
     fuel: 'diesel',
-    re: /\b(?:pro\s*d[1il]esel|my\s*d[1il]esel|futura\s*d(?:[1il]esel)?|smart\s*d(?:[1il]esel)?|d[1il]esel|d[1il]es|di|d)\b/i,
+    re: /\b(?:pro\s*d[1il]esel|futura\s*d(?:[1il]esel)?|smart\s*d(?:[1il]esel)?|d[1il]esel|d[1il]es|di|d)\b/i,
   },
 ];
 
