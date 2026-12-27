@@ -498,15 +498,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenDriverProfile(account.handle)}
-                className="w-full flex items-center justify-between px-3 min-h-[44px] rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs text-left transition-colors cursor-pointer"
+                className="w-full flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs text-left transition-colors cursor-pointer"
               >
-                <span className="inline-flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+                <span className="inline-flex items-center gap-2 font-semibold text-[var(--text-primary)] shrink-0">
                   <UserCircle size={16} weight="duotone" className="text-[var(--accent-text)]" />
                   <span>{fi ? 'Julkinen kuskiprofiili' : 'Public driver profile'}</span>
                 </span>
-                <span className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)]">
-                  <span className="truncate max-w-[130px]">/kuski/{account.handle}</span>
-                  <CaretRight size={13} />
+                <span className="inline-flex items-center gap-1 min-w-0 text-[12px] text-[var(--text-muted)]">
+                  <span className="truncate max-w-[165px]" data-may-cut>/kuski/{account.handle}</span>
+                  <CaretRight size={13} className="shrink-0" />
                 </span>
               </button>
             )}
