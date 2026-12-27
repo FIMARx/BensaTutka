@@ -109,7 +109,36 @@
     return found;
   }
 
+  function accessibility() {
+    const found = [];
+    for (const e of all('button')) {
+      if (!isVisible(e)) continue;
+      const text = (e.innerText || '').trim();
+      const aria = (e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') || '').trim();
+      if (!text && !aria) {
+        found.push(`unlabeled icon button (class="${String(e.className).slice(0, 40)}")`);
+      }
+    }
+    for (const e of all('input,textarea,select')) {
+      if (!isVisible(e) || (e.tagName === 'INPUT' && e.type === 'hidden')) continue;
+      const hasLabel =
+        Boolean(e.labels?.length) ||
+        Boolean(e.getAttribute('aria-label')) ||
+        Boolean(e.getAttribute('aria-labelledby')) ||
+        Boolean(e.closest('label'));
+      if (!hasLabel) found.push(`unlabeled field: ${name(e)}`);
+    }
+    for (const img of all('img')) {
+      if (!isVisible(img)) continue;
+      if (!img.hasAttribute('alt')) found.push(`image missing alt: ${String(img.getAttribute('src') || '').slice(0, 40)}`);
+      if (img.complete && img.naturalWidth === 0) {
+        found.push(`broken image: ${String(img.getAttribute('src') || '').slice(0, 60)}`);
+      }
+    }
+    return found;
+  }
+
   window.checkLayout = () => [
-    ...new Set([...sidewaysScroll(), ...ghostScrollbars(), ...touchAreas(), ...texts(), ...cutTexts()]),
+    ...new Set([...sidewaysScroll(), ...ghostScrollbars(), ...accessibility(), ...touchAreas(), ...texts(), ...cutTexts()]),
   ];
 })();

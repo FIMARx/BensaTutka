@@ -35,6 +35,12 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Finnish grammar & phrasing check
+        run: npm run check:finnish
+
+      - name: i18n language leak check
+        run: npm run check:i18n
+
       - name: Unit tests
         run: npm test
 
@@ -57,9 +63,9 @@ jobs:
           retention-days: 3
 
   phones:
-    name: Old phone browsers
+    name: Phone, tablet & desktop browsers
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -103,6 +109,12 @@ jobs:
             mcr.microsoft.com/playwright:v1.36.2-focal \
             bash -c "npm install --silent --ignore-scripts --prefix /tmp/pw playwright-core@1.36.2 && node tests/phones/sizes.mjs"
 
+      - name: Tablet, laptop & desktop responsive audit
+        run: |
+          docker run --rm --ipc=host -v "$PWD:/app:ro" -w /app -e PLAYWRIGHT_DIR=/tmp/pw \
+            mcr.microsoft.com/playwright:v1.36.2-focal \
+            bash -c "npm install --silent --ignore-scripts --prefix /tmp/pw playwright-core@1.36.2 && node tests/desktop/responsive.mjs"
+
   deploy:
     name: Deploy to Cloudflare Workers
     needs: [verify, phones]
@@ -137,3 +149,8 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
+
+      - name: Verify live production (smoke test)
+        run: |
+          sleep 6
+          npm run smoke

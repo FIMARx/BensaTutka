@@ -34,6 +34,7 @@ const PAGES = [
   { name: 'start-low', path: '/', saved: { bensatutka_v1_sheet: '"low"' } },
   { name: 'start-half', path: '/', saved: { bensatutka_v1_sheet: '"half"' } },
   { name: 'start-full', path: '/', saved: { bensatutka_v1_sheet: '"full"' } },
+  { name: 'start-extrafuels', path: '/', saved: { 'bt:extraFuels': '1' } },
   { name: 'station', path: STATION },
   { name: 'route', path: '/reitti' },
   { name: 'league', path: '/liiga' },

@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "deploy": "npm run build && wrangler deploy",
     "check:build": "node scripts/check-build.mjs",
+    "check:desktop": "node tests/desktop/responsive.mjs",
     "check:finnish": "node scripts/check-finnish-grammar.mjs",
     "check:i18n": "node scripts/check-i18n-leaks.mjs",
     "check:phones": "node tests/phones/sizes.mjs",

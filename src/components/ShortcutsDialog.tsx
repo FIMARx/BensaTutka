@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Keyboard, X } from '@phosphor-icons/react';
 import { SHORTCUT_HELP_ITEMS } from '../engine/shortcuts';
+import { useModalDialog } from '../hooks/useModalDialog';
 import type { Language } from '../i18n/translations';
 
 interface ShortcutsDialogProps {
@@ -11,27 +12,16 @@ interface ShortcutsDialogProps {
 /** Desktop keyboard shortcut cheat sheet opened via "?" (ported from DigiKaveri shortcuts.js). */
 export const ShortcutsDialog: React.FC<ShortcutsDialogProps> = ({ lang, onClose }) => {
   const fi = lang === 'fi';
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const dialogRef = useModalDialog(true, onClose);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
+      closedby="any"
       aria-labelledby="bt-shortcuts-title"
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+      className="sheet-dialog w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] text-[var(--text-primary)] p-5"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] p-5 space-y-4"
-      >
+      <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Keyboard size={20} weight="duotone" className="text-[var(--accent-text)]" />
@@ -70,6 +60,6 @@ export const ShortcutsDialog: React.FC<ShortcutsDialogProps> = ({ lang, onClose 
           {fi ? 'Selvä' : 'Got it'}
         </button>
       </div>
-    </div>
+    </dialog>
   );
 };
