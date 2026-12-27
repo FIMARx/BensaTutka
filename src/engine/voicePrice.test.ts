@@ -58,4 +58,16 @@ describe('parseVoicePrices', () => {
     expect(res.prices.HVO).toBe(2.099);
     expect(res.prices.diesel).toBe(1.849);
   });
+
+  it('parses natural spoken Finnish euro + cent phrases like "diesel kaksi euroa viisitoista senttiä"', () => {
+    expect(parseVoicePrices('diesel kaksi euroa viisitoista senttiä').prices.diesel).toBe(2.15);
+    expect(parseVoicePrices('diesel kaksi euroa ja viisitoista senttiä').prices.diesel).toBe(2.15);
+    expect(parseVoicePrices('diesel kaksi pilkku viisitoista').prices.diesel).toBe(2.15);
+    expect(parseVoicePrices('diesel kaksi euroa viisi senttiä').prices.diesel).toBe(2.05);
+    expect(parseVoicePrices('ysiviis yksi euro kahdeksankymmentäyhdeksän senttiä').prices['95E10']).toBe(1.89);
+    expect(parseVoicePrices('diesel 2,15 €').prices.diesel).toBe(2.15);
+    expect(parseVoicePrices('diesel kaksi euroa').prices.diesel).toBe(2.0);
+    expect(parseVoicePrices('pölö 1,45').prices.LPO).toBe(1.45);
+    expect(parseVoicePrices('95 one euro eighty nine cents').prices['95E10']).toBe(1.89);
+  });
 });

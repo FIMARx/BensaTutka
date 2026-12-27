@@ -166,6 +166,17 @@ const PriceCheckFlow: React.FC<
   const [scanProgress, setScanProgress] = useState<OcrProgressUpdate | null>(null);
 
   const [listening, setListening] = useState(false);
+  const [voiceLang, setVoiceLang] = useState<'fi-FI' | 'en-US'>(() => {
+    try {
+      const saved = localStorage.getItem('bt:voiceLang');
+      if (saved === 'en-US' || saved === 'fi-FI') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    // Default to Finnish speech recognition even when UI is in English,
+    // since Finnish drivers commonly run the app in English while dictating in Finnish.
+    return 'fi-FI';
+  });
   const [voiceTranscript, setVoiceTranscript] = useState<string>('');
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
   const voiceSupported = useMemo(() => isVoiceRecognitionSupported(), []);
@@ -457,43 +468,57 @@ const PriceCheckFlow: React.FC<
     });
     setProblems({});
     if (prices.RE85 !== undefined) setShowRe85(true);
+    if (prices.HVO !== undefined) setShowHvo(true);
     setNotice(null);
     setChangedHighlight([]);
   };
 
-  const toggleVoiceInput = () => {
-    if (listening) {
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // ignore stop error
-      }
-      setListening(false);
-      return;
-    }
+  const startVoiceInLang = (targetLang: 'fi-FI' | 'en-US') => {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) return;
     try {
+      recognitionRef.current?.abort();
+    } catch {
+      // ignore abort error
+    }
+    try {
       const rec = new Ctor();
-      rec.lang = fi ? 'fi-FI' : 'en-US';
+      rec.lang = targetLang;
       rec.continuous = false;
       rec.interimResults = true;
-      rec.maxAlternatives = 1;
+      rec.maxAlternatives = 3;
       setVoiceTranscript('');
       setVoiceFeedback(null);
       setNotice(null);
 
-      let latestFinal = '';
+      let latestMatched = false;
+      let latestHeard = '';
       rec.onresult = (event) => {
+        if (recognitionRef.current !== rec) return;
         let combined = '';
         for (let i = 0; i < event.results.length; i++) {
           combined += event.results[i][0].transcript + ' ';
         }
         const trimmed = combined.trim();
+        latestHeard = trimmed;
         setVoiceTranscript(trimmed);
-        const parsed = parseVoicePrices(trimmed, focusedFuel ?? initialFuelType);
+
+        // Try top transcript first, then any browser alternatives if top didn't parse
+        let parsed = parseVoicePrices(trimmed, activeStepFuel);
+        if (parsed.matchedFuels.length === 0 && event.results.length > 0) {
+          const lastRes = event.results[event.results.length - 1];
+          for (let alt = 1; alt < lastRes.length; alt++) {
+            const altCandidate = parseVoicePrices(lastRes[alt].transcript, activeStepFuel);
+            if (altCandidate.matchedFuels.length > 0) {
+              parsed = altCandidate;
+              setVoiceTranscript(lastRes[alt].transcript.trim());
+              break;
+            }
+          }
+        }
+
         if (parsed.matchedFuels.length > 0) {
-          latestFinal = trimmed;
+          latestMatched = true;
           setChanges((prev) => ({ ...prev, ...parsed.prices }));
           setDrafts((prev) => {
             const next = { ...prev };
@@ -506,7 +531,8 @@ const PriceCheckFlow: React.FC<
           });
           setProblems({});
           if (parsed.prices.RE85 !== undefined) setShowRe85(true);
-          const labels = parsed.matchedFuels.map((f) => FUEL_LABELS[f].short).join(', ');
+          if (parsed.prices.HVO !== undefined) setShowHvo(true);
+          const labels = parsed.matchedFuels.map((f) => fuelShortLabel(f, lang)).join(', ');
           setVoiceFeedback(
             fi ? `Luettu puheesta: ${labels}` : `Heard from voice: ${labels}`
           );
@@ -514,6 +540,7 @@ const PriceCheckFlow: React.FC<
       };
 
       rec.onerror = (ev) => {
+        if (recognitionRef.current !== rec) return;
         setListening(false);
         if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
           setVoiceFeedback(
@@ -521,21 +548,32 @@ const PriceCheckFlow: React.FC<
               ? 'Mikrofonin käyttö estettiin. Salli mikrofoni selaimen asetuksista.'
               : 'Microphone access was blocked. Allow the microphone in browser settings.'
           );
+        } else if (ev?.error === 'no-speech') {
+          setVoiceFeedback(
+            fi
+              ? 'Puhetta ei kuulunut. Napauta uudelleen ja puhu selkeästi.'
+              : 'No speech detected. Tap again and speak clearly.'
+          );
         } else if (ev?.error !== 'aborted') {
           setVoiceFeedback(
             fi
-              ? 'Puhetta ei tunnistettu. Sano esim. «ysiviis 1,899, diesel 2,049».'
-              : 'Could not recognize speech. Try saying e.g. “95 1.899, diesel 2.049”.'
+              ? 'Puhetta ei tunnistettu. Sano esim. «diesel 2 euroa 15 senttiä» tai «ysiviis 1,899».'
+              : 'Could not recognize speech. Try saying e.g. “diesel 2.15” or “95 1.899”.'
           );
         }
       };
 
       rec.onend = () => {
+        if (recognitionRef.current !== rec) return;
         setListening(false);
-        if (!latestFinal) {
+        if (!latestMatched) {
           setVoiceFeedback((prev) =>
             prev ??
-            (fi
+            (latestHeard
+              ? fi
+                ? 'Hintoja ei tunnistettu kuullusta tekstistä. Sano esim. «diesel 2 euroa 15 senttiä».'
+                : 'No fuel price matched what was heard. Try “diesel 2.15” or switch FI/EN.'
+              : fi
               ? 'Hintoja ei tunnistettu puheesta. Kokeile uudelleen, esim. «ysiviis 1,899».'
               : 'No prices recognized. Try again, e.g. “95 1.899”.')
           );
@@ -550,6 +588,33 @@ const PriceCheckFlow: React.FC<
       setVoiceFeedback(
         fi ? 'Puheentunnistusta ei voitu käynnistää.' : 'Could not start voice recognition.'
       );
+    }
+  };
+
+  const toggleVoiceInput = () => {
+    if (listening) {
+      const activeRec = recognitionRef.current;
+      recognitionRef.current = null;
+      try {
+        activeRec?.stop();
+      } catch {
+        // ignore stop error
+      }
+      setListening(false);
+      return;
+    }
+    startVoiceInLang(voiceLang);
+  };
+
+  const switchVoiceLang = (next: 'fi-FI' | 'en-US') => {
+    setVoiceLang(next);
+    try {
+      localStorage.setItem('bt:voiceLang', next);
+    } catch {
+      // ignore storage errors
+    }
+    if (listening) {
+      startVoiceInLang(next);
     }
   };
 
@@ -1159,13 +1224,52 @@ const PriceCheckFlow: React.FC<
                   {(listening || voiceTranscript || voiceFeedback) && (
                     <div
                       role="status"
-                      className="px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs space-y-1"
+                      className="px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs space-y-1.5"
                     >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[var(--accent-text)]">
+                          {listening
+                            ? fi
+                              ? voiceLang === 'fi-FI'
+                                ? 'Kuunnellaan suomeksi…'
+                                : 'Kuunnellaan englanniksi…'
+                              : voiceLang === 'fi-FI'
+                              ? 'Listening in Finnish…'
+                              : 'Listening in English…'
+                            : fi
+                            ? 'Puheentunnistus'
+                            : 'Voice input'}
+                        </span>
+                        <div className="inline-flex items-center gap-1 shrink-0" role="group" aria-label={fi ? 'Puheentunnistuksen kieli' : 'Speech recognition language'}>
+                          {(['fi-FI', 'en-US'] as const).map((code) => {
+                            const active = voiceLang === code;
+                            return (
+                              <button
+                                key={code}
+                                type="button"
+                                onClick={() => switchVoiceLang(code)}
+                                aria-pressed={active}
+                                className={`min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
+                                  active
+                                    ? 'bg-[var(--accent-primary-faint)] border-[var(--accent-primary)] text-[var(--accent-text)]'
+                                    : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                {code === 'fi-FI' ? 'FI' : 'EN'}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                       {listening && (
-                        <p className="font-semibold text-[var(--accent-text)]">
+                        <p className="text-[var(--text-secondary)]">
                           {fi
-                            ? 'Kuunnellaan… sano esim. «ysiviis 1,899, diesel 2,049»'
-                            : 'Listening… say e.g. “95 1.899, diesel 2.049”'}
+                            ? voiceLang === 'fi-FI'
+                              ? 'Sano esim. «diesel kaksi euroa viisitoista senttiä» tai «ysiviis 1,899».'
+                              : 'Sano esim. «diesel 2.15» tai «95 1.899».'
+                            : voiceLang === 'fi-FI'
+                            ? 'Say e.g. “diesel 2,15 €” or “95 1,899”.'
+                            : 'Say e.g. “diesel two euros fifteen cents” or “95 1.899”.'}
                         </p>
                       )}
                       {voiceTranscript && (
