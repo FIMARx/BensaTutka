@@ -37,6 +37,8 @@ const PAGES = [
   { name: 'station', path: STATION },
   { name: 'route', path: '/reitti' },
   { name: 'league', path: '/liiga' },
+  { name: 'lounge', path: '/baari', saved: { 'bensatutka:lounge-rules-v1': 'accepted' } },
+  { name: 'lounge-rules', path: '/baari' },
   { name: 'driver', path: '/kuski/Test_driver_one' },
   { name: 'town', path: '/hinnat/helsinki' },
   { name: 'privacy', path: '/tietosuoja' },

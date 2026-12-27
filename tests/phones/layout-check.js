@@ -97,7 +97,19 @@
     return found;
   }
 
+  function ghostScrollbars() {
+    const found = [];
+    for (const e of all('textarea')) {
+      if (!isVisible(e) || e.value.trim().length > 0) continue;
+      const oy = getComputedStyle(e).overflowY;
+      if (/auto|scroll/.test(oy) && e.scrollHeight > e.clientHeight + 1) {
+        found.push(`empty ${name(e)} shows a vertical scrollbar (${e.scrollHeight} in ${e.clientHeight} px)`);
+      }
+    }
+    return found;
+  }
+
   window.checkLayout = () => [
-    ...new Set([...sidewaysScroll(), ...touchAreas(), ...texts(), ...cutTexts()]),
+    ...new Set([...sidewaysScroll(), ...ghostScrollbars(), ...touchAreas(), ...texts(), ...cutTexts()]),
   ];
 })();
