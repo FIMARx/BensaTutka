@@ -21,10 +21,10 @@
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
-    "@supabase/supabase-js": "^2.120.1",
+    "@supabase/supabase-js": "^2.121.0",
     "leaflet": "^1.9.4",
-    "lucide-react": "^1.94.0",
-    "maplibre-gl": "^6.23.0",
+    "lucide-react": "^1.96.0",
+    "maplibre-gl": "^6.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tesseract.js": "^7.0.0"
@@ -34,11 +34,11 @@
     "@types/leaflet": "^1.9.23",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2",
-    "wrangler": "^4.176.1"
+    "wrangler": "^4.177.0"
   }
 }
