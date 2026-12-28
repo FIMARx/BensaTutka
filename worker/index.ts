@@ -357,23 +357,56 @@ async function serveHtmlWithMeta(
 
   const headers = new Headers(assetRes.headers);
   headers.set('Content-Type', 'text/html; charset=utf-8');
-  if (meta.cacheControl) headers.set('Cache-Control', meta.cacheControl);
+  // Never let browsers hold stale HTML across deploys (JS asset hashes change on every deploy)
+  headers.set('Cache-Control', 'no-cache, must-revalidate');
   return new Response(updated, { status: 200, headers });
 }
 
+let cachedBuildTag: string | null = null;
+async function getCurrentBuildTag(env: Env, request: Request): Promise<string> {
+  if (cachedBuildTag) return cachedBuildTag;
+  try {
+    const res = await env.ASSETS.fetch(
+      new Request(new URL('/', request.url).toString(), { method: 'GET' })
+    );
+    if (res.ok) {
+      const html = await res.text();
+      const m = html.match(/\/assets\/index-[\w-]+\.js/);
+      if (m) {
+        cachedBuildTag = m[0];
+        return cachedBuildTag;
+      }
+    }
+  } catch {
+    // fall back to uncached tag
+  }
+  return 'live';
+}
+
 async function cachedSsrHtml(
+  env: Env,
   request: Request,
   ctx: ExecutionContext,
   build: () => Promise<Response>
 ): Promise<Response> {
   const cache = caches.default;
-  const cacheKey = new Request(request.url, { method: 'GET' });
+  const buildTag = await getCurrentBuildTag(env, request);
+  const keyUrl = new URL(request.url);
+  keyUrl.searchParams.set('__b', buildTag);
+  const cacheKey = new Request(keyUrl.toString(), { method: 'GET' });
   const hit = await cache.match(cacheKey);
-  if (hit) return hit;
+  if (hit) {
+    const outHeaders = new Headers(hit.headers);
+    outHeaders.set('Cache-Control', 'no-cache, must-revalidate');
+    return new Response(hit.body, { status: hit.status, headers: outHeaders });
+  }
 
   const response = await build();
-  if (response.ok && response.headers.get('Cache-Control')?.includes('s-maxage')) {
-    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  if (response.ok) {
+    const cacheHeaders = new Headers(response.headers);
+    cacheHeaders.set('Cache-Control', 'public, s-maxage=300');
+    const toStore = new Response(response.clone().body, { status: response.status, headers: cacheHeaders });
+    ctx.waitUntil(cache.put(cacheKey, toStore));
   }
   return response;
 }
@@ -745,7 +778,7 @@ export default {
 
     // Homepage (/) with edge-cached live national summary & city directory inside <noscript> + JSON-LD
     if (request.method === 'GET' && pathname === '/' && !url.search) {
-      return cachedSsrHtml(request, ctx, async () => {
+      return cachedSsrHtml(env, request, ctx, async () => {
         const snap = await fetchSeoSnapshot(env, null);
         if (!snap) return env.ASSETS.fetch(request);
         const rows = snap.stations ?? [];
@@ -851,7 +884,7 @@ export default {
 
     // National cheapest stations & best day to refuel SEO page (/halvimmat)
     if (request.method === 'GET' && (pathname === '/halvimmat' || pathname === '/halvimmat/')) {
-      return cachedSsrHtml(request, ctx, async () => {
+      return cachedSsrHtml(env, request, ctx, async () => {
         const snap = await fetchSeoSnapshot(env, null);
         const rows = snap?.stations ?? [];
         const avgLine =
@@ -910,7 +943,7 @@ export default {
       };
       const chain = CHAIN_MAP[slug];
       if (chain) {
-        return cachedSsrHtml(request, ctx, async () => {
+        return cachedSsrHtml(env, request, ctx, async () => {
           const snap = await fetchSeoSnapshot(env, null);
           const rows = (snap?.stations ?? []).filter((r) => chain.match(r.brand));
           const noscriptHtml =
@@ -948,7 +981,7 @@ export default {
       };
       const hw = HIGHWAY_MAP[slug];
       if (hw) {
-        return cachedSsrHtml(request, ctx, async () => {
+        return cachedSsrHtml(env, request, ctx, async () => {
           const snap = await fetchSeoSnapshot(env, null);
           const citySet = new Set(hw.cities.map((c) => c.toLowerCase()));
           const rows = (snap?.stations ?? []).filter((r) => citySet.has(r.city.toLowerCase()));
@@ -973,7 +1006,7 @@ export default {
     const stationMatch = pathname.match(/^\/asema\/([\w-]+)$/);
     if (request.method === 'GET' && stationMatch) {
       const stationId = stationMatch[1];
-      return cachedSsrHtml(request, ctx, async () => {
+      return cachedSsrHtml(env, request, ctx, async () => {
         const { station, prices } = await fetchStationMeta(env, stationId);
         if (!station) return env.ASSETS.fetch(request);
         const valid = prices.filter((p) => p.status !== 'disputed');
@@ -1056,7 +1089,7 @@ export default {
     const townMatch = pathname.match(/^\/hinnat\/([^/]+)$/);
     if (request.method === 'GET' && townMatch) {
       const slug = decodeURIComponent(townMatch[1]);
-      return cachedSsrHtml(request, ctx, async () => {
+      return cachedSsrHtml(env, request, ctx, async () => {
         const snap = await fetchSeoSnapshot(env, slug);
         const displayTown = snap?.city ?? slug.charAt(0).toUpperCase() + slug.slice(1);
         const rows = snap?.stations ?? [];

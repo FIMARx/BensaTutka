@@ -16,6 +16,11 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 removeObsoleteData();
+try {
+  sessionStorage.removeItem('bt:reloaded');
+} catch {
+  // ignore storage errors
+}
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

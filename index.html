@@ -138,7 +138,22 @@
           box.hidden = false;
         }
         setTimeout(show, 10000);
-        addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') show(); }, true);
+        addEventListener(
+          'error',
+          function (e) {
+            if (e.target && e.target.tagName === 'SCRIPT') {
+              try {
+                if (!sessionStorage.getItem('bt:reloaded')) {
+                  sessionStorage.setItem('bt:reloaded', '1');
+                  location.reload();
+                  return;
+                }
+              } catch (err) {}
+              show();
+            }
+          },
+          true
+        );
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

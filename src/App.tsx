@@ -2507,9 +2507,10 @@ export function App() {
                           </span>
                           <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
                             {(() => {
-                              const unit = fuelType === 'EV' ? 'kWh' : 'L';
+                              const isEv = fuelType === 'EV';
+                              const unit = isEv ? 'kWh' : 'L';
                               const fullAmt =
-                                fuelType === 'EV' && activeCar.fuelType !== 'EV'
+                                isEv && activeCar.fuelType !== 'EV'
                                   ? 50
                                   : activeCar.typicalFillLiters;
                               const halfAmt = Math.max(10, Math.round(fullAmt / 2));
@@ -2517,17 +2518,21 @@ export function App() {
                                 [
                                   {
                                     id: 'full',
-                                    label:
-                                      lang === 'fi'
-                                        ? `Täysi (${fullAmt} ${unit})`
-                                        : `Full (${fullAmt} ${unit})`,
+                                    label: isEv
+                                      ? `20→80% (${fullAmt} kWh)`
+                                      : lang === 'fi'
+                                      ? `Täysi (${fullAmt} ${unit})`
+                                      : `Full (${fullAmt} ${unit})`,
                                   },
                                   {
                                     id: 'half',
-                                    label:
-                                      lang === 'fi'
-                                        ? `Puoli (${halfAmt} ${unit})`
-                                        : `Half (${halfAmt} ${unit})`,
+                                    label: isEv
+                                      ? lang === 'fi'
+                                        ? `Pikalataus (${halfAmt} kWh)`
+                                        : `Quick (${halfAmt} kWh)`
+                                      : lang === 'fi'
+                                      ? `Puoli (${halfAmt} ${unit})`
+                                      : `Half (${halfAmt} ${unit})`,
                                   },
                                 ] as const
                               );

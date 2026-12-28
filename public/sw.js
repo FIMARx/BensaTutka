@@ -1,7 +1,7 @@
 // Lets BensaTutka start when a request hangs or the phone is offline.
 // Changing a cache name makes every visitor start over with empty caches.
-const PAGE_CACHE = 'bensatutka-page-v2';
-const ASSET_CACHE = 'bensatutka-assets-v2';
+const PAGE_CACHE = 'bensatutka-page-v3';
+const ASSET_CACHE = 'bensatutka-assets-v3';
 const PAGE_TIMEOUT_MS = 4000;
 const MAX_ASSETS = 60;
 
@@ -55,7 +55,7 @@ async function storeStartPage() {
 /** Newest page from the network, or the stored one when that takes too long or fails. */
 async function openPage(event) {
   const cache = await caches.open(PAGE_CACHE);
-  const fromNetwork = fetch(event.request).then((response) => {
+  const fromNetwork = fetch(event.request, { cache: 'no-cache' }).then((response) => {
     if (response.ok && isHtml(response)) {
       event.waitUntil(storePage(cache, response.clone()).catch(() => undefined));
     }
