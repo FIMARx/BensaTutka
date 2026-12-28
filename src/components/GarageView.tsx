@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Cloud, CloudRain, CloudSnow, Pencil, Plus, Snowflake, Sun, Trash2 } from 'lucide-react';
-import { FUEL_LABELS, type CarProfile, type FillUpLog, type FuelType } from '../types/fuel';
+import { FUEL_LABELS, fuelShortLabel, type CarProfile, type FillUpLog, type FuelType } from '../types/fuel';
 import { getEffectiveConsumption } from '../engine/fuelMath';
 import { CAR_LIMITS, carTitle } from '../engine/garageForms';
 import { describeDrivingWeather, type LiveWeather } from '../engine/weather';
@@ -81,6 +81,8 @@ export const GarageView: React.FC<GarageViewProps> = ({
   };
 
   // Live Car Telemetry & Break-Even Economics
+  const isEv = activeCar.fuelType === 'EV';
+  const unit = isEv ? 'kWh' : 'L';
   const hasPrice = usualPrice > 0;
   const effectiveCons = getEffectiveConsumption(activeCar);
   const estFillCostEur = activeCar.typicalFillLiters * usualPrice;
@@ -96,12 +98,18 @@ export const GarageView: React.FC<GarageViewProps> = ({
   const breakEvenCentsPerLiter = (detour10TotalEur / activeCar.typicalFillLiters) * 100;
 
   const halfFillLiters = Math.max(CAR_LIMITS.fill, Math.round(activeCar.tankLiters * 0.5));
-  const threeQuarterLiters = Math.max(CAR_LIMITS.fill, Math.round(activeCar.tankLiters * 0.75));
-  const fillPresets = [
-    { label: '½', liters: halfFillLiters },
-    { label: '¾', liters: threeQuarterLiters },
-    { label: fi ? 'Täysi' : 'Full', liters: activeCar.tankLiters },
-  ];
+  const threeQuarterLiters = Math.max(CAR_LIMITS.fill, Math.round(activeCar.tankLiters * (isEv ? 0.6 : 0.75)));
+  const fillPresets = isEv
+    ? [
+        { label: '20→80%', liters: threeQuarterLiters },
+        { label: '½', liters: halfFillLiters },
+        { label: '100%', liters: activeCar.tankLiters },
+      ]
+    : [
+        { label: '½', liters: halfFillLiters },
+        { label: '¾', liters: threeQuarterLiters },
+        { label: fi ? 'Täysi' : 'Full', liters: activeCar.tankLiters },
+      ];
 
   return (
     <div className="divide-y divide-[var(--border-subtle)]">
@@ -219,8 +227,16 @@ export const GarageView: React.FC<GarageViewProps> = ({
                       )}
                     </div>
                     <div className="text-xs text-[var(--text-muted)] font-telemetry truncate">
-                      {FUEL_LABELS[car.fuelType].short} · {formatDecimal(carCons, 1, lang)} L/100 km ·{' '}
-                      {car.typicalFillLiters} L {fi ? 'tankkaus' : 'fill'}
+                      {fuelShortLabel(car.fuelType, lang)} · {formatDecimal(carCons, 1, lang)}{' '}
+                      {car.fuelType === 'EV' ? 'kWh/100 km' : 'L/100 km'} ·{' '}
+                      {car.typicalFillLiters} {car.fuelType === 'EV' ? 'kWh' : 'L'}{' '}
+                      {car.fuelType === 'EV'
+                        ? fi
+                          ? 'lataus'
+                          : 'charge'
+                        : fi
+                        ? 'tankkaus'
+                        : 'fill'}
                     </div>
                   </div>
                 </button>
@@ -291,17 +307,23 @@ export const GarageView: React.FC<GarageViewProps> = ({
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                {FUEL_LABELS[f].short}
+                {fuelShortLabel(f, lang)}
               </button>
             ))}
           </div>
         </div>
 
-        {/* Typical fill-up with 1-tap tank presets */}
+        {/* Typical fill-up / charge with 1-tap presets */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-xs">
             <label htmlFor="car-fill" className="text-[var(--text-secondary)]">
-              {fi ? 'Tyypillinen tankkaus' : 'Typical fill-up'}
+              {isEv
+                ? fi
+                  ? 'Tyypillinen lataus'
+                  : 'Typical charge'
+                : fi
+                ? 'Tyypillinen tankkaus'
+                : 'Typical fill-up'}
             </label>
             <div className="flex items-center gap-1.5">
               <div className="inline-flex gap-1">
@@ -324,7 +346,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
                 })}
               </div>
               <span className="font-telemetry font-bold whitespace-nowrap">
-                {activeCar.typicalFillLiters} / {activeCar.tankLiters} L
+                {activeCar.typicalFillLiters} / {activeCar.tankLiters} {unit}
               </span>
             </div>
           </div>
@@ -354,11 +376,15 @@ export const GarageView: React.FC<GarageViewProps> = ({
                   <span className="text-[var(--text-muted)] font-semibold">
                     {formatDecimal(activeCar.consumptionPer100km, 1, lang)} →
                   </span>
-                  <span>{formatDecimal(effectiveCons, 1, lang)} L/100 km</span>
+                  <span>
+                    {formatDecimal(effectiveCons, 1, lang)} {unit}/100 km
+                  </span>
                   <span className="text-[12px] font-semibold text-[var(--signal-sky)]">(+12%)</span>
                 </>
               ) : (
-                <span>{formatDecimal(effectiveCons, 1, lang)} L/100 km</span>
+                <span>
+                  {formatDecimal(effectiveCons, 1, lang)} {unit}/100 km
+                </span>
               )}
             </div>
           </div>
@@ -462,26 +488,26 @@ export const GarageView: React.FC<GarageViewProps> = ({
             {fi ? 'Autosi ajolaskuri nyt' : 'Live car economics'}
           </h3>
           <span className="text-[12px] font-telemetry text-[var(--text-muted)]">
-            {FUEL_LABELS[activeCar.fuelType].short}
+            {fuelShortLabel(activeCar.fuelType, lang)}
           </span>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
           <div className="px-2.5 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
             <div className="text-[12px] text-[var(--text-muted)]">
-              {fi ? 'Tankkaus nyt' : 'Fill-up now'}
+              {isEv ? (fi ? 'Lataus nyt' : 'Charge now') : fi ? 'Tankkaus nyt' : 'Fill-up now'}
             </div>
             <div className="font-telemetry text-[15px] font-extrabold text-[var(--text-primary)] mt-0.5">
               {hasPrice ? `~${formatEur(estFillCostEur, lang)}` : '—'}
             </div>
             <div className="text-[12px] font-telemetry text-[var(--text-muted)] mt-0.5">
-              {activeCar.typicalFillLiters} L
+              {activeCar.typicalFillLiters} {unit}
             </div>
           </div>
 
           <div className="px-2.5 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
             <div className="text-[12px] text-[var(--text-muted)]">
-              {fi ? 'Toimintamatka' : 'Tank range'}
+              {fi ? 'Toimintamatka' : isEv ? 'Battery range' : 'Tank range'}
             </div>
             <div className="font-telemetry text-[15px] font-extrabold text-[var(--text-primary)] mt-0.5">
               ~{fullRangeKm} km
@@ -489,9 +515,9 @@ export const GarageView: React.FC<GarageViewProps> = ({
             <div className="text-[12px] font-telemetry text-[var(--text-muted)] mt-0.5 truncate">
               {isFullTankFill
                 ? fi
-                  ? `Täysi (${activeCar.tankLiters} L)`
-                  : `Full (${activeCar.tankLiters} L)`
-                : `${fillRangeKm} km / ${activeCar.typicalFillLiters} L`}
+                  ? `Täysi (${activeCar.tankLiters} ${unit})`
+                  : `Full (${activeCar.tankLiters} ${unit})`
+                : `${fillRangeKm} km / ${activeCar.typicalFillLiters} ${unit}`}
             </div>
           </div>
 
@@ -503,7 +529,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
               {hasPrice ? formatEur(costPer100KmEur, lang) : '—'}
             </div>
             <div className="text-[12px] font-telemetry text-[var(--text-muted)] mt-0.5">
-              {formatDecimal(effectiveCons, 1, lang)} L/100
+              {formatDecimal(effectiveCons, 1, lang)} {unit}/100
             </div>
           </div>
         </div>
@@ -511,9 +537,9 @@ export const GarageView: React.FC<GarageViewProps> = ({
         <div className="px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] leading-relaxed">
           {!hasPrice ? (
             fi ? (
-              'Ilmoita lähiaseman tolppahinta, niin näet 10 km:n kiertotien kannattavuusrajan.'
+              'Ilmoita lähiaseman hinta, niin näet 10 km:n kiertotien kannattavuusrajan.'
             ) : (
-              'Report a nearby pump price to calculate your exact 10 km round-trip detour break-even.'
+              'Report a nearby price to calculate your exact 10 km round-trip detour break-even.'
             )
           ) : fi ? (
             <>
@@ -521,10 +547,10 @@ export const GarageView: React.FC<GarageViewProps> = ({
               <strong className="font-telemetry text-[var(--text-primary)]">
                 {formatEur(detour10TotalEur, lang)}
               </strong>{' '}
-              ({detour10TimeEur > 0 ? 'polttoaine + aika' : 'polttoaine'}) — aseman
-              on oltava vähintään{' '}
+              ({detour10TimeEur > 0 ? (isEv ? 'energia + aika' : 'polttoaine + aika') : isEv ? 'energia' : 'polttoaine'}) —{' '}
+              {isEv ? 'latausaseman' : 'aseman'} on oltava vähintään{' '}
               <strong className="font-telemetry text-[var(--accent-text)]">
-                {formatDecimal(breakEvenCentsPerLiter, 1, lang)} snt/L halvempi
+                {formatDecimal(breakEvenCentsPerLiter, 1, lang)} snt/{unit} halvempi
               </strong>{' '}
               kannattaakseen.
             </>
@@ -534,12 +560,12 @@ export const GarageView: React.FC<GarageViewProps> = ({
               <strong className="font-telemetry text-[var(--text-primary)]">
                 {formatEur(detour10TotalEur, lang)}
               </strong>{' '}
-              ({detour10TimeEur > 0 ? 'fuel + time' : 'fuel burn'}) — a pump needs to
-              be at least{' '}
+              ({detour10TimeEur > 0 ? (isEv ? 'energy + time' : 'fuel + time') : isEv ? 'energy' : 'fuel burn'}) — a{' '}
+              {isEv ? 'charger' : 'pump'} needs to be at least{' '}
               <strong className="font-telemetry text-[var(--accent-text)]">
-                {formatDecimal(breakEvenCentsPerLiter, 1, lang)} c/L cheaper
+                {formatDecimal(breakEvenCentsPerLiter, 1, lang)} c/{unit} cheaper
               </strong>{' '}
-              to beat filling nearby.
+              to beat {isEv ? 'charging' : 'filling'} nearby.
             </>
           )}
         </div>

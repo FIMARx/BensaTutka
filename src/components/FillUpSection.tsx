@@ -42,6 +42,7 @@ const FillUpForm: React.FC<FillUpFormProps> = ({
   onSave,
 }) => {
   const fi = lang === 'fi';
+  const isEv = car.fuelType === 'EV';
   const [stationName, setStationName] = useState('');
   const [form, setForm] = useState({
     liters: String(car.typicalFillLiters),
@@ -56,7 +57,7 @@ const FillUpForm: React.FC<FillUpFormProps> = ({
     setTotalDraft(raw);
     const total = Number(raw.replace(',', '.'));
     const unit = Number(form.price.replace(',', '.'));
-    if (Number.isFinite(total) && total > 0 && Number.isFinite(unit) && unit >= 0.5) {
+    if (Number.isFinite(total) && total > 0 && Number.isFinite(unit) && unit >= 0.05) {
       const calcLiters = Number((total / unit).toFixed(2));
       if (calcLiters > 0 && calcLiters <= 250) {
         setForm((prev) => ({
@@ -89,8 +90,12 @@ const FillUpForm: React.FC<FillUpFormProps> = ({
   };
 
   const fields = [
-    { key: 'liters', label: fi ? 'Litrat (L)' : 'Liters (L)', placeholder: '' },
-    { key: 'price', label: '€/L', placeholder: fi ? 'esim. 2,049' : 'e.g. 2.049' },
+    { key: 'liters', label: isEv ? (fi ? 'Energia (kWh)' : 'Energy (kWh)') : fi ? 'Litrat (L)' : 'Liters (L)', placeholder: '' },
+    {
+      key: 'price',
+      label: isEv ? '€/kWh' : '€/L',
+      placeholder: isEv ? (fi ? 'esim. 0,350' : 'e.g. 0.350') : fi ? 'esim. 2,049' : 'e.g. 2.049',
+    },
     { key: 'odometer', label: fi ? 'Mittari (km)' : 'Odo (km)', placeholder: fi ? 'valinn.' : 'opt.' },
   ] as const;
 
@@ -103,7 +108,15 @@ const FillUpForm: React.FC<FillUpFormProps> = ({
       <input
         type="text"
         aria-label={fi ? 'Aseman nimi' : 'Station name'}
-        placeholder={fi ? 'Aseman nimi (esim. St1 Kruununhaka)' : 'Station name (e.g. St1 Kruununhaka)'}
+        placeholder={
+          isEv
+            ? fi
+              ? 'Latausasema (esim. K-Lataus Merituuli)'
+              : 'Charger name (e.g. K-Lataus Merituuli)'
+            : fi
+            ? 'Aseman nimi (esim. St1 Kruununhaka)'
+            : 'Station name (e.g. St1 Kruununhaka)'
+        }
         maxLength={60}
         value={stationName}
         onChange={(e) => setStationName(e.target.value)}
@@ -144,7 +157,15 @@ const FillUpForm: React.FC<FillUpFormProps> = ({
           type="text"
           inputMode="decimal"
           autoComplete="off"
-          placeholder={fi ? 'esim. 82,50 → laskee litrat' : 'e.g. 82.50 → auto-liters'}
+          placeholder={
+            isEv
+              ? fi
+                ? 'esim. 18,50 → laskee kWh'
+                : 'e.g. 18.50 → auto-kWh'
+              : fi
+              ? 'esim. 82,50 → laskee litrat'
+              : 'e.g. 82.50 → auto-liters'
+          }
           value={totalDraft}
           onChange={(e) => handleTotalChange(e.target.value)}
           className="flex-1 min-w-0 px-2.5 h-9 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] font-telemetry text-xs"
@@ -156,7 +177,11 @@ const FillUpForm: React.FC<FillUpFormProps> = ({
         </p>
       ) : (
         <p className="text-[12px] text-[var(--text-muted)] leading-snug">
-          {fi
+          {isEv
+            ? fi
+              ? 'Kulutus lasketaan mittarilukemien väliltä (kWh/100 km).'
+              : 'Consumption is measured between odometer readings (kWh/100 km).'
+            : fi
             ? 'Kulutus lasketaan mittarilukemien väliltä. Tankkaa täyteen, kun kirjaat lukeman.'
             : 'Consumption is measured between odometer readings. Fill the tank full when you enter one.'}
         </p>
@@ -165,7 +190,7 @@ const FillUpForm: React.FC<FillUpFormProps> = ({
         type="submit"
         className="w-full h-9 rounded-lg text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] cursor-pointer"
       >
-        {fi ? 'Tallenna tankkaus' : 'Save fill-up'}
+        {isEv ? (fi ? 'Tallenna lataus' : 'Save charge') : fi ? 'Tallenna tankkaus' : 'Save fill-up'}
         {isSignedIn && ' (+5)'}
       </button>
     </form>
@@ -199,6 +224,8 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
   onChangeConsumption,
 }) => {
   const fi = lang === 'fi';
+  const isEv = car.fuelType === 'EV';
+  const unit = isEv ? 'kWh' : 'L';
   const [isAdding, setIsAdding] = useState(false);
   const [showsAll, setShowsAll] = useState(false);
   const [tappedId, setTappedId] = useSecondTap();
@@ -274,10 +301,20 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div>
           <h3 className="text-xs font-bold text-[var(--text-secondary)]">
-            {fi ? 'Tankkausloki ja säästöt' : 'Fill-up log & savings'}
+            {isEv
+              ? fi
+                ? 'Latausloki ja säästöt'
+                : 'Charging log & savings'
+              : fi
+              ? 'Tankkausloki ja säästöt'
+              : 'Fill-up log & savings'}
           </h3>
           <p className="text-[12px] text-[var(--text-muted)]">
-            {fi
+            {isEv
+              ? fi
+                ? `Kirjaa lataukset${isSignedIn ? ' (+5 / päivä)' : ''} ja seuraa todellista kulutusta`
+                : `Log charges${isSignedIn ? ' (+5 / day)' : ''} and track real energy economy`
+              : fi
               ? `Kirjaa tankkaukset${isSignedIn ? ' (+5 / päivä)' : ''} ja mittaa todellinen kulutus`
               : `Log fills${isSignedIn ? ' (+5 / day)' : ''} and track real fuel economy`}
           </p>
@@ -317,7 +354,17 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
             className="inline-flex items-center gap-1 px-3 min-h-[44px] rounded-lg text-xs font-bold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] cursor-pointer"
           >
             {!isAdding && <Plus className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
-            <span>{isAdding ? (fi ? 'Sulje' : 'Close') : fi ? 'Kirjaa' : 'Log fill'}</span>
+            <span>
+              {isAdding
+                ? fi
+                  ? 'Sulje'
+                  : 'Close'
+                : fi
+                ? 'Kirjaa'
+                : isEv
+                ? 'Log charge'
+                : 'Log fill'}
+            </span>
           </button>
         </div>
       </div>
@@ -346,7 +393,7 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
         <div className="pl-3">
           <div className="text-[12px] text-[var(--text-muted)]">{fi ? 'Mitattu kulutus' : 'Measured'}</div>
           <div className="font-telemetry text-sm font-bold text-[var(--text-primary)] mt-0.5">
-            {measured !== null ? `${formatDecimal(measured, 1, lang)} L/100` : '—'}
+            {measured !== null ? `${formatDecimal(measured, 1, lang)} ${unit}/100` : '—'}
           </div>
         </div>
       </div>
@@ -364,10 +411,10 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
             </div>
             <div>
               <div className="text-[12px] text-[var(--text-muted)]">
-                {fi ? 'Paras tankki' : 'Best tank'}
+                {isEv ? (fi ? 'Paras lataus' : 'Best charge') : fi ? 'Paras tankki' : 'Best tank'}
               </div>
               <div className="font-telemetry text-xs font-bold text-[var(--signal-best)] mt-0.5">
-                {analytics.bestL100 !== null ? `${formatDecimal(analytics.bestL100, 1, lang)} L` : '—'}
+                {analytics.bestL100 !== null ? `${formatDecimal(analytics.bestL100, 1, lang)} ${unit}` : '—'}
               </div>
             </div>
             <div>
@@ -379,7 +426,7 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
                   ? `${analytics.winterL100 !== null ? formatDecimal(analytics.winterL100, 1, lang) : '—'} / ${
                       analytics.summerL100 !== null ? formatDecimal(analytics.summerL100, 1, lang) : '—'
                     }`
-                  : `${formatDecimal(analytics.totalLiters, 0, lang)} L`}
+                  : `${formatDecimal(analytics.totalLiters, 0, lang)} ${unit}`}
               </div>
             </div>
           </div>
@@ -423,8 +470,8 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
           className="w-full px-3 py-2 rounded-lg bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/35 text-xs font-semibold text-[var(--accent-text)] hover:brightness-110 transition cursor-pointer text-left"
         >
           {fi
-            ? `Ota mitattu kulutus käyttöön: ${carTitle(car, lang)}, ${formatDecimal(measured, 1, lang)} L/100 km →`
-            : `Use the measured consumption for ${carTitle(car, lang)}: ${formatDecimal(measured, 1, lang)} L/100 km →`}
+            ? `Ota mitattu kulutus käyttöön: ${carTitle(car, lang)}, ${formatDecimal(measured, 1, lang)} ${unit}/100 km →`
+            : `Use the measured consumption for ${carTitle(car, lang)}: ${formatDecimal(measured, 1, lang)} ${unit}/100 km →`}
         </button>
       )}
 
@@ -451,7 +498,8 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
               <div className="min-w-0">
                 <div className="font-semibold text-[var(--text-primary)] truncate">{log.stationName}</div>
                 <div className="text-[12px] text-[var(--text-muted)] font-telemetry">
-                  {formatDecimal(log.liters, 1, lang)} L × {formatPriceNum(log.pricePerLiter, lang)} €
+                  {formatDecimal(log.liters, 1, lang)} {log.fuelType === 'EV' ? 'kWh' : 'L'} ×{' '}
+                  {formatPriceNum(log.pricePerLiter, lang)} €
                   {log.odometerKm ? ` · ${log.odometerKm.toLocaleString(fi ? 'fi-FI' : 'en-US')} km` : ''}
                 </div>
               </div>
@@ -515,7 +563,11 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
       ) : (
         !isAdding && (
           <p className="text-[12px] text-[var(--text-muted)]">
-            {fi
+            {isEv
+              ? fi
+                ? 'Latauksia ei ole vielä kirjattu — napauta "Kirjaa" tai "Kirjaa lataus" aseman tiedoista.'
+                : 'No logged charges yet — tap "Log charge" above or on any charging station.'
+              : fi
               ? 'Tankkauksia ei ole vielä kirjattu — napauta "Kirjaa" tai "Tankkasin" aseman tiedoista.'
               : 'No logged fill-ups yet — tap "Log fill" above or "Log fill-up" on any station.'}
           </p>
