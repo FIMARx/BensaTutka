@@ -14,7 +14,6 @@
     "check:i18n": "node scripts/check-i18n-leaks.mjs",
     "check:phones": "node tests/phones/sizes.mjs",
     "smoke": "node scripts/smoke-live.mjs",
-    "stats": "node scripts/stats.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

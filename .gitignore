@@ -8,3 +8,5 @@ dist-phones/
 .env.*.local
 *.local
 .DS_Store
+stats.cmd
+scripts/stats.mjs
