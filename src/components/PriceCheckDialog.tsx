@@ -153,6 +153,7 @@ const PriceCheckFlow: React.FC<
   const [showRe85, setShowRe85] = useState<boolean>(initialFuelType === 'RE85');
   const [showHvo, setShowHvo] = useState<boolean>(initialFuelType === 'HVO');
   const [showEv, setShowEv] = useState<boolean>(initialFuelType === 'EV');
+  const [showFuelGradesInEv, setShowFuelGradesInEv] = useState<boolean>(false);
   const [sekPerEur, setSekPerEur] = useState<number>(11.35);
   const [sekInput, setSekInput] = useState<string>('');
 
@@ -252,6 +253,7 @@ const PriceCheckFlow: React.FC<
           Boolean(station?.prices.EV) ||
           Boolean(station?.perks.includes('ev_fast'))
       );
+      setShowFuelGradesInEv(false);
       setSekInput('');
       setView('sign');
     }
@@ -276,10 +278,19 @@ const PriceCheckFlow: React.FC<
   const ownSet = useMemo(() => new Set(ownReportIds), [ownReportIds]);
 
   const cngOnly = Boolean(station && isCngOnlyStation(station));
+  const hasNonEvInput = useMemo(
+    () =>
+      (['95E10', '98E5', 'diesel', 'RE85', 'HVO', 'CNG', 'LPO'] as FuelType[]).some(
+        (f) => changes[f] !== undefined || drafts[f] !== undefined
+      ),
+    [changes, drafts]
+  );
+  const evOnlyView = !cngOnly && initialFuelType === 'EV' && !showFuelGradesInEv && !hasNonEvInput;
 
   const visibleFuels: FuelType[] = useMemo(() => {
     if (cngOnly) return ['CNG'];
-    const fuels: FuelType[] = [...MAIN_FUELS];
+    if (evOnlyView) return ['EV'];
+    const fuels: FuelType[] = initialFuelType === 'EV' ? ['EV', ...MAIN_FUELS] : [...MAIN_FUELS];
     const hasRe85 =
       showRe85 ||
       Boolean(station?.supportsRe85) ||
@@ -315,18 +326,19 @@ const PriceCheckFlow: React.FC<
       fuels.push('LPO');
     }
     if (
-      showEv ||
-      initialFuelType === 'EV' ||
-      Boolean(station?.perks.includes('ev_fast')) ||
-      snapshot.EV !== undefined ||
-      changes.EV !== undefined ||
-      drafts.EV !== undefined
+      !fuels.includes('EV') &&
+      (showEv ||
+        Boolean(station?.perks.includes('ev_fast')) ||
+        snapshot.EV !== undefined ||
+        changes.EV !== undefined ||
+        drafts.EV !== undefined)
     ) {
       fuels.push('EV');
     }
     return fuels;
   }, [
     cngOnly,
+    evOnlyView,
     showRe85,
     showHvo,
     showEv,
@@ -501,6 +513,15 @@ const PriceCheckFlow: React.FC<
     setProblems({});
     if (prices.RE85 !== undefined) setShowRe85(true);
     if (prices.HVO !== undefined) setShowHvo(true);
+    if (
+      prices['95E10'] !== undefined ||
+      prices['98E5'] !== undefined ||
+      prices.diesel !== undefined ||
+      prices.RE85 !== undefined ||
+      prices.HVO !== undefined
+    ) {
+      setShowFuelGradesInEv(true);
+    }
     setNotice(null);
     setChangedHighlight([]);
   };
@@ -599,6 +620,7 @@ const PriceCheckFlow: React.FC<
           if (parsed.prices.RE85 !== undefined) setShowRe85(true);
           if (parsed.prices.HVO !== undefined) setShowHvo(true);
           if (parsed.prices.EV !== undefined) setShowEv(true);
+          if (parsed.matchedFuels.some((f) => f !== 'EV')) setShowFuelGradesInEv(true);
           const summary = parsed.matchedFuels
             .map((f) => `${fuelShortLabel(f, lang)} ${formatPriceNum(parsed.prices[f]!, lang)} €`)
             .join(', ');
@@ -974,7 +996,11 @@ const PriceCheckFlow: React.FC<
                     )}
                     <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
                       <span>
-                        {fi
+                        {evOnlyView
+                          ? fi
+                            ? 'Vinkki: syötä lataushinta euroina per kWh (esim. 0,35).'
+                            : 'Tip: enter the charging price in €/kWh (e.g. 0.35).'
+                          : fi
                           ? 'Vinkki: pelkät 4 numeroa riittää (1899 → 1,899).'
                           : 'Tip: type 4 digits (1899 → 1.899) to auto-advance.'}
                       </span>
@@ -1220,8 +1246,25 @@ const PriceCheckFlow: React.FC<
                     })}
                   </div>
 
+                  {/* In EV mode, hide petrol/diesel rows until the driver chooses to help report them */}
+                  {evOnlyView && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowFuelGradesInEv(true)}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>
+                          {fi ? 'Ilmoita myös bensa/diesel' : 'Also report petrol/diesel'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
                   {/* Optional RE85, HVO Biodiesel & EV Charging expanders */}
                   {!cngOnly &&
+                    !evOnlyView &&
                     (!visibleFuels.includes('RE85') ||
                       !visibleFuels.includes('HVO') ||
                       !visibleFuels.includes('EV')) && (

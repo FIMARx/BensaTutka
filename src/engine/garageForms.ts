@@ -1,5 +1,5 @@
 import type { Language } from '../i18n/translations';
-import type { CarProfile } from '../types/fuel';
+import type { CarProfile, FuelType } from '../types/fuel';
 
 /** A number typed with a decimal comma or point. Spaces between thousands are allowed. */
 function readNumber(text: string): number | null {
@@ -26,7 +26,7 @@ export function readFillUpForm(form: FillUpForm, lastOdometerKm: number | null):
   const liters = readNumber(form.liters);
   if (!within(liters, 1, 200)) return { ok: false, problem: 'liters' };
   const price = readNumber(form.price);
-  if (!within(price, 0.5, 4.5)) return { ok: false, problem: 'price' };
+  if (!within(price, 0.05, 4.5)) return { ok: false, problem: 'price' };
   const reading = { ok: true as const, liters, pricePerLiter: Number(price.toFixed(3)) };
   if (!form.odometer.trim()) return { ...reading, odometerKm: undefined };
 
@@ -104,23 +104,36 @@ export function readCarForm(form: CarForm): CarReading {
   };
 }
 
-export function describeCarProblem(problem: CarProblem, lang: Language): string {
+export function describeCarProblem(problem: CarProblem, lang: Language, fuelType?: FuelType): string {
   const fi = lang === 'fi';
+  const ev = fuelType === 'EV';
   const [leastUse, mostUse] = CAR_LIMITS.consumption;
   const [leastTank, mostTank] = CAR_LIMITS.tank;
   switch (problem) {
     case 'name':
       return fi ? 'Kirjoita auton merkki ja malli.' : 'Enter the make and the model of the car.';
     case 'consumption':
-      return fi
+      return ev
+        ? fi
+          ? `Kulutuksen pitää olla ${leastUse}–${mostUse} kWh/100 km.`
+          : `Consumption must be ${leastUse}–${mostUse} kWh/100 km.`
+        : fi
         ? `Kulutuksen pitää olla ${leastUse}–${mostUse} L/100 km.`
         : `Consumption must be ${leastUse}–${mostUse} L/100 km.`;
     case 'tank':
-      return fi
+      return ev
+        ? fi
+          ? `Akun koon pitää olla ${leastTank}–${mostTank} kWh.`
+          : `The battery size must be ${leastTank}–${mostTank} kWh.`
+        : fi
         ? `Tankin koon pitää olla ${leastTank}–${mostTank} L.`
         : `The tank size must be ${leastTank}–${mostTank} L.`;
     case 'fill':
-      return fi
+      return ev
+        ? fi
+          ? `Latauksen pitää olla vähintään ${CAR_LIMITS.fill} kWh ja enintään akun koko.`
+          : `The charge must be at least ${CAR_LIMITS.fill} kWh and fit in the battery.`
+        : fi
         ? `Tankkauksen pitää olla vähintään ${CAR_LIMITS.fill} L ja enintään tankin koko.`
         : `The fill-up must be at least ${CAR_LIMITS.fill} L and fit in the tank.`;
   }

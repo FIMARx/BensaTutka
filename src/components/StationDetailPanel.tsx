@@ -126,6 +126,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   const onPhone = useLayout() !== 'wide';
   const [editingPerks, setEditingPerks] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [showAllGradesInEv, setShowAllGradesInEv] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [copiedAddr, setCopiedAddr] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -138,6 +139,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
     let cancelled = false;
     setStationPhoto(null);
     setPhotoNotice(null);
+    setShowAllGradesInEv(false);
     void fetchStationPhoto(station.id).then((rec) => {
       if (!cancelled) setStationPhoto(rec);
     });
@@ -491,69 +493,112 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               className="w-full inline-flex items-center justify-center gap-2 h-11 px-3 rounded-xl text-[13px] font-semibold bg-[var(--signal-best-bg)] text-[var(--signal-best)] cursor-pointer disabled:opacity-50"
             >
               <GasPump size={17} weight="duotone" />
-              <span>{lang === 'fi' ? 'Tankkasin tästä' : 'I filled up here'}</span>
+              <span>
+                {item.fuelType === 'EV'
+                  ? lang === 'fi'
+                    ? 'Latasin tästä'
+                    : 'I charged here'
+                  : lang === 'fi'
+                  ? 'Tankkasin tästä'
+                  : 'I filled up here'}
+              </span>
             </button>
           )}
         </section>
 
-        {/* 2. All Fuel Grades (right below navigation for instant scanning) */}
-        <section className="px-4 py-3.5 space-y-2">
-          <div className="flex items-baseline justify-between gap-2">
-            <h3 className="text-xs font-bold text-[var(--text-primary)]">
-              {t.allPumpGradesTitle}
-            </h3>
-            <span className="text-[12px] text-[var(--text-muted)]">{t.tapToSwitchFuel}</span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-1.5">
-            {(isCngOnlyStation(station)
-              ? (['CNG'] as FuelType[])
-              : [
-                  ...PRIMARY_FUELS,
-                  ...EXTRA_FUELS.filter(
-                    (f) =>
-                      f === item.fuelType ||
+        {/* 2. All Fuel Grades (in EV mode, keep petrol/diesel hidden behind a 1-tap toggle) */}
+        {(() => {
+          const isEvMode = item.fuelType === 'EV';
+          const cngOnly = isCngOnlyStation(station);
+          const displayedGrades: FuelType[] = cngOnly
+            ? ['CNG']
+            : isEvMode && !showAllGradesInEv
+            ? ['EV']
+            : [
+                ...(isEvMode ? (['EV'] as FuelType[]) : []),
+                ...PRIMARY_FUELS,
+                ...EXTRA_FUELS.filter(
+                  (f) =>
+                    !(isEvMode && f === 'EV') &&
+                    (f === item.fuelType ||
                       Boolean(station.prices[f]) ||
                       (f === 'HVO' && Boolean(station.supportsHvo)) ||
                       (f === 'CNG' && Boolean(station.supportsCng)) ||
                       (f === 'LPO' && Boolean(station.supportsLpo)) ||
-                      (f === 'EV' && station.perks.includes('ev_fast'))
-                  ),
-                ]
-            ).map((f) => {
-              const entry = station.prices[f];
-              const isActive = f === item.fuelType;
-              return (
-                <button
-                  key={f}
-                  type="button"
-                  disabled={!entry}
-                  onClick={() => entry && onSelectFuelType(f)}
-                  aria-pressed={isActive}
-                  className={`flex items-center justify-between gap-1.5 min-w-0 px-3 h-10 rounded-lg text-xs border transition-colors ${
-                    isActive
-                      ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)] font-bold cursor-pointer'
-                      : entry
-                      ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer'
-                      : 'bg-[var(--bg-elevated)]/40 border-[var(--border-subtle)]/60 text-[var(--text-muted)] opacity-55 cursor-not-allowed'
-                  }`}
-                >
-                  <span className="font-semibold truncate">{fuelShortLabel(f, lang)}</span>
-                  <span className="font-telemetry font-bold shrink-0 whitespace-nowrap">
-                    {entry ? `${formatPriceNum(entry.price, lang)} ${f === 'EV' ? '€/kWh' : '€'}` : '—'}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+                      (f === 'EV' && station.perks.includes('ev_fast')))
+                ),
+              ];
+
+          return (
+            <section className="px-4 py-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-[var(--text-primary)]">
+                  {isEvMode && !showAllGradesInEv
+                    ? lang === 'fi'
+                      ? 'Lataushinta'
+                      : 'Charging price'
+                    : t.allPumpGradesTitle}
+                </h3>
+                {isEvMode && !cngOnly ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllGradesInEv((v) => !v)}
+                    className="text-[12px] font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
+                  >
+                    {showAllGradesInEv
+                      ? lang === 'fi'
+                        ? 'Piilota bensa/diesel'
+                        : 'Hide petrol/diesel'
+                      : lang === 'fi'
+                      ? 'Näytä myös bensa/diesel'
+                      : 'Show petrol/diesel'}
+                  </button>
+                ) : (
+                  <span className="text-[12px] text-[var(--text-muted)]">{t.tapToSwitchFuel}</span>
+                )}
+              </div>
+
+              <div className={`grid gap-1.5 ${displayedGrades.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                {displayedGrades.map((f) => {
+                  const entry = station.prices[f];
+                  const isActive = f === item.fuelType;
+                  return (
+                    <button
+                      key={f}
+                      type="button"
+                      disabled={!entry}
+                      onClick={() => entry && onSelectFuelType(f)}
+                      aria-pressed={isActive}
+                      className={`flex items-center justify-between gap-1.5 min-w-0 px-3 h-10 rounded-lg text-xs border transition-colors ${
+                        isActive
+                          ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)] font-bold cursor-pointer'
+                          : entry
+                          ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer'
+                          : 'bg-[var(--bg-elevated)]/40 border-[var(--border-subtle)]/60 text-[var(--text-muted)] opacity-55 cursor-not-allowed'
+                      }`}
+                    >
+                      <span className="font-semibold truncate">{fuelShortLabel(f, lang)}</span>
+                      <span className="font-telemetry font-bold shrink-0 whitespace-nowrap">
+                        {entry ? `${formatPriceNum(entry.price, lang)} ${f === 'EV' ? '€/kWh' : '€'}` : '—'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* 3. Compact Total Cost Breakdown (single clear verdict, never conflicting with detour trap) */}
         {hasPrice && (
           <section className="px-4 py-3.5 space-y-2">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-xs font-bold text-[var(--text-primary)]">
-                {t.costSectionTitle}
+                {item.fuelType === 'EV'
+                  ? lang === 'fi'
+                    ? 'Latauksen todellinen hinta'
+                    : 'What this charge costs'
+                  : t.costSectionTitle}
               </h3>
               <span className="text-[12px] text-[var(--text-muted)] truncate">
                 {carTitle(car, lang)}
@@ -563,7 +608,11 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
             <dl className="space-y-0.5 text-xs">
               <div className="flex justify-between gap-2 py-0.5">
                 <dt className="text-[var(--text-secondary)] min-w-0">
-                  {t.fuelCostRow(car.typicalFillLiters, formatPriceNum(item.effectivePrice, lang))}
+                  {item.fuelType === 'EV'
+                    ? lang === 'fi'
+                      ? `Lataus (${car.typicalFillLiters} kWh × ${formatPriceNum(item.effectivePrice, lang)} €)`
+                      : `Charging (${car.typicalFillLiters} kWh × ${formatPriceNum(item.effectivePrice, lang)} €)`
+                    : t.fuelCostRow(car.typicalFillLiters, formatPriceNum(item.effectivePrice, lang))}
                 </dt>
                 <dd className="font-telemetry font-semibold shrink-0 whitespace-nowrap">
                   {formatEur(item.fillCostEur, lang)}
@@ -571,7 +620,15 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               </div>
               <div className="flex justify-between gap-2 py-0.5">
                 <dt className="text-[var(--text-secondary)] min-w-0">
-                  {routeMode
+                  {item.fuelType === 'EV'
+                    ? routeMode
+                      ? lang === 'fi'
+                        ? `Kiertotie (${formatKm(item.detourDistanceKm, lang)} @ ${formatDecimal(getEffectiveConsumption(car), 1, lang)} kWh/100)`
+                        : `Detour (${formatKm(item.detourDistanceKm, lang)} @ ${formatDecimal(getEffectiveConsumption(car), 1, lang)} kWh/100)`
+                      : lang === 'fi'
+                      ? `Edestakainen ajo (${formatKm(item.detourDistanceKm, lang)} @ ${formatDecimal(getEffectiveConsumption(car), 1, lang)} kWh/100)`
+                      : `Round trip (${formatKm(item.detourDistanceKm, lang)} @ ${formatDecimal(getEffectiveConsumption(car), 1, lang)} kWh/100)`
+                    : routeMode
                     ? t.detourFuelRow(
                         formatKm(item.detourDistanceKm, lang),
                         formatDecimal(getEffectiveConsumption(car), 1, lang)
@@ -1005,7 +1062,15 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
             className="inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl text-xs font-bold bg-[var(--signal-best-bg)] hover:brightness-110 text-[var(--signal-best)] border border-[var(--signal-best)]/30 transition cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50"
           >
             <GasPump size={15} weight="duotone" />
-            <span>{lang === 'fi' ? 'Tankkasin' : 'Log fill-up'}</span>
+            <span>
+              {item.fuelType === 'EV'
+                ? lang === 'fi'
+                  ? 'Kirjaa lataus'
+                  : 'Log charge'
+                : lang === 'fi'
+                ? 'Tankkasin'
+                : 'Log fill-up'}
+            </span>
           </button>
         )}
 

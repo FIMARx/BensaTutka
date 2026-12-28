@@ -10,7 +10,7 @@ import {
 } from '../engine/garageForms';
 import { useModalDialog } from '../hooks/useModalDialog';
 import type { Language } from '../i18n/translations';
-import { FUEL_LABELS, type CarProfile, type FuelType } from '../types/fuel';
+import { FUEL_LABELS, fuelShortLabel, type CarProfile, type FuelType } from '../types/fuel';
 import { CarBrandBadge } from './CarBrandBadge';
 
 export type CarDetails = Pick<
@@ -25,6 +25,7 @@ const PRESETS: Array<CarForm & { label: string; fuelType: FuelType }> = [
   { label: 'BMW 3-series', make: 'BMW', model: '330i', fuelType: '98E5', consumption: '8.5', tank: '59', fill: '50' },
   { label: 'VW Transporter', make: 'Volkswagen', model: 'Transporter 2.0 TDI', fuelType: 'diesel', consumption: '8.2', tank: '70', fill: '60' },
   { label: 'Audi S4', make: 'Audi', model: 'S4 Quattro', fuelType: '98E5', consumption: '10.4', tank: '58', fill: '48' },
+  { label: 'Tesla Model Y', make: 'Tesla', model: 'Model Y LR', fuelType: 'EV', consumption: '17.5', tank: '75', fill: '50' },
 ];
 
 const NEW_CAR: CarForm = { make: '', model: '', consumption: '7.5', tank: '55', fill: '45' };
@@ -55,6 +56,19 @@ export const CarDialog: React.FC<CarDialogProps> = ({ car, lang, onSave, onClose
     };
   });
   const [problem, setProblem] = useState<CarProblem | null>(null);
+
+  const isEv = fuelType === 'EV';
+
+  const handleFuelChange = (nextFuel: FuelType) => {
+    setFuelType(nextFuel);
+    setProblem(null);
+    const normCons = form.consumption.replace(',', '.').trim();
+    if (nextFuel === 'EV' && fuelType !== 'EV' && normCons === '7.5' && form.tank === '55' && form.fill === '45') {
+      setForm({ ...form, consumption: fi ? '18,0' : '18.0', tank: '64', fill: '45' });
+    } else if (nextFuel !== 'EV' && fuelType === 'EV' && (normCons === '18.0' || normCons === '18') && form.tank === '64' && form.fill === '45') {
+      setForm({ ...form, consumption: fi ? '7,5' : '7.5', tank: '55', fill: '45' });
+    }
+  };
 
   const change = (key: keyof CarForm, value: string) => {
     setForm({ ...form, [key]: value });
@@ -182,24 +196,24 @@ export const CarDialog: React.FC<CarDialogProps> = ({ car, lang, onSave, onClose
                   name="carFuelType"
                   value={f}
                   checked={fuelType === f}
-                  onChange={() => setFuelType(f)}
+                  onChange={() => handleFuelChange(f)}
                   className="visually-hidden"
                 />
-                <span>{FUEL_LABELS[f].short}</span>
+                <span>{fuelShortLabel(f, lang)}</span>
               </label>
             ))}
           </div>
         </fieldset>
 
         <div className="grid grid-cols-3 gap-2.5">
-          {field('consumption', 'L/100 km')}
-          {field('tank', fi ? 'Tankki (L)' : 'Tank (L)')}
-          {field('fill', fi ? 'Tankkaus (L)' : 'Fill (L)')}
+          {field('consumption', isEv ? 'kWh/100 km' : 'L/100 km')}
+          {field('tank', isEv ? (fi ? 'Akku (kWh)' : 'Battery (kWh)') : fi ? 'Tankki (L)' : 'Tank (L)')}
+          {field('fill', isEv ? (fi ? 'Lataus (kWh)' : 'Charge (kWh)') : fi ? 'Tankkaus (L)' : 'Fill (L)')}
         </div>
 
         {problem && (
           <p id="car-form-problem" role="alert" className="text-xs text-[var(--signal-danger)]">
-            {describeCarProblem(problem, lang)}
+            {describeCarProblem(problem, lang, fuelType)}
           </p>
         )}
 

@@ -10,7 +10,8 @@ import {
   TrendUp,
 } from '@phosphor-icons/react';
 import {
-  FUEL_LABELS,
+  fuelPriceUnit,
+  fuelShortLabel,
   type AlertSettings,
   type CarProfile,
   type EvaluatedStation,
@@ -80,6 +81,11 @@ export const RadarView: React.FC<RadarViewProps> = ({
   onSignIn,
 }) => {
   const isFi = lang === 'fi';
+  const isEv = fuelType === 'EV';
+  const priceUnit = fuelPriceUnit(fuelType);
+  const fuelLabel = fuelShortLabel(fuelType, lang);
+  const minTarget = isEv ? 0.05 : 0.8;
+  const maxTarget = isEv ? 1.5 : 3.5;
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [pushActive, setPushActive] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
@@ -171,7 +177,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
   }, [currentFuelTarget, lang, isEditingTarget]);
 
   const setFuelTarget = (nextPrice: number) => {
-    const clamped = Number(Math.max(0.8, Math.min(3.5, nextPrice)).toFixed(3));
+    const clamped = Number(Math.max(minTarget, Math.min(maxTarget, nextPrice)).toFixed(3));
     onUpdateAlertSettings({
       ...alertSettings,
       targetEffectivePriceByFuel: {
@@ -276,7 +282,11 @@ export const RadarView: React.FC<RadarViewProps> = ({
 
   const verdictLabel =
     radar.verdict === 'fill_now'
-      ? isFi
+      ? isEv
+        ? isFi
+          ? 'Lataa nyt'
+          : 'Charge now'
+        : isFi
         ? 'Tankkaa nyt'
         : 'Fill up now'
       : radar.verdict === 'watch'
@@ -308,8 +318,128 @@ export const RadarView: React.FC<RadarViewProps> = ({
       : 'unsupported';
   const notifies = alertSettings.browserNotificationsEnabled && browserPerm === 'granted';
 
+  const electricitySection = market?.electricity ? (
+    <section className="px-4 py-4 space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-bold text-[var(--text-primary)]">
+            {isFi ? 'Pörssisähkö nyt (Suomi)' : 'Spot electricity now (Finland)'}
+          </h3>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            {isFi
+              ? 'Sisältää ALV 25,5 % · vertailu sähköauton kotilataukseen'
+              : 'Incl. 25.5% VAT · EV home charging cost benchmark'}
+          </p>
+        </div>
+        <span
+          className={`shrink-0 px-2 py-0.5 rounded-full font-telemetry text-xs font-bold ${
+            market.electricity.nowCentsKwh <= 6
+              ? 'bg-[var(--signal-best-faint)] text-[var(--signal-best)]'
+              : market.electricity.nowCentsKwh >= 15
+              ? 'bg-[var(--signal-danger-bg)] text-[var(--signal-danger)]'
+              : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)]'
+          }`}
+        >
+          {formatDecimal(market.electricity.nowCentsKwh, 2, lang)}{' '}
+          {isFi ? 'snt/kWh' : 'c/kWh'}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center">
+        <div>
+          <div className="text-xs text-[var(--text-muted)]">{isFi ? 'Nyt' : 'Now'}</div>
+          <div className="font-telemetry text-sm font-bold text-[var(--accent-text)]">
+            {formatDecimal(market.electricity.nowCentsKwh, 2, lang)} {isFi ? 'snt' : 'c'}
+          </div>
+        </div>
+        <div>
+          <div className="text-xs text-[var(--text-muted)]">
+            {isFi ? 'Tänään ka.' : 'Today avg'}
+          </div>
+          <div className="font-telemetry text-sm font-bold text-[var(--text-primary)]">
+            {formatDecimal(market.electricity.todayAvgCentsKwh, 2, lang)} {isFi ? 'snt' : 'c'}
+          </div>
+        </div>
+        <div>
+          <div className="text-xs text-[var(--text-muted)]">
+            {isFi ? 'EV 100 km*' : 'EV 100 km*'}
+          </div>
+          <div className="font-telemetry text-sm font-bold text-[var(--signal-best)]">
+            {formatDecimal(
+              Math.max(0, (market.electricity.nowCentsKwh / 100) * (isEv ? getEffectiveConsumption(car) : 18)),
+              2,
+              lang
+            )}{' '}
+            €
+          </div>
+        </div>
+      </div>
+
+      {market.electricity.hourly.length >= 6 &&
+        (() => {
+          const hrs = market.electricity.hourly;
+          const maxSpot = Math.max(4, ...hrs.map((h) => h.centsKwh));
+          const minSpot = Math.min(0, ...hrs.map((h) => h.centsKwh));
+          const spotSpan = Math.max(1, maxSpot - minSpot);
+          const w = 280;
+          const h = 54;
+          const barW = w / hrs.length;
+          return (
+            <div className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
+              <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-14 overflow-visible" aria-hidden="true">
+                {hrs.map((pt, i) => {
+                  const normalized = Math.max(0.06, (pt.centsKwh - minSpot) / spotSpan);
+                  const bh = Math.max(3, normalized * (h - 6));
+                  const x = i * barW + 1;
+                  const y = h - bh;
+                  const fill = pt.isNow
+                    ? '#FF6B1A'
+                    : pt.centsKwh <= 5
+                    ? '#10B981'
+                    : pt.centsKwh >= 15
+                    ? '#EF4444'
+                    : '#38BDF8';
+                  return (
+                    <rect
+                      key={pt.hour}
+                      x={x.toFixed(1)}
+                      y={y.toFixed(1)}
+                      width={Math.max(2, barW - 2).toFixed(1)}
+                      height={bh.toFixed(1)}
+                      rx="1.5"
+                      fill={fill}
+                      opacity={pt.isNow ? 1 : 0.78}
+                    />
+                  );
+                })}
+              </svg>
+              <div className="flex items-center justify-between gap-2 font-telemetry text-xs text-[var(--text-muted)]">
+                <span>00:00</span>
+                <span>
+                  {formatDecimal(market.electricity.todayMinCentsKwh, 1, lang)}–
+                  {formatDecimal(market.electricity.todayMaxCentsKwh, 1, lang)}{' '}
+                  {isFi ? 'snt' : 'c'}
+                </span>
+                <span>23:00</span>
+              </div>
+              {market.electricity.cheapestUpcoming && (
+                <p className="text-xs text-[var(--text-secondary)]">
+                  {isFi
+                    ? `Edullisin lataustunti: klo ${market.electricity.cheapestUpcoming.hour} (${formatDecimal(market.electricity.cheapestUpcoming.centsKwh, 2, lang)} snt/kWh) · *pelkkä energia (${formatDecimal(isEv ? getEffectiveConsumption(car) : 18, 0, lang)} kWh/100 km)`
+                    : `Cheapest charging hour: ${market.electricity.cheapestUpcoming.hour} (${formatDecimal(market.electricity.cheapestUpcoming.centsKwh, 2, lang)} c/kWh) · *energy only (${formatDecimal(isEv ? getEffectiveConsumption(car) : 18, 0, lang)} kWh/100 km)`}
+                </p>
+              )}
+            </div>
+          );
+        })()}
+    </section>
+  ) : null;
+
   return (
     <div className="divide-y divide-[var(--border-subtle)]">
+      {/* In EV mode, show live Finnish spot electricity right at the top and skip petrol oil clutter */}
+      {isEv && electricitySection}
+
       {/* Section 1: Verdict, Live Risk & Tank Impact */}
       <section className="px-4 py-4 space-y-3">
         <div className="flex items-start justify-between gap-4">
@@ -353,7 +483,11 @@ export const RadarView: React.FC<RadarViewProps> = ({
           {riseCostEur > 0 && (
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-[var(--text-muted)]">
-                {isFi
+                {isEv
+                  ? isFi
+                    ? `Säästät ennen nousua (${car.typicalFillLiters} kWh)`
+                    : `Saved by charging first (${car.typicalFillLiters} kWh)`
+                  : isFi
                   ? `Säästät ennen nousua (${car.typicalFillLiters} L)`
                   : `Saved by filling up first (${car.typicalFillLiters} L)`}
               </span>
@@ -363,14 +497,16 @@ export const RadarView: React.FC<RadarViewProps> = ({
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-[var(--text-muted)]">
-              {isFi ? 'Seuraava todennäköinen nousu' : 'Next likely spike'}
-            </span>
-            <span className="font-medium text-[var(--text-primary)] text-right">
-              {radar.nextPredictedHikeLabel}
-            </span>
-          </div>
+          {!isEv && (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-[var(--text-muted)]">
+                {isFi ? 'Seuraava todennäköinen nousu' : 'Next likely spike'}
+              </span>
+              <span className="font-medium text-[var(--text-primary)] text-right">
+                {radar.nextPredictedHikeLabel}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Spiking Stations (shown when local wave is detected) */}
@@ -494,9 +630,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold">
-              {isFi
-                ? `${FUEL_LABELS[fuelType].short}, 14 vrk`
-                : `${FUEL_LABELS[fuelType].short}, last 14 days`}
+              {isFi ? `${fuelLabel}, 14 vrk` : `${fuelLabel}, last 14 days`}
             </h3>
             {hasChartData && (
               <p className="text-[12px] text-[var(--text-muted)]">
@@ -539,7 +673,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                 )}
               </div>
               <div className="font-telemetry text-sm font-bold text-[var(--text-primary)] whitespace-nowrap">
-                {formatPriceNum(activePoint.avgPrice, lang)} €/L
+                {formatPriceNum(activePoint.avgPrice, lang)} {priceUnit}
               </div>
             </div>
           )}
@@ -553,8 +687,8 @@ export const RadarView: React.FC<RadarViewProps> = ({
               role="img"
               aria-label={
                 isFi
-                  ? `${FUEL_LABELS[fuelType].short}: hinnat 14 vuorokauden ajalta`
-                  : `${FUEL_LABELS[fuelType].short} prices of the last 14 days`
+                  ? `${fuelLabel}: hinnat 14 vuorokauden ajalta`
+                  : `${fuelLabel} prices of the last 14 days`
               }
               onMouseLeave={() => setHoveredIdx(null)}
             >
@@ -748,8 +882,8 @@ export const RadarView: React.FC<RadarViewProps> = ({
           </div>
         </div>
 
-        {/* 7-Day Pump Rhythm (calculated from real reports once >= 3 weekdays exist) */}
-        {(() => {
+        {/* 7-Day Pump Rhythm (petrol/diesel weekly pricing cycle; hidden in EV mode) */}
+        {!isEv && (() => {
           const rhythm = computeWeeklyRhythm(days);
           const dayName = (dow: number) =>
             (isFi ? WEEKDAY_SHORT.fi[dow] : WEEKDAY_SHORT.en[dow]).toLowerCase();
@@ -866,25 +1000,27 @@ export const RadarView: React.FC<RadarViewProps> = ({
         </div>
 
         <form onSubmit={(e) => e.preventDefault()} className="space-y-3.5">
-          <label className="flex items-center justify-between gap-3 cursor-pointer">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-[var(--text-primary)]">
-                {isFi ? 'Hintanousun ennakkovaroitus' : 'Hike wave early warning'}
+          {!isEv && (
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[var(--text-primary)]">
+                  {isFi ? 'Hintanousun ennakkovaroitus' : 'Hike wave early warning'}
+                </div>
+                <div className="text-[12px] text-[var(--text-muted)]">
+                  {isFi
+                    ? 'Hälytä, kun 2+ lähiasemaa nousee +7 snt/L'
+                    : 'Alert when 2+ nearby stations jump +7 c/L'}
+                </div>
               </div>
-              <div className="text-[12px] text-[var(--text-muted)]">
-                {isFi
-                  ? 'Hälytä, kun 2+ lähiasemaa nousee +7 snt/L'
-                  : 'Alert when 2+ nearby stations jump +7 c/L'}
-              </div>
-            </div>
-            <ToggleSwitch
-              name="hikeContagionEnabled"
-              checked={alertSettings.hikeContagionEnabled}
-              onChange={(checked) =>
-                onUpdateAlertSettings({ ...alertSettings, hikeContagionEnabled: checked })
-              }
-            />
-          </label>
+              <ToggleSwitch
+                name="hikeContagionEnabled"
+                checked={alertSettings.hikeContagionEnabled}
+                onChange={(checked) =>
+                  onUpdateAlertSettings({ ...alertSettings, hikeContagionEnabled: checked })
+                }
+              />
+            </label>
+          )}
 
           <label className="flex items-center justify-between gap-3 cursor-pointer">
             <div className="min-w-0">
@@ -910,9 +1046,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
             <label className="flex items-center justify-between gap-3 cursor-pointer">
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-[var(--text-primary)]">
-                  {isFi
-                    ? `Tavoitehinta · ${FUEL_LABELS[fuelType].short}`
-                    : `Target ${FUEL_LABELS[fuelType].short} net price`}
+                  {isFi ? `Tavoitehinta · ${fuelLabel}` : `Target ${fuelLabel} net price`}
                 </div>
                 <div className="text-[12px] text-[var(--text-muted)]">
                   {isFi
@@ -936,8 +1070,8 @@ export const RadarView: React.FC<RadarViewProps> = ({
                   <div className="flex items-center justify-between text-[12px]">
                     <label htmlFor="target-price" className="text-[var(--text-muted)]">
                       {isFi
-                        ? `Tavoite ${FUEL_LABELS[fuelType].short} (€/L)`
-                        : `Target ${FUEL_LABELS[fuelType].short} (€/L)`}
+                        ? `Tavoite ${fuelLabel} (${priceUnit})`
+                        : `Target ${fuelLabel} (${priceUnit})`}
                     </label>
                     {isLocal && lowest !== null && (
                       <button
@@ -979,7 +1113,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                         const raw = e.target.value;
                         setTargetDraft(raw);
                         const parsed = Number.parseFloat(raw.replace(',', '.'));
-                        if (!Number.isNaN(parsed) && parsed >= 0.8 && parsed <= 3.5) {
+                        if (!Number.isNaN(parsed) && parsed >= minTarget && parsed <= maxTarget) {
                           setFuelTarget(parsed);
                         }
                       }}
@@ -1192,10 +1326,10 @@ export const RadarView: React.FC<RadarViewProps> = ({
             </h2>
             <p className="text-[12px] text-[var(--text-secondary)]">
               {isFi
-                ? `${car.name} · ${formatDecimal(getEffectiveConsumption(car), 1, lang)} L/100 km${
+                ? `${car.name} · ${formatDecimal(getEffectiveConsumption(car), 1, lang)} ${isEv ? 'kWh' : 'L'}/100 km${
                     car.winterMode ? ' (talvikulutus)' : ''
                   }`
-                : `${car.name} · ${formatDecimal(getEffectiveConsumption(car), 1, lang)} L/100 km${
+                : `${car.name} · ${formatDecimal(getEffectiveConsumption(car), 1, lang)} ${isEv ? 'kWh' : 'L'}/100 km${
                     car.winterMode ? ' (winter)' : ''
                   }`}
             </p>
@@ -1284,22 +1418,22 @@ export const RadarView: React.FC<RadarViewProps> = ({
 
         {(() => {
           const totalKm = Math.max(0, tripKm) * (tripRoundTrip ? 2 : 1);
-          const effL100 = getEffectiveConsumption(car);
-          const liters = (totalKm / 100) * effL100;
+          const effPer100 = getEffectiveConsumption(car);
+          const usedUnits = (totalKm / 100) * effPer100;
           const unitPrice =
             nearbyEvaluated.find((e) => e.hasPrice)?.effectivePrice ??
             currentFuelTarget ??
-            1.899;
-          const totalCost = liters * unitPrice;
+            (isEv ? 0.35 : 1.899);
+          const totalCost = usedUnits * unitPrice;
           const perPerson = totalCost / Math.max(1, tripPeople);
           return (
             <div className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] grid grid-cols-3 gap-2 text-center">
               <div>
                 <div className="text-[12px] text-[var(--text-muted)]">
-                  {isFi ? 'Kulutus' : 'Fuel'}
+                  {isFi ? 'Kulutus' : isEv ? 'Energy' : 'Fuel'}
                 </div>
                 <div className="font-telemetry text-sm font-bold text-[var(--text-primary)]">
-                  {formatDecimal(liters, 1, lang)} L
+                  {formatDecimal(usedUnits, 1, lang)} {isEv ? 'kWh' : 'L'}
                 </div>
               </div>
               <div>
@@ -1316,6 +1450,10 @@ export const RadarView: React.FC<RadarViewProps> = ({
                     ? isFi
                       ? 'Per hlö'
                       : 'Per person'
+                    : isEv
+                    ? isFi
+                      ? 'Hinta / kWh'
+                      : 'Price / kWh'
                     : isFi
                     ? 'Hinta / L'
                     : 'Price / L'}
@@ -1331,8 +1469,8 @@ export const RadarView: React.FC<RadarViewProps> = ({
         })()}
       </section>
 
-      {/* Section 5: Brent Crude Oil Benchmark vs. Local Pump Price (30d) */}
-      {market && market.brentUsdPerBbl !== null && market.brentEurPerLiter !== null && (
+      {/* Section 5: Brent Crude Oil Benchmark vs. Local Pump Price (30d) — hidden in EV mode */}
+      {!isEv && market && market.brentUsdPerBbl !== null && market.brentEurPerLiter !== null && (
         <section className="px-4 py-4 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -1425,119 +1563,8 @@ export const RadarView: React.FC<RadarViewProps> = ({
         </section>
       )}
 
-      {/* Section 6: Live Finnish Spot Electricity (Pörssisähkö, incl. 25.5% VAT) */}
-      {market?.electricity && (
-        <section className="px-4 py-4 space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="text-xs font-bold text-[var(--text-primary)]">
-                {isFi ? 'Pörssisähkö nyt (Suomi)' : 'Spot electricity now (Finland)'}
-              </h3>
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                {isFi
-                  ? 'Sisältää ALV 25,5 % · vertailu sähköauton kotilataukseen'
-                  : 'Incl. 25.5% VAT · EV home charging cost benchmark'}
-              </p>
-            </div>
-            <span
-              className={`shrink-0 px-2 py-0.5 rounded-full font-telemetry text-xs font-bold ${
-                market.electricity.nowCentsKwh <= 6
-                  ? 'bg-[var(--signal-best-faint)] text-[var(--signal-best)]'
-                  : market.electricity.nowCentsKwh >= 15
-                  ? 'bg-[var(--signal-danger-bg)] text-[var(--signal-danger)]'
-                  : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)]'
-              }`}
-            >
-              {formatDecimal(market.electricity.nowCentsKwh, 2, lang)}{' '}
-              {isFi ? 'snt/kWh' : 'c/kWh'}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center">
-            <div>
-              <div className="text-xs text-[var(--text-muted)]">
-                {isFi ? 'Nyt' : 'Now'}
-              </div>
-              <div className="font-telemetry text-sm font-bold text-[var(--accent-text)]">
-                {formatDecimal(market.electricity.nowCentsKwh, 2, lang)} {isFi ? 'snt' : 'c'}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-[var(--text-muted)]">
-                {isFi ? 'Tänään ka.' : 'Today avg'}
-              </div>
-              <div className="font-telemetry text-sm font-bold text-[var(--text-primary)]">
-                {formatDecimal(market.electricity.todayAvgCentsKwh, 2, lang)} {isFi ? 'snt' : 'c'}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-[var(--text-muted)]">
-                {isFi ? 'EV 100 km*' : 'EV 100 km*'}
-              </div>
-              <div className="font-telemetry text-sm font-bold text-[var(--signal-best)]">
-                {formatDecimal(Math.max(0, (market.electricity.nowCentsKwh / 100) * 18), 2, lang)} €
-              </div>
-            </div>
-          </div>
-
-          {market.electricity.hourly.length >= 6 && (() => {
-            const hrs = market.electricity.hourly;
-            const maxVal = Math.max(4, ...hrs.map((h) => h.centsKwh));
-            const minVal = Math.min(0, ...hrs.map((h) => h.centsKwh));
-            const span = Math.max(1, maxVal - minVal);
-            const w = 280;
-            const h = 54;
-            const barW = w / hrs.length;
-            return (
-              <div className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
-                <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-14 overflow-visible" aria-hidden="true">
-                  {hrs.map((pt, i) => {
-                    const normalized = Math.max(0.06, (pt.centsKwh - minVal) / span);
-                    const bh = Math.max(3, normalized * (h - 6));
-                    const x = i * barW + 1;
-                    const y = h - bh;
-                    const fill = pt.isNow
-                      ? '#FF6B1A'
-                      : pt.centsKwh <= 5
-                      ? '#10B981'
-                      : pt.centsKwh >= 15
-                      ? '#EF4444'
-                      : '#38BDF8';
-                    return (
-                      <rect
-                        key={pt.hour}
-                        x={x.toFixed(1)}
-                        y={y.toFixed(1)}
-                        width={Math.max(2, barW - 2).toFixed(1)}
-                        height={bh.toFixed(1)}
-                        rx="1.5"
-                        fill={fill}
-                        opacity={pt.isNow ? 1 : 0.78}
-                      />
-                    );
-                  })}
-                </svg>
-                <div className="flex items-center justify-between gap-2 font-telemetry text-xs text-[var(--text-muted)]">
-                  <span>00:00</span>
-                  <span>
-                    {formatDecimal(market.electricity.todayMinCentsKwh, 1, lang)}–
-                    {formatDecimal(market.electricity.todayMaxCentsKwh, 1, lang)}{' '}
-                    {isFi ? 'snt' : 'c'}
-                  </span>
-                  <span>23:00</span>
-                </div>
-                {market.electricity.cheapestUpcoming && (
-                  <p className="text-xs text-[var(--text-secondary)]">
-                    {isFi
-                      ? `Edullisin lataustunti: klo ${market.electricity.cheapestUpcoming.hour} (${formatDecimal(market.electricity.cheapestUpcoming.centsKwh, 2, lang)} snt/kWh) · *pelkkä energia (18 kWh/100 km)`
-                      : `Cheapest charging hour: ${market.electricity.cheapestUpcoming.hour} (${formatDecimal(market.electricity.cheapestUpcoming.centsKwh, 2, lang)} c/kWh) · *energy only (18 kWh/100 km)`}
-                  </p>
-                )}
-              </div>
-            );
-          })()}
-        </section>
-      )}
+      {/* Section 6: Live Finnish Spot Electricity (shown at bottom for petrol/diesel drivers as benchmark) */}
+      {!isEv && electricitySection}
     </div>
   );
 };

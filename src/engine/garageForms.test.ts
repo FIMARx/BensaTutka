@@ -29,6 +29,16 @@ describe('readFillUpForm', () => {
     expect(read('42', '2.049', '12k')).toEqual({ ok: false, problem: 'odometer' });
   });
 
+  it('accepts EV charging prices per kWh and refuses invalid prices', () => {
+    expect(read('45', '0,350')).toEqual({
+      ok: true,
+      liters: 45,
+      pricePerLiter: 0.35,
+      odometerKm: undefined,
+    });
+    expect(read('45', '0.01')).toEqual({ ok: false, problem: 'price' });
+  });
+
   it('refuses an odometer that went backwards', () => {
     expect(read('42', '2.049', '124000', 124_800)).toEqual({ ok: false, problem: 'odometer-too-low' });
     expect(describeFillUpProblem('odometer-too-low', 124_800, 'fi')).toContain('124');
@@ -57,6 +67,8 @@ describe('readCarForm', () => {
     expect(readCarForm({ ...form, tank: '' })).toEqual({ ok: false, problem: 'tank' });
     expect(readCarForm({ ...form, fill: '51' })).toEqual({ ok: false, problem: 'fill' });
     expect(describeCarProblem('fill', 'en')).toMatch(/tank/);
+    expect(describeCarProblem('tank', 'en', 'EV')).toMatch(/battery/i);
+    expect(describeCarProblem('consumption', 'fi', 'EV')).toMatch(/kWh\/100 km/);
   });
 });
 
