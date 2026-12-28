@@ -278,6 +278,7 @@ const PriceCheckFlow: React.FC<
   const ownSet = useMemo(() => new Set(ownReportIds), [ownReportIds]);
 
   const cngOnly = Boolean(station && isCngOnlyStation(station));
+  const isEvOnlyStation = Boolean(station?.isEvFeed);
   const hasNonEvInput = useMemo(
     () =>
       (['95E10', '98E5', 'diesel', 'RE85', 'HVO', 'CNG', 'LPO'] as FuelType[]).some(
@@ -285,7 +286,8 @@ const PriceCheckFlow: React.FC<
       ),
     [changes, drafts]
   );
-  const evOnlyView = !cngOnly && initialFuelType === 'EV' && !showFuelGradesInEv && !hasNonEvInput;
+  const evOnlyView =
+    isEvOnlyStation || (!cngOnly && initialFuelType === 'EV' && !showFuelGradesInEv && !hasNonEvInput);
 
   const visibleFuels: FuelType[] = useMemo(() => {
     if (cngOnly) return ['CNG'];
@@ -1246,8 +1248,8 @@ const PriceCheckFlow: React.FC<
                     })}
                   </div>
 
-                  {/* In EV mode, hide petrol/diesel rows until the driver chooses to help report them */}
-                  {evOnlyView && (
+                  {/* In EV mode on fuel stations, hide petrol/diesel rows until the driver chooses to help report them */}
+                  {evOnlyView && !isEvOnlyStation && (
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
