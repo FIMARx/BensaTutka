@@ -31,7 +31,10 @@ function csvEscape(value: string): string {
 
 /** Exports fill-ups as Finnish Excel-friendly semicolon CSV with UTF-8 BOM. */
 export function exportFillUpsToCsv(logs: FillUpLog[]): string {
-  const header = 'Päivämäärä;Asema;Polttoaine;Litrat;Hinta €/L;Summa €;Mittari km';
+  const allEv = logs.length > 0 && logs.every((l) => l.fuelType === 'EV');
+  const header = allEv
+    ? 'Päivämäärä;Asema;Polttoaine;kWh;Hinta €/kWh;Summa €;Mittari km'
+    : 'Päivämäärä;Asema;Polttoaine;Litrat;Hinta €/L;Summa €;Mittari km';
   const rows = [...logs]
     .sort((a, b) => Date.parse(b.loggedAt) - Date.parse(a.loggedAt))
     .map((l) => {
@@ -55,7 +58,7 @@ export function exportFillUpsToCsv(logs: FillUpLog[]): string {
 
 function parseFiNumber(raw: string | undefined): number | null {
   if (!raw) return null;
-  const clean = raw.replace(/\s+/g, '').replace(/[€lL]/g, '').replace(',', '.');
+  const clean = raw.replace(/\s+/g, '').replace(/kwh/gi, '').replace(/[€lL]/g, '').replace(',', '.');
   if (!clean) return null;
   const n = Number(clean);
   return Number.isFinite(n) ? n : null;
@@ -144,8 +147,8 @@ export function parseImportedFillUps(
   const colDate = findCol([/päiv|pvm|date|aika/]);
   const colStation = findCol([/asema|station|paikka|huolto/]);
   const colFuel = findCol([/polttoaine|fuel|laatu/]);
-  const colLiters = findCol([/^litra|liter|^määrä$|qty|volume/]);
-  const colPrice = findCol([/hinta|€\/l|price|litrahinta/]);
+  const colLiters = findCol([/^litra|liter|^määrä$|qty|volume|kwh|energia|energy/]);
+  const colPrice = findCol([/hinta|€\/l|€\/kwh|price|litrahinta/]);
   const colTotal = findCol([/summa|yhteensä|total|eur|maksettu|cost/]);
   const colOdo = findCol([/mittari|odo|km|kilometri/]);
 
@@ -164,19 +167,20 @@ export function parseImportedFillUps(
     if ((total === null || total <= 0) && price !== null && price > 0) {
       total = Number((liters * price).toFixed(2));
     }
-    if (price === null || price < 0.5 || price > 4.5 || total === null || total <= 0) continue;
+    if (price === null || price < 0.05 || price > 4.5 || total === null || total <= 0) continue;
 
     const rawOdo = parseFiNumber(colOdo >= 0 ? cells[colOdo] : undefined);
     const odometerKm =
       rawOdo !== null && rawOdo > 0 && rawOdo < 2_000_000 ? Math.round(rawOdo) : undefined;
+    const fuelType = parseFuelColumn(colFuel >= 0 ? cells[colFuel] : undefined, defaultFuel);
     const stationName =
       (colStation >= 0 ? cells[colStation] : '')?.replace(/^"|"$/g, '').trim().slice(0, 60) ||
-      'Tuotu tankkaus';
+      (fuelType === 'EV' ? 'Tuotu lataus' : 'Tuotu tankkaus');
 
     results.push({
       carId,
       stationName,
-      fuelType: parseFuelColumn(colFuel >= 0 ? cells[colFuel] : undefined, defaultFuel),
+      fuelType,
       liters: Number(liters.toFixed(2)),
       pricePerLiter: Number(price.toFixed(3)),
       totalEur: Number(total.toFixed(2)),

@@ -326,6 +326,10 @@ export const StationCard: React.FC<StationCardProps> = ({
                 >
                   {savesMoney
                     ? t.savesAmount(formatEur(item.netSavingsVsLocalMedianEur, lang))
+                    : item.fuelType === 'EV'
+                    ? `${formatEur(item.fillCostEur + item.detourFuelCostEur, lang)} ${
+                        lang === 'fi' ? 'lataus' : 'charge'
+                      }`
                     : t.fillCost(formatEur(item.fillCostEur + item.detourFuelCostEur, lang))}
                 </div>
               )}

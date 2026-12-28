@@ -522,7 +522,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                 </span>
               </span>
               <span className="text-[var(--text-muted)]">
-                {isFi ? 'Tolppahinta' : 'Pump sign'}
+                {isEv ? (isFi ? 'Lataushinta' : 'Tariff') : isFi ? 'Tolppahinta' : 'Pump sign'}
               </span>
             </div>
 
@@ -555,7 +555,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                           +{formatDecimal(jumpCents, 1, lang)} {centsUnit}
                         </div>
                         <div className="font-telemetry text-[12px] text-[var(--text-muted)] whitespace-nowrap">
-                          {formatPriceNum(item.pumpPrice, lang)} €
+                          {formatPriceNum(item.pumpPrice, lang)} {isEv ? '€/kWh' : '€'}
                         </div>
                       </div>
                       <CaretRight size={14} className="text-[var(--text-muted)]" />

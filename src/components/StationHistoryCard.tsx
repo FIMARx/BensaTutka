@@ -20,6 +20,8 @@ export const StationHistoryCard: React.FC<StationHistoryCardProps> = ({
   lang,
 }) => {
   const fi = lang === 'fi';
+  const isEv = fuelType === 'EV';
+  const unit = isEv ? '€/kWh' : '€/L';
   const [rows, setRows] = useState<StationPriceHistoryPoint[]>([]);
   const [market, setMarket] = useState<MarketSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,7 +53,7 @@ export const StationHistoryCard: React.FC<StationHistoryCardProps> = ({
     const h = 76;
     const padY = 8;
     const chrono = [...fuelRows].reverse();
-    const brent = market?.brentSeries ?? [];
+    const brent = isEv ? [] : (market?.brentSeries ?? []);
 
     const stationMin = chrono.length > 0 ? Math.min(...chrono.map((r) => r.price)) : null;
     const stationMax = chrono.length > 0 ? Math.max(...chrono.map((r) => r.price)) : null;
@@ -83,7 +85,7 @@ export const StationHistoryCard: React.FC<StationHistoryCardProps> = ({
     }
 
     return { w, h, stationPath, stationDots, brentPath, stationMin, stationMax };
-  }, [fuelRows, market]);
+  }, [fuelRows, market, isEv]);
 
   if (loading) {
     return (
@@ -206,7 +208,7 @@ export const StationHistoryCard: React.FC<StationHistoryCardProps> = ({
                 </span>
               )}
             </div>
-            {market?.brentEurPerLiter && (
+            {!isEv && market?.brentEurPerLiter && (
               <span className="font-telemetry text-[12px] text-[var(--text-muted)]">
                 {fi ? 'Raakaöljy' : 'Crude'} ~{formatPriceNum(market.brentEurPerLiter, lang)} €/L
               </span>
@@ -217,7 +219,11 @@ export const StationHistoryCard: React.FC<StationHistoryCardProps> = ({
 
       {fuelRows.length === 0 ? (
         <p className="text-xs text-[var(--text-muted)]">
-          {fi
+          {isEv
+            ? fi
+              ? 'Tälle latausasemalle ei ole vielä kertynyt hintamuutoksia.'
+              : 'No recorded tariff changes for this charger yet.'
+            : fi
             ? 'Tälle asemalle ei ole vielä kertynyt hintamuutoksia (raakaöljyn 30 pv trendi näkyy vertailuna).'
             : 'No recorded station price changes yet (30-day Brent crude trend shown for reference).'}
         </p>
@@ -240,7 +246,7 @@ export const StationHistoryCard: React.FC<StationHistoryCardProps> = ({
               >
                 <span className="text-[var(--text-secondary)]">{stamp}</span>
                 <span className="font-telemetry font-bold text-[var(--text-primary)]">
-                  {formatPriceNum(pt.price, lang)} €/L
+                  {formatPriceNum(pt.price, lang)} {unit}
                 </span>
               </div>
             );

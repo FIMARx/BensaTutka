@@ -712,9 +712,13 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                 }`}
               >
                 {savesClearly
-                  ? t.verdictSaves(formatEur(deltaEur, lang))
+                  ? item.fuelType === 'EV' && lang === 'en'
+                    ? `Saves ${formatEur(deltaEur, lang)} vs charging nearby`
+                    : t.verdictSaves(formatEur(deltaEur, lang))
                   : costsMoreClearly
-                  ? t.verdictCostsMore(formatEur(Math.abs(deltaEur), lang))
+                  ? item.fuelType === 'EV' && lang === 'en'
+                    ? `Costs ${formatEur(Math.abs(deltaEur), lang)} more than charging nearby`
+                    : t.verdictCostsMore(formatEur(Math.abs(deltaEur), lang))
                   : t.verdictAverage}
               </div>
             )}
@@ -1098,7 +1102,15 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
             type="button"
             disabled={busy}
             onClick={() => void run(onQuickLogFillUp(item))}
-            title={`${lang === 'fi' ? 'Kirjaa tankkaus Autotalliin' : 'Log this fill-up in Garage'}${
+            title={`${
+              item.fuelType === 'EV'
+                ? lang === 'fi'
+                  ? 'Kirjaa lataus Autotalliin'
+                  : 'Log this charge in Garage'
+                : lang === 'fi'
+                ? 'Kirjaa tankkaus Autotalliin'
+                : 'Log this fill-up in Garage'
+            }${
               isSignedIn
                 ? lang === 'fi'
                   ? ' (+5, kerran päivässä)'

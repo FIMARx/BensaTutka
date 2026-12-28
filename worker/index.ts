@@ -799,7 +799,7 @@ export default {
           .join(' ');
         const noscriptHtml =
           `<h1>BensaTutka — Halvin bensa ja diesel Suomessa</h1>` +
-          `<p>Vertaa yli 1 700 huoltoaseman 95E10-, 98E5-, Diesel-, RE85- ja biokaasuhintoja kiertotiekulut ja kanta-asiakasedut huomioiden.</p>` +
+          `<p>Vertaa yli 1 800 huoltoaseman ja 1 300 pikalatauspisteen 95E10-, 98E5-, Diesel-, RE85-, biokaasu- ja EV-hintoja kiertotiekulut ja kanta-asiakasedut huomioiden.</p>` +
           avgLine +
           (rows.length > 0 ? `<h2>Halvimmat ilmoitetut asemat juuri nyt</h2>${buildStationTableHtml(rows)}` : '') +
           `<p><a href="/halvimmat">Katso Suomen 20 halvinta asemaa →</a></p>` +
@@ -823,7 +823,7 @@ export default {
         return serveHtmlWithMeta(env, request, {
           title: 'BensaTutka — Halvin bensa ja polttoaineen hintatutka Suomessa',
           description:
-            'BensaTutka — Löydä Suomen aidosti halvin bensa ja diesel (95E10, 98E5, Diesel, RE85, CNG). Laskee kiertotien polttoainekulut sekä kanta-asiakasedut yli 1 700 asemalta.',
+            'BensaTutka — Löydä Suomen aidosti halvin bensa, diesel ja EV-pikalataus (95E10, 98E5, Diesel, RE85, CNG, Sähkö). Laskee kiertotien kulut sekä kanta-asiakasedut yli 1 800 huoltoasemalta ja 1 300 pikalatauspisteeltä.',
           url: 'https://bensatutka.fi/',
           noscriptHtml,
           extraJsonLd,

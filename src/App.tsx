@@ -370,6 +370,11 @@ export function App() {
   // The fuel follows the car, also when the garage arrives from the account a moment later
   useEffect(() => setFuelType(activeCar.fuelType), [activeCar.id, activeCar.fuelType]);
 
+  // Auto-switch to EV when opening a shared /asema/ev-... link or Lounge EV attachment
+  useEffect(() => {
+    if (selectedStationId?.startsWith('ev-') && fuelType !== 'EV') setFuelType('EV');
+  }, [selectedStationId, fuelType]);
+
   // Lazy-load 1,300+ official Finnish DC fast EV chargers & live €/kWh tariffs only when in EV mode
   useEffect(() => {
     if (fuelType !== 'EV' || evChargerStations.length > 0) return;
@@ -439,7 +444,7 @@ export function App() {
           }
         : activeCar;
     if (fillScale === 'full') return baseCar;
-    const halfUnits = Math.max(15, Math.round(baseCar.tankLiters / 2));
+    const halfUnits = Math.max(10, Math.round(baseCar.typicalFillLiters / 2));
     return { ...baseCar, typicalFillLiters: halfUnits };
   }, [activeCar, fillScale, fuelType]);
 
@@ -1583,10 +1588,11 @@ export function App() {
     const fuelLabel = FUEL_LABELS[item.fuelType].short;
     // The price on the sign: the driver's own discounts do not apply to the receiver
     const price = formatPriceNum(item.pumpPrice, lang);
+    const unit = item.fuelType === 'EV' ? '€/kWh' : '€/L';
     const text = item.hasPrice
       ? lang === 'fi'
-        ? `${name} (${item.station.city}) — ${fuelLabel} nyt ${price} €/L BensaTutkassa!`
-        : `${name} (${item.station.city}) — ${fuelLabel} is ${price} €/L on BensaTutka!`
+        ? `${name} (${item.station.city}) — ${fuelLabel} nyt ${price} ${unit} BensaTutkassa!`
+        : `${name} (${item.station.city}) — ${fuelLabel} is ${price} ${unit} on BensaTutka!`
       : lang === 'fi'
       ? `${name} (${item.station.city}) BensaTutkassa`
       : `${name} (${item.station.city}) on BensaTutka`;
@@ -1654,20 +1660,36 @@ export function App() {
 
   const handleAddFillUpLog = async (entry: Omit<FillUpLog, 'id' | 'loggedAt'>) => {
     const { sent, xp } = await driverStore.addFillUp(entry);
+    const ev = entry.fuelType === 'EV';
     if (!account) {
-      say('Tankkaus kirjattu tälle laitteelle', 'Fill-up saved on this device');
+      say(
+        ev ? 'Lataus kirjattu tälle laitteelle' : 'Tankkaus kirjattu tälle laitteelle',
+        ev ? 'Charge saved on this device' : 'Fill-up saved on this device'
+      );
     } else if (!sent) {
       say(
-        'Tankkaus on tallessa tällä laitteella. Se lähetetään tilillesi, kun yhteys toimii.',
-        'Fill-up saved on this device. It will be sent to your account when the connection works.'
+        ev
+          ? 'Lataus on tallessa tällä laitteella. Se lähetetään tilillesi, kun yhteys toimii.'
+          : 'Tankkaus on tallessa tällä laitteella. Se lähetetään tilillesi, kun yhteys toimii.',
+        ev
+          ? 'Charge saved on this device. It will be sent to your account when the connection works.'
+          : 'Fill-up saved on this device. It will be sent to your account when the connection works.'
       );
     } else if (xp === 0) {
-      say('Tankkaus kirjattu', 'Fill-up logged');
+      say(ev ? 'Lataus kirjattu' : 'Tankkaus kirjattu', ev ? 'Charge logged' : 'Fill-up logged');
     } else {
       void celebrate({
         xpGained: xp,
-        title: lang === 'fi' ? 'Tankkaus kirjattu!' : 'Fill-up logged!',
-        subtitle: `${entry.stationName} · ${formatDecimal(entry.liters, 1, lang)} L (${formatEur(entry.totalEur, lang)})`,
+        title: ev
+          ? lang === 'fi'
+            ? 'Lataus kirjattu!'
+            : 'Charge logged!'
+          : lang === 'fi'
+          ? 'Tankkaus kirjattu!'
+          : 'Fill-up logged!',
+        subtitle: `${entry.stationName} · ${formatDecimal(entry.liters, 1, lang)} ${
+          ev ? 'kWh' : 'L'
+        } (${formatEur(entry.totalEur, lang)})`,
         reasons: [],
       });
     }
@@ -2336,7 +2358,8 @@ export function App() {
                   {getCleanStationTitle(bestStation.station)}
                 </span>
                 <span className="shrink-0 text-[15px] font-bold font-telemetry text-[var(--accent-text)]">
-                  {formatPriceNum(bestStation.effectivePrice, lang)} €/L
+                  {formatPriceNum(bestStation.effectivePrice, lang)}{' '}
+                  {bestStation.fuelType === 'EV' ? '€/kWh' : '€/L'}
                 </span>
               </>
             ) : (
@@ -2469,7 +2492,11 @@ export function App() {
                         onClick={() => setMathBarOpen((v) => !v)}
                         aria-expanded={mathBarOpen}
                         title={
-                          lang === 'fi'
+                          fuelType === 'EV'
+                            ? lang === 'fi'
+                              ? 'Säädä latausmäärää ja kiertotien laskentaa'
+                              : 'Adjust charge size and detour math'
+                            : lang === 'fi'
                             ? 'Säädä tankkausmäärää ja kiertotien laskentaa'
                             : 'Adjust fill size and detour math'
                         }
@@ -2704,16 +2731,20 @@ export function App() {
                                           item.priceEntry.checkedAt ?? item.priceEntry.updatedAt,
                                           lang
                                         );
+                                        const isLiveFeed = Boolean(
+                                          item.station.isEvFeed && item.priceEntry.source === 'station_feed'
+                                        );
+                                        const showStale = !isLiveFeed && f.tier === 'stale';
                                         return (
                                           <span
                                             className={
-                                              f.tier === 'stale'
+                                              showStale
                                                 ? 'text-[var(--signal-warn)] font-semibold'
                                                 : 'text-[var(--text-muted)]'
                                             }
                                           >
                                             · {f.relative}
-                                            {f.tier === 'stale'
+                                            {showStale
                                               ? lang === 'fi'
                                                 ? ' (vanha?)'
                                                 : ' (old?)'
@@ -2791,9 +2822,13 @@ export function App() {
                             : 'No live prices reported nearby yet'}
                         </h2>
                         <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
-                          {lang === 'fi'
-                            ? 'Kaikki 1 495 Suomen asemaa ovat kartalla. Ilmoita lähimmän aseman tolppahinta, niin todelliset ajokululaskelmat ja #1-suositus käynnistyvät heti.'
-                            : 'All 1,495 active Finnish stations are on the map. Report a nearby pump sign to unlock live rankings and real detour savings.'}
+                          {fuelType === 'EV'
+                            ? lang === 'fi'
+                              ? 'Yli 1 300 Suomen pikalatausasemaa on kartalla. Ilmoita lähimmän aseman hinta, niin vertailu käynnistyy heti.'
+                              : 'Over 1,300 Finnish fast chargers are on the map. Report a nearby tariff to unlock live rankings.'
+                            : lang === 'fi'
+                            ? 'Yli 1 800 Suomen huoltoasemaa on kartalla. Ilmoita lähimmän aseman tolppahinta, niin todelliset ajokululaskelmat ja #1-suositus käynnistyvät heti.'
+                            : 'Over 1,800 Finnish fuel stations are on the map. Report a nearby pump sign to unlock live rankings and real detour savings.'}
                         </p>
                       </div>
 
@@ -3171,6 +3206,7 @@ export function App() {
                     routeSort,
                     routeRangeKm,
                     routePerks,
+                    fuelType,
                     lang,
                     t,
                     onBuildRoute: handleBuildRoute,

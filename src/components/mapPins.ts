@@ -33,7 +33,15 @@ function pinLabel(item: EvaluatedStation, { lang, level }: PinState): string {
   if (!item.hasPrice) {
     return `${item.station.name}, ${fi ? 'ei ilmoitettua hintaa' : 'no price reported yet'}`;
   }
-  const price = `${formatPriceNum(item.effectivePrice, lang)} ${fi ? 'euroa litralta' : 'euros per liter'}`;
+  const price = `${formatPriceNum(item.effectivePrice, lang)} ${
+    item.fuelType === 'EV'
+      ? fi
+        ? 'euroa kilowattitunnilta'
+        : 'euros per kilowatt-hour'
+      : fi
+      ? 'euroa litralta'
+      : 'euros per liter'
+  }`;
   const suspicious =
     item.antiTroll.status === 'suspected_troll'
       ? fi

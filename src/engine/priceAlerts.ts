@@ -66,8 +66,10 @@ export function findPriceAlerts({
       .filter((e) => e.distanceKm <= radiusKm)
       .sort((a, b) => price(a) - price(b) || a.distanceKm - b.distanceKm)
       .at(0);
+  const unit = fuelType === 'EV' ? '€/kWh' : '€/L';
+  const centUnit = fuelType === 'EV' ? (fi ? 'snt/kWh' : 'c/kWh') : fi ? 'snt/L' : 'c/L';
   const describe = (e: EvaluatedStation, price: number) =>
-    `${getCleanStationTitle(e.station)} · ${formatPriceNum(price, lang)} €/L · ${formatKm(e.distanceKm, lang)}`;
+    `${getCleanStationTitle(e.station)} · ${formatPriceNum(price, lang)} ${unit} · ${formatKm(e.distanceKm, lang)}`;
 
   const rising = radar.spikingStations.length;
   if (settings.hikeContagionEnabled && rising >= 2) {
@@ -79,8 +81,8 @@ export function findPriceAlerts({
       isGoodNews: false,
       title: fi ? `${fuel}: hinnat nousevat lähelläsi` : `${fuel} prices are rising near you`,
       message: fi
-        ? `${rising} asemaa nosti hintaa, keskimäärin ${cents} snt/L.${place && ` Vielä ennallaan: ${place}`}`
-        : `${rising} stations went up, ${cents} c/L on average.${place && ` Not yet risen: ${place}`}`,
+        ? `${rising} asemaa nosti hintaa, keskimäärin ${cents} ${centUnit}.${place && ` Vielä ennallaan: ${place}`}`
+        : `${rising} stations went up, ${cents} ${centUnit} on average.${place && ` Not yet risen: ${place}`}`,
       stationId: steady?.station.id,
     });
   }

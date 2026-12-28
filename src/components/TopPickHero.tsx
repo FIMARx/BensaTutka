@@ -122,12 +122,12 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
         isSimple ? 'py-5 space-y-4' : 'py-3.5 space-y-3'
       }`}
     >
-      {/* Timing cue from Radar — plain human advice */}
+      {/* Timing cue from Radar — petrol weekly cycle only (not EV charging) */}
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold text-[var(--accent-text)] shrink-0">
           {t.topPickLabel}
         </span>
-        {radar.hasLiveData && (
+        {!isEv && radar.hasLiveData && (
           <span className="inline-flex items-center gap-1.5 min-w-0 text-xs font-medium text-[var(--text-secondary)]">
             <span className={`w-2 h-2 rounded-full shrink-0 ${radarDotClass}`} />
             <span className="truncate">{radarHint}</span>
@@ -170,21 +170,28 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
             )}
           </div>
 
-          {freshness && (
-            <div
-              className={`inline-flex items-center gap-1 mt-1.5 text-[12px] font-medium ${
-                freshness.tier === 'stale'
-                  ? 'text-[var(--signal-warn)] font-semibold'
-                  : 'text-[var(--text-muted)]'
-              }`}
-            >
-              <Clock size={12} weight={freshness.tier === 'stale' ? 'bold' : 'regular'} className="shrink-0" />
-              <span>
-                {freshness.updatedLabel}
-                {freshness.staleNote ? ` · ${freshness.staleNote}` : ''}
-              </span>
-            </div>
-          )}
+          {freshness && (() => {
+            const isLiveFeed = Boolean(
+              station.isEvFeed && item.priceEntry?.source === 'station_feed'
+            );
+            const showStale = !isLiveFeed && freshness.tier === 'stale';
+            return (
+              <div
+                className={`inline-flex items-center gap-1 mt-1.5 text-[12px] font-medium ${
+                  showStale
+                    ? 'text-[var(--signal-warn)] font-semibold'
+                    : 'text-[var(--text-muted)]'
+                }`}
+              >
+                <Clock size={12} weight={showStale ? 'bold' : 'regular'} className="shrink-0" />
+                <span>
+                  {isLiveFeed
+                    ? `Fintraffic Live · ${freshness.relative}`
+                    : `${freshness.updatedLabel}${freshness.staleNote ? ` · ${freshness.staleNote}` : ''}`}
+                </span>
+              </div>
+            );
+          })()}
         </div>
 
         <div className="text-right shrink-0">
@@ -309,7 +316,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
         <button
           type="button"
           onClick={onShareDeal}
-          aria-label={isFi ? 'Jaa halpa hinta' : 'Share fuel deal'}
+          aria-label={isEv ? (isFi ? 'Jaa halpa lataushinta' : 'Share charging deal') : isFi ? 'Jaa halpa hinta' : 'Share fuel deal'}
           title={isFi ? 'Jaa linkki kavereille' : 'Share deal link'}
           className="inline-flex items-center justify-center w-10 h-11 rounded-xl bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer shrink-0"
         >

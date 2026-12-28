@@ -42,14 +42,26 @@ export function readFillUpForm(form: FillUpForm, lastOdometerKm: number | null):
 export function describeFillUpProblem(
   problem: FillUpProblem,
   lastOdometerKm: number | null,
-  lang: Language
+  lang: Language,
+  fuelType?: FuelType
 ): string {
   const fi = lang === 'fi';
+  const ev = fuelType === 'EV';
   switch (problem) {
     case 'liters':
-      return fi ? 'Litrojen pitää olla 1–200.' : 'Liters must be between 1 and 200.';
+      return ev
+        ? fi
+          ? 'Energian pitää olla 1–200 kWh.'
+          : 'Energy must be between 1 and 200 kWh.'
+        : fi
+        ? 'Litrojen pitää olla 1–200.'
+        : 'Liters must be between 1 and 200.';
     case 'price':
-      return fi
+      return ev
+        ? fi
+          ? 'Kirjoita kWh-hinta euroina, esimerkiksi 0,350.'
+          : 'Enter the price per kWh in euros, for example 0.350.'
+        : fi
         ? 'Kirjoita litrahinta euroina, esimerkiksi 2,049.'
         : 'Enter the price per liter in euros, for example 2.049.';
     case 'odometer':

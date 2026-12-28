@@ -1601,7 +1601,10 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       )}
                     </div>
                     <span className="inline-flex items-center gap-1 font-telemetry text-xs font-extrabold text-[var(--accent-text)] shrink-0">
-                      <span>{formatPriceNum(msg.stationPrice, lang)} €/L</span>
+                      <span>
+                        {formatPriceNum(msg.stationPrice, lang)}{' '}
+                        {msg.fuelType === 'EV' ? '€/kWh' : '€/L'}
+                      </span>
                       {onSelectStation && <CaretRight size={13} />}
                     </span>
                   </button>
@@ -2039,7 +2042,8 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                           </div>
                         </div>
                         <span className="font-telemetry font-extrabold text-[var(--accent-text)] shrink-0">
-                          {formatPriceNum(st.stationPrice, lang)} €/L
+                          {formatPriceNum(st.stationPrice, lang)}{' '}
+                          {st.fuelType === 'EV' ? '€/kWh' : '€/L'}
                         </span>
                       </button>
                     ))}
@@ -2150,7 +2154,9 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                         {attached.stationName}
                       </span>
                       <span className="font-telemetry font-bold text-[var(--accent-text)] shrink-0">
-                        {FUEL_LABELS[attached.fuelType].short} {formatPriceNum(attached.stationPrice, lang)} €/L
+                        {FUEL_LABELS[attached.fuelType].short}{' '}
+                        {formatPriceNum(attached.stationPrice, lang)}{' '}
+                        {attached.fuelType === 'EV' ? '€/kWh' : '€/L'}
                       </span>
                     </div>
                     <button

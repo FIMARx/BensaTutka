@@ -173,7 +173,7 @@ const FillUpForm: React.FC<FillUpFormProps> = ({
       </div>
       {problem ? (
         <p id="fill-problem" role="alert" className="text-[12px] text-[var(--signal-danger)]">
-          {describeFillUpProblem(problem, lastOdometerKm, lang)}
+          {describeFillUpProblem(problem, lastOdometerKm, lang, car.fuelType)}
         </p>
       ) : (
         <p className="text-[12px] text-[var(--text-muted)] leading-snug">

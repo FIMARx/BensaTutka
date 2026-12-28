@@ -30,6 +30,8 @@ export const TownPricesView: React.FC<TownPricesViewProps> = ({
   onNotify,
 }) => {
   const fi = lang === 'fi';
+  const isEv = fuelType === 'EV';
+  const unit = isEv ? '€/kWh' : '€';
   const freshness = useMemo(
     () => computeTownFreshness(allEvaluated, townSlug),
     [allEvaluated, townSlug]
@@ -50,7 +52,11 @@ export const TownPricesView: React.FC<TownPricesViewProps> = ({
 
   const handleShare = async () => {
     const url = `${window.location.origin}/hinnat/${encodeURIComponent(freshness.slug)}`;
-    const title = fi
+    const title = isEv
+      ? fi
+        ? `Halvin lataus: ${freshness.town} · BensaTutka`
+        : `Cheapest EV charging in ${freshness.town} · BensaTutka`
+      : fi
       ? `Halvin bensa: ${freshness.town} · BensaTutka`
       : `Cheapest fuel in ${freshness.town} · BensaTutka`;
     try {
@@ -79,7 +85,13 @@ export const TownPricesView: React.FC<TownPricesViewProps> = ({
           </button>
           <div className="min-w-0">
             <h1 className="text-[16px] font-bold tracking-tight truncate">
-              {fi ? `Polttoainehinnat: ${freshness.town}` : `Fuel prices: ${freshness.town}`}
+              {isEv
+                ? fi
+                  ? `Lataushinnat: ${freshness.town}`
+                  : `EV charging prices: ${freshness.town}`
+                : fi
+                ? `Polttoainehinnat: ${freshness.town}`
+                : `Fuel prices: ${freshness.town}`}
             </h1>
             <p className="text-[12px] text-[var(--text-muted)]">
               {freshness.totalStations} {fi ? 'asemaa' : 'stations'}
@@ -159,7 +171,7 @@ export const TownPricesView: React.FC<TownPricesViewProps> = ({
               </div>
             </div>
             <span className="font-telemetry text-lg font-extrabold text-[var(--signal-best)] shrink-0">
-              {formatPriceNum(cheapest.effectivePrice, lang)} €
+              {formatPriceNum(cheapest.effectivePrice, lang)} {unit}
             </span>
           </button>
         )}
@@ -202,7 +214,7 @@ export const TownPricesView: React.FC<TownPricesViewProps> = ({
                     onClick={() => onSelectStation(item.station.id)}
                     className="font-telemetry text-sm font-extrabold text-[var(--text-primary)] min-h-[44px] px-2 cursor-pointer shrink-0"
                   >
-                    {formatPriceNum(item.effectivePrice, lang)} €
+                    {formatPriceNum(item.effectivePrice, lang)} {unit}
                   </button>
                 ) : (
                   <button

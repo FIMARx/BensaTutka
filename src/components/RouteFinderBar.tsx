@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { FINLAND_HUBS } from '../data/finlandStations';
-import type { ActiveRoute, CityHub, StationPerk } from '../types/fuel';
+import type { ActiveRoute, CityHub, FuelType, StationPerk } from '../types/fuel';
 import { usePlaceField } from '../hooks/usePlaceField';
 import { formatKm, type Language, type Translations } from '../i18n/translations';
 import { PlaceSearchInput } from './PlaceSearchInput';
@@ -155,6 +155,7 @@ interface RouteFinderBarProps {
   routeSort: RouteSortMode;
   routeRangeKm: number | null;
   routePerks: StationPerk[];
+  fuelType?: FuelType;
   lang: Language;
   t: Translations;
   onBuildRoute: (from: CityHub, to: CityHub, maxDetourKm: number) => void;
@@ -178,6 +179,7 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
   routeSort,
   routeRangeKm,
   routePerks,
+  fuelType,
   lang,
   t,
   onBuildRoute,
@@ -189,6 +191,7 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
   onChangeRouteRangeKm,
   onToggleRoutePerk,
 }) => {
+  const isEv = fuelType === 'EV';
   const defaultDest = FINLAND_HUBS.find((h) => h.id === 'tampere') ?? FINLAND_HUBS[1];
   const from = usePlaceField(activeRoute?.from ?? currentLocationHub);
   const to = usePlaceField(activeRoute?.to ?? defaultDest);
@@ -427,10 +430,20 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
                 <div className="flex items-center justify-between text-[12px]">
                   <span className="inline-flex items-center gap-1 font-semibold text-[var(--text-secondary)]">
                     <Fuel className="w-3 h-3 text-[var(--accent-text)]" />
-                    {t.routeRangeLimit}
+                    {isEv
+                      ? lang === 'fi'
+                        ? 'Akun toimintamatka'
+                        : 'Battery range left'
+                      : t.routeRangeLimit}
                   </span>
                   <span className="font-telemetry font-bold text-[var(--text-primary)]">
-                    {routeRangeKm === null ? t.routeRangeAny : t.routeRangeMax(routeRangeKm)}
+                    {routeRangeKm === null
+                      ? isEv
+                        ? lang === 'fi'
+                          ? 'Täysi akku'
+                          : 'Full battery'
+                        : t.routeRangeAny
+                      : t.routeRangeMax(routeRangeKm)}
                   </span>
                 </div>
                 <div className="grid grid-cols-4 gap-1">
@@ -446,7 +459,13 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
                           : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      {km === null ? t.routeRangeAny : `≤${km} km`}
+                      {km === null
+                        ? isEv
+                          ? lang === 'fi'
+                            ? 'Täysi akku'
+                            : 'Full battery'
+                          : t.routeRangeAny
+                        : `≤${km} km`}
                     </button>
                   ))}
                 </div>
@@ -486,7 +505,13 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
       {(!activeRoute || editingForm) && (
         <div className="px-4 pt-4 pb-4 space-y-3.5 border-b border-[var(--border-subtle)]">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-[17px] font-bold tracking-tight">{t.routeTitle}</h2>
+            <h2 className="text-[17px] font-bold tracking-tight">
+              {isEv
+                ? lang === 'fi'
+                  ? 'Reitin latauspaikat'
+                  : 'Route EV Charger Finder'
+                : t.routeTitle}
+            </h2>
             {activeRoute && (
               <button
                 type="button"

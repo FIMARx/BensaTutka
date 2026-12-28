@@ -89,24 +89,28 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
   onSelectStation,
 }) => {
   const fi = lang === 'fi';
-  const centsUnit = fi ? 'snt/L' : 'c/L';
+  const isEv = car.fuelType === 'EV' || nearbyEvaluated[0]?.fuelType === 'EV';
+  const centsUnit = isEv ? (fi ? 'snt/kWh' : 'c/kWh') : fi ? 'snt/L' : 'c/L';
+  const priceUnit = isEv ? '€/kWh' : '€/L';
+  const unitShort = isEv ? 'kWh' : 'L';
   const includeCashback = wallet.includeCashbackAndPoints !== false;
   const annualKm = wallet.annualKm || 18_000;
   const annualLiters = Math.round((annualKm / 100) * getEffectiveConsumption(car));
 
   const abcBreakdown = calculateAbcBonusCents(
-    usualPrice > 0 ? usualPrice : 1.8,
+    usualPrice > 0 ? usualPrice : isEv ? 0.3 : 1.8,
     wallet.sBonusPercent,
     wallet.sMaksutapaetu
   );
 
-  const activeNesteCents =
-    (wallet.nesteAppEnabled ? wallet.nesteCentsPerLiter : 0) +
-    (includeCashback && wallet.kPlussaEnabled ? wallet.kPlussaCentsPerLiter : 0);
+  const activeNesteCents = isEv
+    ? 0
+    : (wallet.nesteAppEnabled ? wallet.nesteCentsPerLiter : 0) +
+      (includeCashback && wallet.kPlussaEnabled ? wallet.kPlussaCentsPerLiter : 0);
   const activeAbcCents =
     includeCashback && wallet.abcMobileEnabled ? abcBreakdown.totalCents : 0;
-  const activeSt1Cents = wallet.st1WayEnabled ? wallet.st1WayCentsPerLiter : 0;
-  const activeSeoCents = wallet.seoCardEnabled ? wallet.seoCentsPerLiter : 0;
+  const activeSt1Cents = isEv ? 0 : wallet.st1WayEnabled ? wallet.st1WayCentsPerLiter : 0;
+  const activeSeoCents = isEv ? 0 : wallet.seoCardEnabled ? wallet.seoCentsPerLiter : 0;
 
   const chainActiveCents: Record<ChainGroupKey, number> = {
     Neste: activeNesteCents,
@@ -191,7 +195,9 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
 
       const abcBest = bestByGroup.ABC;
       if (abcBest && !wallet.abcMobileEnabled && includeCashback) {
-        const projected = Math.max(0.5, abcBest.pumpPrice - 0.04);
+        const projected = isEv
+          ? Math.max(0.05, Number((abcBest.pumpPrice * 0.96).toFixed(3)))
+          : Math.max(0.5, abcBest.pumpPrice - 0.04);
         const gainCents = (winner.effectivePrice - projected) * 100;
         if (gainCents >= 0.3) {
           whatIfCandidates.push({
@@ -205,7 +211,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
       }
 
       const st1Best = bestByGroup.St1;
-      if (st1Best && !wallet.st1WayEnabled) {
+      if (!isEv && st1Best && !wallet.st1WayEnabled) {
         const projected = Math.max(0.5, st1Best.pumpPrice - 0.02);
         const gainCents = (winner.effectivePrice - projected) * 100;
         if (gainCents >= 0.3) {
@@ -220,7 +226,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
       }
 
       const nesteBest = bestByGroup.Neste;
-      if (nesteBest && !wallet.nesteAppEnabled) {
+      if (!isEv && nesteBest && !wallet.nesteAppEnabled) {
         const projected = Math.max(0.5, nesteBest.pumpPrice - 0.025);
         const gainCents = (winner.effectivePrice - projected) * 100;
         if (gainCents >= 0.3) {
@@ -238,21 +244,21 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
       const topTip = whatIfCandidates[0];
       if (topTip) {
         insight = fi
-          ? `${topTip.cardLabelFi} ${topTip.chain} laskisi ${formatPriceNum(topTip.projectedPrice, lang)} €/L:aan — ${formatDecimal(topTip.gainCents, 1, lang)} snt/L halvempi kuin ${winnerKey}.`
-          : `With ${topTip.cardLabelEn}, ${topTip.chain} would drop to ${formatPriceNum(topTip.projectedPrice, lang)} €/L — ${formatDecimal(topTip.gainCents, 1, lang)} c/L below ${winnerKey}.`;
+          ? `${topTip.cardLabelFi} ${topTip.chain} laskisi ${formatPriceNum(topTip.projectedPrice, lang)} ${priceUnit}:aan — ${formatDecimal(topTip.gainCents, 1, lang)} ${centsUnit} halvempi kuin ${winnerKey}.`
+          : `With ${topTip.cardLabelEn}, ${topTip.chain} would drop to ${formatPriceNum(topTip.projectedPrice, lang)} ${priceUnit} — ${formatDecimal(topTip.gainCents, 1, lang)} ${centsUnit} below ${winnerKey}.`;
       } else if (ranked.length >= 2) {
         const [runnerUpKey, runnerUp] = ranked[1];
         const marginCents = (runnerUp.effectivePrice - winner.effectivePrice) * 100;
         if (marginCents >= 0.1) {
           insight = fi
-            ? `${winnerKey} on nyt ${formatDecimal(marginCents, 1, lang)} snt/L halvempi kuin ${runnerUpKey} lähelläsi.`
-            : `${winnerKey} is currently ${formatDecimal(marginCents, 1, lang)} c/L cheaper than ${runnerUpKey} nearby.`;
+            ? `${winnerKey} on nyt ${formatDecimal(marginCents, 1, lang)} ${centsUnit} halvempi kuin ${runnerUpKey} lähelläsi.`
+            : `${winnerKey} is currently ${formatDecimal(marginCents, 1, lang)} ${centsUnit} cheaper than ${runnerUpKey} nearby.`;
         }
       }
     }
 
     return { bestByGroup, lowestPrice, insight };
-  }, [nearbyEvaluated, wallet.abcMobileEnabled, wallet.st1WayEnabled, wallet.nesteAppEnabled, includeCashback, fi, lang]);
+  }, [nearbyEvaluated, wallet.abcMobileEnabled, wallet.st1WayEnabled, wallet.nesteAppEnabled, includeCashback, isEv, priceUnit, centsUnit, fi, lang]);
 
   const applyPreset = (preset: PresetId) => {
     if (preset === 's_group') {
@@ -338,7 +344,8 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
               ~{fi ? `${annualSavingsEur.toFixed(0)} €/v` : `€${annualSavingsEur.toFixed(0)}/yr`}
             </div>
             <div className="font-telemetry text-[12px] text-[var(--text-secondary)] whitespace-nowrap mt-1">
-              ~{formatEur(perFillSavingsEur, lang)} / {fi ? 'tankkaus' : 'fill'}
+              ~{formatEur(perFillSavingsEur, lang)} /{' '}
+              {isEv ? (fi ? 'lataus' : 'charge') : fi ? 'tankkaus' : 'fill'}
             </div>
             {bestCardName && (
               <div className="font-telemetry text-[12px] text-[var(--text-muted)] whitespace-nowrap">
@@ -352,7 +359,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="text-[12px] text-[var(--text-muted)] font-telemetry truncate">
             {carTitle(car, lang)} · {FUEL_LABELS[car.fuelType].short} · ~
-            {annualLiters.toLocaleString(fi ? 'fi-FI' : 'en-US')} L/{fi ? 'v' : 'yr'}
+            {annualLiters.toLocaleString(fi ? 'fi-FI' : 'en-US')} {unitShort}/{fi ? 'v' : 'yr'}
           </div>
           <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shrink-0">
             {ANNUAL_KM_OPTIONS.map((km) => (

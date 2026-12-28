@@ -342,13 +342,15 @@ function scoreAntiTrollFromPeers(
   }
 
   const dropVsPrevious = entry.previousPrice - entry.price;
+  const priceUnit = fuelType === 'EV' ? '€/kWh' : '€/L';
+  const centUnit = fuelType === 'EV' ? (fi ? 'snt/kWh' : 'c/kWh') : fi ? 'snt/L' : 'c/L';
 
   const num = (value: number, decimals: number) => formatDecimal(value, decimals, lang);
   const belowMedian = () => {
     const cents = num(Math.abs(deviationEur * 100), 1);
     const price = num(comparedWith ?? 0, 3);
-    if (fi) return `${cents} snt/L alle ${hasLocal ? 'lähialueen' : 'koko maan'} mediaanin (${price} €/L).`;
-    return `${cents} c/L below the ${hasLocal ? 'local' : 'national'} median (${price} €/L).`;
+    if (fi) return `${cents} ${centUnit} alle ${hasLocal ? 'lähialueen' : 'koko maan'} mediaanin (${price} ${priceUnit}).`;
+    return `${cents} ${centUnit} below the ${hasLocal ? 'local' : 'national'} median (${price} ${priceUnit}).`;
   };
 
   const reasons: string[] = [];
@@ -357,11 +359,11 @@ function scoreAntiTrollFromPeers(
   const isImpossible = entry.price < LOWEST_PRICE[fuelType] || entry.price > HIGHEST_PRICE;
   if (isImpossible) {
     score -= 65;
-    const range = `${num(LOWEST_PRICE[fuelType], 2)}–${num(HIGHEST_PRICE, 2)} €/L`;
+    const range = `${num(LOWEST_PRICE[fuelType], 2)}–${num(HIGHEST_PRICE, 2)} ${priceUnit}`;
     reasons.push(
       fi
-        ? `Hinta ${num(entry.price, 3)} €/L ei ole Suomessa uskottava (${range}).`
-        : `${num(entry.price, 3)} €/L is not a believable price in Finland (${range}).`
+        ? `Hinta ${num(entry.price, 3)} ${priceUnit} ei ole Suomessa uskottava (${range}).`
+        : `${num(entry.price, 3)} ${priceUnit} is not a believable price in Finland (${range}).`
     );
   }
 
@@ -378,8 +380,8 @@ function scoreAntiTrollFromPeers(
     const cents = num(dropVsPrevious * 100, 0);
     reasons.push(
       fi
-        ? `Hinta putosi kerralla ${cents} snt/L ilman kuvaa hintataulusta.`
-        : `Dropped ${cents} c/L at once without a photo of the sign.`
+        ? `Hinta putosi kerralla ${cents} ${centUnit} ilman kuvaa hintataulusta.`
+        : `Dropped ${cents} ${centUnit} at once without a photo of the sign.`
     );
   }
 
@@ -914,6 +916,8 @@ export function analyzePriceHikeRadar(
       lang === 'fi' ? 'Noin 2 pv päästä (tiistai-ilta)' : 'In ~2 days (Tuesday evening)';
   }
 
+  const isEv = pool[0]?.fuelType === 'EV' || evaluated[0]?.fuelType === 'EV';
+
   // One price has nothing to be compared with
   if (pool.length < 2) {
     return {
@@ -922,10 +926,13 @@ export function analyzePriceHikeRadar(
       verdict: 'watch',
       headline:
         lang === 'fi' ? 'Odotetaan live-hintailmoituksia' : 'Waiting for live price reports',
-      summary:
-        lang === 'fi'
-          ? `Tutka tarvitsee vähintään kaksi hintaa ${radiusKm} km säteeltä. Ilmoita lähiaseman tolppahinta, niin se käynnistyy.`
-          : `The radar needs at least two prices within ${radiusKm} km. Report a pump price nearby to start it.`,
+      summary: isEv
+        ? lang === 'fi'
+          ? `Tutka tarvitsee vähintään kaksi lataushintaa ${radiusKm} km säteeltä.`
+          : `The radar needs at least two charging prices within ${radiusKm} km.`
+        : lang === 'fi'
+        ? `Tutka tarvitsee vähintään kaksi hintaa ${radiusKm} km säteeltä. Ilmoita lähiaseman tolppahinta, niin se käynnistyy.`
+        : `The radar needs at least two prices within ${radiusKm} km. Report a pump price nearby to start it.`,
       spikingStations: [],
       holdoutStations: [],
       holdoutBestStation: null,
@@ -962,19 +969,21 @@ export function analyzePriceHikeRadar(
   const cycle14DayLow =
     history.length > 0 ? Math.min(...history.map((h) => h.minPrice)) : localMedianNow;
 
-  let riskScore = 26;
-  if (todayDow === 2) {
-    riskScore += 36;
-  } else if (todayDow === 1) {
-    riskScore += 18;
-  } else if (todayDow === 3) {
-    riskScore += 28;
-  } else if (todayDow === 0) {
-    riskScore += 8;
+  let riskScore = isEv ? 16 : 26;
+  if (!isEv) {
+    if (todayDow === 2) {
+      riskScore += 36;
+    } else if (todayDow === 1) {
+      riskScore += 18;
+    } else if (todayDow === 3) {
+      riskScore += 28;
+    } else if (todayDow === 0) {
+      riskScore += 8;
+    }
   }
 
   riskScore += Math.min(55, spikingStations.length * 24);
-  if (history.length >= 2 && localMedianNow <= cycle14DayLow + 0.035) {
+  if (!isEv && history.length >= 2 && localMedianNow <= cycle14DayLow + 0.035) {
     riskScore += 14;
   }
 
@@ -982,16 +991,25 @@ export function analyzePriceHikeRadar(
 
   const fmtPrice = (v: number) => (lang === 'fi' ? v.toFixed(3).replace('.', ',') : v.toFixed(3));
   const fmtCents = (v: number) => (lang === 'fi' ? v.toFixed(1).replace('.', ',') : v.toFixed(1));
+  const pUnit = isEv ? '€/kWh' : '€/L';
+  const cUnitFi = isEv ? 'snt/kWh' : 'snt/L';
+  const cUnitEn = isEv ? 'c/kWh' : 'c/L';
 
   let verdict: HikeRadarAnalysis['verdict'] = 'watch';
-  let headline =
-    lang === 'fi'
-      ? 'Hinnat vakaat — hyvä hetki suunnitella tankkaus'
-      : 'Prices drifting — good window to plan a fill';
-  let summary =
-    lang === 'fi'
-      ? 'Lähiasemien hinnat ovat vakaat. Ketjujen yhteistä nousuaaltoa ei ole vielä havaittu.'
-      : 'Local stations are holding steady. No sudden chain-wide hike detected yet.';
+  let headline = isEv
+    ? lang === 'fi'
+      ? 'Lataushinnat vakaat lähelläsi'
+      : 'Charging prices holding steady'
+    : lang === 'fi'
+    ? 'Hinnat vakaat — hyvä hetki suunnitella tankkaus'
+    : 'Prices drifting — good window to plan a fill';
+  let summary = isEv
+    ? lang === 'fi'
+      ? 'Lähialueen pikalataushinnat ovat vakaat. Vertaa myös yllä näkyvää pörssisähköä kotilataukseen.'
+      : 'Nearby fast-charging tariffs are steady. Compare with live spot electricity above for home charging.'
+    : lang === 'fi'
+    ? 'Lähiasemien hinnat ovat vakaat. Ketjujen yhteistä nousuaaltoa ei ole vielä havaittu.'
+    : 'Local stations are holding steady. No sudden chain-wide hike detected yet.';
 
   const holdoutBestStation = holdoutStations[0] ?? null;
 
@@ -1001,40 +1019,48 @@ export function analyzePriceHikeRadar(
       headline =
         spikingStations.length >= 2
           ? `Hintanousuaalto käynnissä (${spikingStations.length} asemaa nousi)`
+          : isEv
+          ? 'Lataa tänään — hinnat nousussa'
           : 'Tankkaa tänään — nousuikkuna lähestyy';
       summary = !holdoutBestStation
-        ? 'Useampi lähiasema on nostanut hintaa. Tankkaa ennen kuin loputkin seuraavat perässä.'
+        ? isEv
+          ? 'Useampi lähilatausasema on nostanut hintaa.'
+          : 'Useampi lähiasema on nostanut hintaa. Tankkaa ennen kuin loputkin seuraavat perässä.'
         : spikingStations.length >= 2
         ? `${holdoutBestStation.station.name} ei ole nostanut hintaa (${fmtPrice(
             holdoutBestStation.effectivePrice
-          )} €/L alennuksillasi). Muualla lähellä hinnat nousivat keskimäärin ${fmtCents(avgSpikeCents)} snt/L.`
+          )} ${pUnit} alennuksillasi). Muualla lähellä hinnat nousivat keskimäärin ${fmtCents(avgSpikeCents)} ${cUnitFi}.`
         : `Hinnat nousevat usein keskellä viikkoa. Lähistön edullisin on nyt ${
             holdoutBestStation.station.name
-          } (${fmtPrice(holdoutBestStation.effectivePrice)} €/L alennuksillasi).`;
+          } (${fmtPrice(holdoutBestStation.effectivePrice)} ${pUnit} alennuksillasi).`;
     } else {
       headline =
         spikingStations.length >= 2
           ? `Price hike wave detected (${spikingStations.length} stations jumped)`
+          : isEv
+          ? 'Charge today — prices rising'
           : 'Fill up today — hike window approaching';
       summary = !holdoutBestStation
-        ? 'Multiple stations in your area have spiked. Fill up before the remaining ones follow.'
+        ? isEv
+          ? 'Multiple chargers in your area have raised prices.'
+          : 'Multiple stations in your area have spiked. Fill up before the remaining ones follow.'
         : spikingStations.length >= 2
         ? `${holdoutBestStation.station.name} hasn't raised its price (${fmtPrice(
             holdoutBestStation.effectivePrice
-          )} €/L with your discounts). Elsewhere nearby prices rose by ${fmtCents(avgSpikeCents)} c/L on average.`
+          )} ${pUnit} with your discounts). Elsewhere nearby prices rose by ${fmtCents(avgSpikeCents)} ${cUnitEn} on average.`
         : `Prices often rise mid-week. The cheapest nearby right now is ${
             holdoutBestStation.station.name
-          } (${fmtPrice(holdoutBestStation.effectivePrice)} €/L with your discounts).`;
+          } (${fmtPrice(holdoutBestStation.effectivePrice)} ${pUnit} with your discounts).`;
     }
-  } else if (history.length >= 2 && riskScore <= 35 && localMedianNow > cycle14DayLow + 0.06) {
+  } else if (!isEv && history.length >= 2 && riskScore <= 35 && localMedianNow > cycle14DayLow + 0.06) {
     verdict = 'wait';
     const aboveLow = fmtCents((localMedianNow - cycle14DayLow) * 100);
     headline =
       lang === 'fi' ? 'Odota hetki, jos tankissa riittää' : 'Hold off if your tank allows';
     summary =
       lang === 'fi'
-        ? `Lähiasemien hinnat ovat ${aboveLow} snt/L yli kahden viikon alimman. Ne laskevat usein ennen seuraavaa viikkonousua.`
-        : `Prices nearby are ${aboveLow} c/L above the lowest of the past two weeks. They often come down before the next mid-week rise.`;
+        ? `Lähiasemien hinnat ovat ${aboveLow} ${cUnitFi} yli kahden viikon alimman. Ne laskevat usein ennen seuraavaa viikkonousua.`
+        : `Prices nearby are ${aboveLow} ${cUnitEn} above the lowest of the past two weeks. They often come down before the next mid-week rise.`;
   }
 
   return {
