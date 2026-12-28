@@ -10,3 +10,7 @@ dist-phones/
 .DS_Store
 stats.cmd
 scripts/stats.mjs
+GEMINI.md
+CLAUDE.md
+AGENTS.md
+docs/
