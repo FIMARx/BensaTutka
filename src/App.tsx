@@ -393,8 +393,14 @@ export function App() {
       return prices || perks ? { ...s, prices: prices ?? s.prices, perks: perks ?? s.perks } : s;
     });
     if (fuelType === 'EV' && evChargerStations.length > 0) {
+      // Merge any community-reported EV prices onto unpriced AFIR chargers (e.g. Virta)
+      const mergedEv = evChargerStations.map((s) => {
+        if (s.prices.EV) return s;
+        const reportedEv = live.prices[s.id]?.EV;
+        return reportedEv ? { ...s, prices: { ...s.prices, EV: reportedEv } } : s;
+      });
       const communityEv = fuelStations.filter((s) => Boolean(s.prices.EV));
-      return [...evChargerStations, ...communityEv];
+      return [...mergedEv, ...communityEv];
     }
     return fuelStations;
   }, [allStations, live.prices, live.perks, extraOsmStations, fuelType, evChargerStations]);

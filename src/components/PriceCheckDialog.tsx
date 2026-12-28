@@ -215,7 +215,7 @@ const PriceCheckFlow: React.FC<
   const options = useMemo(
     () =>
       stations
-        .filter((s) => !s.isOsmLive && !s.isEvFeed)
+        .filter((s) => !s.isOsmLive && (!s.isEvFeed || s.prices.EV?.source !== 'station_feed'))
         .map((station) => ({
           station,
           distanceKm: estimateRoadKm(userLocation.lat, userLocation.lng, station.lat, station.lng),

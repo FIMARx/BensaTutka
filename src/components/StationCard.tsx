@@ -208,7 +208,7 @@ export const StationCard: React.FC<StationCardProps> = ({
               {freshness && (
                 <>
                   <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
-                  {station.isEvFeed ? (
+                  {station.isEvFeed && item.priceEntry?.source === 'station_feed' ? (
                     <span
                       className="inline-flex items-center gap-1 text-[12px] whitespace-nowrap text-[var(--text-muted)]"
                       title={`Fintraffic Digitraffic · ${freshness.updatedLabel}`}

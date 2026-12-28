@@ -381,7 +381,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                     priceEntry.checkedAt ?? priceEntry.updatedAt,
                     lang
                   );
-                  const showStale = !station.isEvFeed && freshness.tier === 'stale';
+                  const isLiveFeed = Boolean(station.isEvFeed && priceEntry.source === 'station_feed');
+                  const showStale = !isLiveFeed && freshness.tier === 'stale';
                   return (
                     <span
                       className={`inline-flex items-center gap-1 text-[12px] leading-snug ${
@@ -392,10 +393,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                     >
                       <Clock className="w-3.5 h-3.5 shrink-0" />
                       <span>
-                        {station.isEvFeed
-                          ? lang === 'fi'
-                            ? `Fintraffic Live · ${freshness.relative}`
-                            : `Fintraffic Live · ${freshness.relative}`
+                        {isLiveFeed
+                          ? `Fintraffic Live · ${freshness.relative}`
                           : `${freshness.updatedLabel}${freshness.staleNote ? ` · ${freshness.staleNote}` : ''}`}
                       </span>
                     </span>
@@ -451,7 +450,11 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                     : `No ${fuelShortLabel(item.fuelType, lang)} price reported yet`}
                 </div>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                  {item.fuelType === 'EV'
+                  {station.isEvFeed
+                    ? lang === 'fi'
+                      ? `${station.evOperator || 'Operaattori'} ei vielä julkaise hintaa Fintraffic-rajapinnassa. Tarkista hinta operaattorin sovelluksesta tai ilmoita se muille kuskeille.`
+                      : `${station.evOperator || 'This operator'} doesn't publish live pricing in Fintraffic yet. Check their app — or report the €/kWh price for other drivers.`
+                    : item.fuelType === 'EV'
                     ? lang === 'fi'
                       ? 'Lataatko täällä? Ilmoita lataushinta (€/kWh) ja auta muita sähköautoilijoita.'
                       : 'Charging here? Report the €/kWh price to help other EV drivers.'
@@ -1068,10 +1071,13 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
       </div>
 
       {/* Pinned Bottom Action Footer */}
+      {(() => {
+        const isLiveEvFeed = Boolean(station.isEvFeed && priceEntry?.source === 'station_feed');
+        return (
       <div className="shrink-0 px-4 py-3 bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] flex items-center gap-2">
         {onPhone && (
           <>
-            {!station.isEvFeed && (
+            {!isLiveEvFeed && (
               <button type="button" onClick={() => onOpenReport(station.id)} className={`flex-1 h-12 ${secondaryBtnCls}`}>
                 <PencilLine className="w-4 h-4 shrink-0" />
                 <span>{lang === 'fi' ? 'Tarkista hinnat' : 'Check prices'}</span>
@@ -1099,7 +1105,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                   : ' (+5, once a day)'
                 : ''
             }`}
-            className={`${station.isEvFeed ? 'flex-1' : 'shrink-0'} inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl text-xs font-bold bg-[var(--signal-best-bg)] hover:brightness-110 text-[var(--signal-best)] border border-[var(--signal-best)]/30 transition cursor-pointer whitespace-nowrap disabled:opacity-50`}
+            className={`${isLiveEvFeed ? 'flex-1' : 'shrink-0'} inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl text-xs font-bold bg-[var(--signal-best-bg)] hover:brightness-110 text-[var(--signal-best)] border border-[var(--signal-best)]/30 transition cursor-pointer whitespace-nowrap disabled:opacity-50`}
           >
             <GasPump size={15} weight="duotone" />
             <span>
@@ -1114,7 +1120,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
           </button>
         )}
 
-        {!onPhone && !station.isEvFeed && (
+        {!onPhone && !isLiveEvFeed && (
         <button
           type="button"
           onClick={() => onOpenReport(station.id)}
@@ -1125,6 +1131,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
         </button>
         )}
       </div>
+        );
+      })()}
     </aside>
   );
 };
