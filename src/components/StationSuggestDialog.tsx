@@ -7,6 +7,7 @@ import { suggestStationChange } from '../services/stationCommunityDb';
 
 interface StationSuggestDialogProps {
   station: Station | null;
+  initialQuery?: string;
   lang: Language;
   onClose: () => void;
   onNotify: (fi: string, en: string) => void;
@@ -16,6 +17,7 @@ const BRANDS: StationBrand[] = ['Neste', 'Neste Express', 'St1', 'ABC', 'SEO', '
 
 export const StationSuggestDialog: React.FC<StationSuggestDialogProps> = ({
   station,
+  initialQuery,
   lang,
   onClose,
   onNotify,
@@ -23,7 +25,7 @@ export const StationSuggestDialog: React.FC<StationSuggestDialogProps> = ({
   const fi = lang === 'fi';
   const dialogRef = useModalDialog(true, onClose);
   const [kind, setKind] = useState<'new' | 'closed' | 'rename' | 'brand'>(station ? 'rename' : 'new');
-  const [name, setName] = useState(station?.name ?? '');
+  const [name, setName] = useState(station?.name ?? initialQuery ?? '');
   const [brand, setBrand] = useState<StationBrand>(station?.brand ?? 'Other');
   const [city, setCity] = useState(station?.city ?? '');
   const [address, setAddress] = useState(station?.address ?? '');
@@ -52,8 +54,12 @@ export const StationSuggestDialog: React.FC<StationSuggestDialogProps> = ({
       setError(
         res.error === 'auth_required'
           ? fi
-            ? 'Kirjaudu sisään ehdottaaksesi muutosta.'
-            : 'Sign in to suggest a station correction.'
+            ? station
+              ? 'Kirjaudu sisään ehdottaaksesi muutosta.'
+              : 'Kirjaudu sisään ehdottaaksesi puuttuvaa asemaa.'
+            : station
+            ? 'Sign in to suggest a station correction.'
+            : 'Sign in to suggest a missing station.'
           : res.error === 'email_not_verified'
           ? fi
             ? 'Vahvista sähköpostisi ensin asetuksista.'
@@ -68,17 +74,23 @@ export const StationSuggestDialog: React.FC<StationSuggestDialogProps> = ({
     onClose();
   };
 
+  const title = !station
+    ? fi
+      ? 'Ehdota puuttuvaa asemaa'
+      : 'Suggest a missing station'
+    : fi
+    ? 'Ehdota korjausta asemaan'
+    : 'Suggest a station correction';
+
   return (
     <dialog
       ref={dialogRef}
-      aria-label={fi ? 'Ehdota korjausta asemaan' : 'Suggest a station correction'}
+      aria-label={title}
       className="m-auto w-[min(460px,calc(100vw-24px))] max-h-[90vh] overflow-y-auto rounded-2xl bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] p-0 shadow-2xl backdrop:bg-black/60"
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="p-4 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold">
-            {fi ? 'Ehdota korjausta asemaan' : 'Suggest a station correction'}
-          </h2>
+          <h2 className="text-base font-bold">{title}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -89,29 +101,31 @@ export const StationSuggestDialog: React.FC<StationSuggestDialogProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
-          {(
-            [
-              { id: 'rename', label: fi ? 'Väärä nimi / osoite' : 'Wrong name / address' },
-              { id: 'brand', label: fi ? 'Ketju vaihtunut' : 'Brand changed' },
-              { id: 'closed', label: fi ? 'Asema suljettu' : 'Station closed' },
-              { id: 'new', label: fi ? 'Uusi asema' : 'New station' },
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setKind(opt.id)}
-              className={`min-h-[44px] px-2.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
-                kind === opt.id
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--accent-primary)]'
-                  : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        {station && (
+          <div className="grid grid-cols-2 gap-1.5">
+            {(
+              [
+                { id: 'rename', label: fi ? 'Väärä nimi / osoite' : 'Wrong name / address' },
+                { id: 'brand', label: fi ? 'Ketju vaihtunut' : 'Brand changed' },
+                { id: 'closed', label: fi ? 'Asema suljettu' : 'Station closed' },
+                { id: 'new', label: fi ? 'Uusi asema' : 'New station' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setKind(opt.id)}
+                className={`min-h-[44px] px-2.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
+                  kind === opt.id
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--accent-primary)]'
+                    : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {kind !== 'closed' && (
           <>
@@ -122,8 +136,10 @@ export const StationSuggestDialog: React.FC<StationSuggestDialogProps> = ({
               <input
                 id="sug-name"
                 type="text"
+                required={kind === 'new'}
                 maxLength={80}
                 value={name}
+                placeholder={fi ? 'esim. St1 Turku Pläkkikaupunki' : 'e.g. St1 Turku'}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full h-11 px-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base"
               />
@@ -154,8 +170,10 @@ export const StationSuggestDialog: React.FC<StationSuggestDialogProps> = ({
                 <input
                   id="sug-city"
                   type="text"
+                  required={kind === 'new'}
                   maxLength={50}
                   value={city}
+                  placeholder={fi ? 'esim. Turku' : 'e.g. Turku'}
                   onChange={(e) => setCity(e.target.value)}
                   className="w-full h-11 px-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-base"
                 />

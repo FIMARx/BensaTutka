@@ -2737,7 +2737,7 @@ export function App() {
                         <button
                           type="button"
                           onClick={() => setExperienceMode('pro')}
-                          className="w-full inline-flex items-center justify-center gap-2 h-10 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
+                          className="w-full inline-flex items-center justify-center gap-2 h-11 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
                         >
                           <PhosphorSliders size={14} weight="regular" />
                           <span>
@@ -2745,6 +2745,15 @@ export function App() {
                               ? `Selaa ja suodata kaikkia asemia (${nearbyCount} lähellä)`
                               : `Browse & filter all stations (${nearbyCount} nearby)`}
                           </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSuggestStationId('__new__')}
+                          className="w-full min-h-[44px] rounded-xl text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+                        >
+                          {lang === 'fi'
+                            ? '+ Puuttuuko asema kartalta? Ehdota uutta'
+                            : '+ Missing a station? Suggest one'}
                         </button>
                       </section>
                     )}
@@ -2846,7 +2855,7 @@ export function App() {
                         <button
                           type="button"
                           onClick={() => setExperienceMode('pro')}
-                          className="w-full inline-flex items-center justify-center gap-2 h-10 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
+                          className="w-full inline-flex items-center justify-center gap-2 h-11 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
                         >
                           <PhosphorSliders size={14} weight="regular" />
                           <span>
@@ -2854,6 +2863,15 @@ export function App() {
                               ? `Selaa ja suodata kaikkia asemia (${nearbyCount} lähellä)`
                               : `Browse & filter all stations (${nearbyCount} nearby)`}
                           </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSuggestStationId('__new__')}
+                          className="w-full min-h-[44px] rounded-xl text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+                        >
+                          {lang === 'fi'
+                            ? '+ Puuttuuko asema kartalta? Ehdota uutta'
+                            : '+ Missing a station? Suggest one'}
                         </button>
                       </section>
                     )}
@@ -3081,25 +3099,46 @@ export function App() {
                         </button>
                       </div>
                     )}
+
+                    <div className="px-4 py-3 border-t border-[var(--border-subtle)]">
+                      <button
+                        type="button"
+                        onClick={() => setSuggestStationId('__new__')}
+                        className="w-full min-h-[44px] rounded-xl text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
+                      >
+                        {lang === 'fi'
+                          ? '+ Puuttuuko asema kartalta? Ehdota uutta'
+                          : '+ Missing a station? Suggest one'}
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="px-6 py-10 text-center space-y-2">
                     <AlertTriangle className="w-5 h-5 mx-auto text-[var(--signal-warn)]" />
                     <p className="text-sm font-bold">{t.noMatchesTitle}</p>
                     <p className="text-xs text-[var(--text-secondary)]">{t.noMatchesHint}</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setSelectedBrands([]);
-                        setRequiredPerks([]);
-                        setHideSuspectedTrolls(false);
-                        setActiveRoute(null);
-                      }}
-                      className="mt-2 px-4 h-10 rounded-xl text-xs font-bold bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] cursor-pointer"
-                    >
-                      {t.clearFilters}
-                    </button>
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setSelectedBrands([]);
+                          setRequiredPerks([]);
+                          setHideSuspectedTrolls(false);
+                          setActiveRoute(null);
+                        }}
+                        className="px-4 min-h-[44px] rounded-xl text-xs font-bold bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] cursor-pointer"
+                      >
+                        {t.clearFilters}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSuggestStationId('__new__')}
+                        className="px-4 min-h-[44px] rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer"
+                      >
+                        {lang === 'fi' ? '+ Ehdota puuttuvaa asemaa' : '+ Suggest missing station'}
+                      </button>
+                    </div>
                   </div>
                 )}
                   </>
@@ -3711,6 +3750,7 @@ export function App() {
         lang={lang}
         props={{
           station: stations.find((s) => s.id === suggestStationId) ?? null,
+          initialQuery: suggestStationId === '__new__' ? searchQuery.trim() : undefined,
           lang,
           onClose: () => setSuggestStationId(null),
           onNotify: say,
