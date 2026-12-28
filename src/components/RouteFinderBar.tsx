@@ -144,6 +144,36 @@ const POPULAR_CORRIDORS: Array<{
   },
 ];
 
+const EXTRA_ROUTE_HUBS: Record<string, CityHub> = {
+  tornio: { id: 'tornio', name: 'Tornio', region: 'Lappi', lat: 65.8481, lng: 24.1466 },
+  kilpisjarvi: { id: 'kilpisjarvi', name: 'Kilpisjärvi', region: 'Lappi', lat: 69.0486, lng: 20.7931 },
+  ivalo: { id: 'ivalo', name: 'Ivalo', region: 'Lappi', lat: 68.6592, lng: 27.5389 },
+  kotka: { id: 'kotka', name: 'Kotka', region: 'Kymenlaakso', lat: 60.4664, lng: 26.9458 },
+};
+
+function resolveHub(id: string): CityHub {
+  return FINLAND_HUBS.find((h) => h.id === id) ?? EXTRA_ROUTE_HUBS[id] ?? FINLAND_HUBS[0];
+}
+
+const EUROPEAN_ROUTES: Array<{
+  code: string;
+  fromId: string;
+  toId: string;
+  approxKm: number;
+  approxDurationEn: string;
+  approxDurationFi: string;
+}> = [
+  { code: 'E8', fromId: 'turku', toId: 'oulu', approxKm: 625, approxDurationEn: '7h 30m', approxDurationFi: '7 t 30 min' },
+  { code: 'E8', fromId: 'turku', toId: 'tornio', approxKm: 750, approxDurationEn: '9h 00m', approxDurationFi: '9 t 00 min' },
+  { code: 'E8', fromId: 'turku', toId: 'rovaniemi', approxKm: 840, approxDurationEn: '9h 50m', approxDurationFi: '9 t 50 min' },
+  { code: 'E8', fromId: 'tornio', toId: 'kilpisjarvi', approxKm: 420, approxDurationEn: '5h 10m', approxDurationFi: '5 t 10 min' },
+  { code: 'E75', fromId: 'helsinki', toId: 'rovaniemi', approxKm: 815, approxDurationEn: '9h 30m', approxDurationFi: '9 t 30 min' },
+  { code: 'E75', fromId: 'rovaniemi', toId: 'ivalo', approxKm: 288, approxDurationEn: '3h 20m', approxDurationFi: '3 t 20 min' },
+  { code: 'E12', fromId: 'helsinki', toId: 'vaasa', approxKm: 420, approxDurationEn: '5h 00m', approxDurationFi: '5 t 00 min' },
+  { code: 'E18', fromId: 'turku', toId: 'kotka', approxKm: 295, approxDurationEn: '3h 20m', approxDurationFi: '3 t 20 min' },
+  { code: 'E63', fromId: 'turku', toId: 'kuopio', approxKm: 455, approxDurationEn: '5h 20m', approxDurationFi: '5 t 20 min' },
+];
+
 interface RouteFinderBarProps {
   activeRoute: ActiveRoute | null;
   stationCount: number;
@@ -669,8 +699,8 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
             </h3>
             <div className="flex flex-wrap gap-1.5">
               {POPULAR_CORRIDORS.map((corridor) => {
-                const from = FINLAND_HUBS.find((h) => h.id === corridor.fromId)!;
-                const to = FINLAND_HUBS.find((h) => h.id === corridor.toId)!;
+                const from = resolveHub(corridor.fromId);
+                const to = resolveHub(corridor.toId);
                 return (
                   <button
                     key={`chip-${corridor.roadCode}`}
@@ -683,7 +713,42 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
                 );
               })}
             </div>
-            <h4 className="text-xs font-semibold text-[var(--text-muted)] pt-1">
+
+            <h3 className="text-xs font-bold text-[var(--text-secondary)] pt-2">
+              {lang === 'fi' ? 'Eurooppatiet (E-tiet)' : 'European routes (E-roads)'}
+            </h3>
+            <div className="space-y-1.5">
+              {EUROPEAN_ROUTES.map((route) => {
+                const from = resolveHub(route.fromId);
+                const to = resolveHub(route.toId);
+                return (
+                  <button
+                    key={`eroad-${route.code}-${route.fromId}-${route.toId}`}
+                    type="button"
+                    onClick={() => onBuildRoute(from, to, maxDetourKm)}
+                    className="w-full min-h-[44px] flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] hover:border-[#007A3D] transition-colors text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="inline-flex items-center justify-center min-w-[38px] px-1.5 h-6 rounded bg-[#007A3D] text-white font-telemetry text-[12px] font-extrabold shrink-0">
+                        {route.code}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-bold text-[var(--text-primary)] truncate">
+                          {from.name} → {to.name}
+                        </div>
+                        <div className="text-[12px] text-[var(--text-muted)] font-telemetry">
+                          ~{route.approxKm} km ·{' '}
+                          {lang === 'fi' ? route.approxDurationFi : route.approxDurationEn}
+                        </div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                  </button>
+                );
+              })}
+            </div>
+
+            <h4 className="text-xs font-semibold text-[var(--text-muted)] pt-2">
               {t.routePopularTitle}
             </h4>
             <div className="space-y-2">
