@@ -755,9 +755,16 @@ export function evaluateStations(params: {
     }
   }
 
+  const limitKm = nearbyLimitKm(evaluations);
   evaluations.sort((a, b) => {
-    const aGroup = !a.hasPrice ? 2 : a.antiTroll.status === 'suspected_troll' ? 1 : 0;
-    const bGroup = !b.hasPrice ? 2 : b.antiTroll.status === 'suspected_troll' ? 1 : 0;
+    const groupOf = (e: EvaluatedStation) => {
+      if (!e.hasPrice) return 3;
+      if (e.antiTroll.status === 'suspected_troll') return 2;
+      if (!activeRoute && e.distanceKm > limitKm) return 1;
+      return 0;
+    };
+    const aGroup = groupOf(a);
+    const bGroup = groupOf(b);
     if (aGroup !== bGroup) return aGroup - bGroup;
     if (!a.hasPrice && !b.hasPrice) {
       return activeRoute ? a.detourDistanceKm - b.detourDistanceKm : a.distanceKm - b.distanceKm;
@@ -765,7 +772,6 @@ export function evaluateStations(params: {
     return a.trueTotalCostEur - b.trueTotalCostEur;
   });
 
-  const limitKm = nearbyLimitKm(evaluations);
   const now = Date.now();
   const best = evaluations.find(
     (e) => canBeBest(e, now) && (activeRoute || e.distanceKm <= limitKm)

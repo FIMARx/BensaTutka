@@ -139,6 +139,59 @@ const NAMED_CHAIN_LOGOS: Array<{ match: RegExp; logo: StationLogoSpec }> = [
     match: /napapiirin\s*järvilomat|napapiirin\s*jarvilomat/i,
     logo: { src: '/logos/napapiirin.png', alt: 'Napapiirin Järvilomat', padClass: 'p-0.5', bg: '#FFFFFF' },
   },
+  // EV fast-charging networks (Finland)
+  {
+    match: /\blidl\b/i,
+    logo: { src: '/logos/lidl.svg', alt: 'Lidl', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bk-lataus\b|\bk auto\b/i,
+    logo: { src: '/logos/klataus.png', alt: 'K-Lataus', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\btesla\b/i,
+    logo: { src: '/logos/tesla.png', alt: 'Tesla', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\brecharge\b/i,
+    logo: { src: '/logos/recharge.webp', alt: 'Recharge', padClass: 'p-0', bg: '#EB690B', pinFullBleed: true },
+  },
+  {
+    match: /\bionity\b/i,
+    logo: { src: '/logos/ionity.png', alt: 'IONITY', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bvirta\b/i,
+    logo: { src: '/logos/virta.png', alt: 'Virta', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bhelen\b/i,
+    logo: { src: '/logos/helen.png', alt: 'Helen', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bplugit\b/i,
+    logo: { src: '/logos/plugit.ico', alt: 'Plugit', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\beparking\b/i,
+    logo: { src: '/logos/eparking.webp', alt: 'eParking', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bwolttinen\b/i,
+    logo: { src: '/logos/wolttinen.png', alt: 'Wolttinen', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\bwattery\b/i,
+    logo: { src: '/logos/wattery.png', alt: 'Wattery', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\baimo\b/i,
+    logo: { src: '/logos/aimo.png', alt: 'Aimo Charge', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
+    match: /\ballego\b/i,
+    logo: { src: '/logos/allego.png', alt: 'Allego', padClass: 'p-0', bg: '#BCE27F', pinFullBleed: true },
+  },
   {
     match: /\bfutura\b/i,
     logo: BRAND_LOGO_MAP.Neste,
