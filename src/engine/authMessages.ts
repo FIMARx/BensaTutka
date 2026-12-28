@@ -46,6 +46,11 @@ const KNOWN_ERRORS: Array<Record<Language, string> & { pattern: RegExp }> = [
     en: 'The new password must be different from the current one.',
   },
   {
+    pattern: /reauth/i,
+    fi: 'Kirjaudu ulos ja takaisin sisään ennen salasanan vaihtoa.',
+    en: 'Please sign out and sign back in before changing your password.',
+  },
+  {
     pattern: /valid email|validate email|email address .* is invalid/i,
     fi: 'Tarkista sähköpostiosoitteen muoto.',
     en: 'Please enter a valid email address.',

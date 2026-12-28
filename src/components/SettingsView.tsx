@@ -10,7 +10,10 @@ import {
   CrosshairSimple,
   DeviceMobile,
   DownloadSimple,
+  Eye,
+  EyeSlash,
   GlobeHemisphereWest,
+  Key,
   MapTrifold,
   Monitor,
   MoonStars,
@@ -28,7 +31,8 @@ import type { ActiveTab, AlertSettings, DriverAccount, ThemePreference } from '.
 import type { Language } from '../i18n/translations';
 import type { MapLayerMode } from './FuelMap';
 import { getDriverProgress, type DriverStats } from '../engine/gamification';
-import { HANDLE_MAX_LENGTH, HANDLE_RULE, isValidHandle } from '../engine/authMessages';
+import { describeAuthError, HANDLE_MAX_LENGTH, HANDLE_RULE, isValidHandle } from '../engine/authMessages';
+import { updateUserPassword } from '../services/bensatutkaDb';
 import { useAvatarPicker } from '../hooks/useAvatarPicker';
 import { useInstall } from '../hooks/useInstall';
 import { AppleMapsIcon, GoogleMapsIcon, WazeIcon } from './BrandIcons';
@@ -148,6 +152,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [handleDraft, setHandleDraft] = useState('');
   const [handleError, setHandleError] = useState<string | null>(null);
   const [savingHandle, setSavingHandle] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [savingPassword, setSavingPassword] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -216,6 +226,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setHandleDraft(account.handle);
     setHandleError(null);
     setEditingHandle(true);
+  };
+
+  const handleClosePasswordForm = () => {
+    setChangingPassword(false);
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowNewPassword(false);
+    setPasswordError(null);
+  };
+
+  const handleSavePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!account || savingPassword) return;
+    if (newPassword.length < 8) {
+      setPasswordError(
+        fi
+          ? 'Salasana on liian lyhyt. Käytä vähintään 8 merkkiä.'
+          : 'The password is too short. Use at least 8 characters.'
+      );
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError(fi ? 'Salasanat eivät täsmää.' : 'Passwords do not match.');
+      return;
+    }
+    setSavingPassword(true);
+    setPasswordError(null);
+    try {
+      const result = await updateUserPassword(newPassword);
+      if (!result.ok) {
+        setPasswordError(describeAuthError(result.error, lang));
+        return;
+      }
+      handleClosePasswordForm();
+      onNotify?.('Salasana vaihdettu!', 'Password updated!');
+    } finally {
+      setSavingPassword(false);
+    }
   };
 
   const handleSaveHandle = async (e: React.FormEvent) => {
@@ -508,6 +556,132 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <span className="truncate max-w-[165px]" data-may-cut>/kuski/{account.handle}</span>
                   <CaretRight size={13} className="shrink-0" />
                 </span>
+              </button>
+            )}
+
+            {/* Inline Change Password for signed-in drivers */}
+            {changingPassword ? (
+              <form
+                onSubmit={(e) => void handleSavePassword(e)}
+                className="p-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-strong)] space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
+                    <Key size={15} weight="duotone" className="text-[var(--accent-text)]" />
+                    <span>{fi ? 'Vaihda salasana' : 'Change password'}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClosePasswordForm}
+                    aria-label={fi ? 'Peruuta' : 'Cancel'}
+                    className="w-9 h-9 -my-1.5 -mr-1.5 rounded-lg inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <X size={15} weight="bold" />
+                  </button>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="settings-new-pw" className="block text-xs font-medium text-[var(--text-secondary)]">
+                    {fi ? 'Uusi salasana (väh. 8 merkkiä)' : 'New password (min. 8 characters)'}
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="settings-new-pw"
+                      type={showNewPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      value={newPassword}
+                      onChange={(e) => {
+                        setNewPassword(e.target.value);
+                        setPasswordError(null);
+                      }}
+                      className="w-full pl-3 pr-11 h-11 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-base text-[var(--text-primary)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((v) => !v)}
+                      aria-label={
+                        showNewPassword
+                          ? fi
+                            ? 'Piilota salasana'
+                            : 'Hide password'
+                          : fi
+                          ? 'Näytä salasana'
+                          : 'Show password'
+                      }
+                      className="absolute right-0 top-0 w-11 h-11 inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      {showNewPassword ? <EyeSlash size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="settings-confirm-pw" className="block text-xs font-medium text-[var(--text-secondary)]">
+                    {fi ? 'Vahvista uusi salasana' : 'Confirm new password'}
+                  </label>
+                  <input
+                    id="settings-confirm-pw"
+                    type={showNewPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      setPasswordError(null);
+                    }}
+                    className="w-full px-3 h-11 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-base text-[var(--text-primary)]"
+                  />
+                </div>
+
+                {passwordError && (
+                  <p role="alert" className="text-xs font-medium text-[var(--signal-danger)] leading-snug">
+                    {passwordError}
+                  </p>
+                )}
+
+                <div className="flex items-center gap-2 pt-0.5">
+                  <button
+                    type="submit"
+                    disabled={savingPassword}
+                    className="flex-1 min-h-[44px] px-3 rounded-lg text-xs font-bold bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-fg)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Check size={14} weight="bold" />
+                    <span>
+                      {savingPassword
+                        ? fi
+                          ? 'Tallennetaan…'
+                          : 'Saving…'
+                        : fi
+                        ? 'Tallenna salasana'
+                        : 'Save password'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClosePasswordForm}
+                    className="min-h-[44px] px-3 rounded-lg text-xs font-semibold bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] cursor-pointer"
+                  >
+                    {fi ? 'Peruuta' : 'Cancel'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setChangingPassword(true);
+                  setPasswordError(null);
+                }}
+                className="w-full flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs text-left transition-colors cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+                  <Key size={16} weight="duotone" className="text-[var(--accent-text)]" />
+                  <span>{fi ? 'Vaihda salasana' : 'Change password'}</span>
+                </span>
+                <CaretRight size={13} className="text-[var(--text-muted)] shrink-0" />
               </button>
             )}
 
