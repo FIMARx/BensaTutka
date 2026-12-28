@@ -290,17 +290,7 @@ export function App() {
 
   /** null until the file with the stations has arrived */
   const { value: allStations, problem: stationsProblem } = useLoadable(stationList);
-
-  // All 1,495 stations of the country and the ones found on OpenStreetMap, with live prices and services
-  const stations = useMemo(
-    () =>
-      [...(allStations ?? NO_STATIONS), ...extraOsmStations].map((s) => {
-        const prices = live.prices[s.id];
-        const perks = live.perks[s.id];
-        return prices || perks ? { ...s, prices: prices ?? s.prices, perks: perks ?? s.perks } : s;
-      }),
-    [allStations, live.prices, live.perks, extraOsmStations]
-  );
+  const [evChargerStations, setEvChargerStations] = useState<Station[]>([]);
 
   const { place, go } = useAppPlace();
   const { tab: activeTab, stationId: selectedStationId, driverHandle, townSlug } = place;
@@ -373,11 +363,40 @@ export function App() {
       // ignore storage failure
     }
     if (!v) {
-      setFuelType((cur) => (EXTRA_FUELS.includes(cur) ? '95E10' : cur));
+      setFuelType((cur) => (EXTRA_FUELS.includes(cur) && cur !== 'EV' ? '95E10' : cur));
     }
   }, []);
   // The fuel follows the car, also when the garage arrives from the account a moment later
   useEffect(() => setFuelType(activeCar.fuelType), [activeCar.id, activeCar.fuelType]);
+
+  // Lazy-load 1,300+ official Finnish DC fast EV chargers & live €/kWh tariffs only when in EV mode
+  useEffect(() => {
+    if (fuelType !== 'EV' || evChargerStations.length > 0) return;
+    let cancelled = false;
+    void import('./services/evChargersDb')
+      .then((m) => m.fetchEvChargerStations())
+      .then((rows) => {
+        if (!cancelled && rows.length > 0) setEvChargerStations(rows);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [fuelType, evChargerStations.length]);
+
+  // All 1,700+ fuel stations (or 1,300+ official live-priced Finnish DC fast chargers in EV mode)
+  const stations = useMemo(() => {
+    const fuelStations = [...(allStations ?? NO_STATIONS), ...extraOsmStations].map((s) => {
+      const prices = live.prices[s.id];
+      const perks = live.perks[s.id];
+      return prices || perks ? { ...s, prices: prices ?? s.prices, perks: perks ?? s.perks } : s;
+    });
+    if (fuelType === 'EV' && evChargerStations.length > 0) {
+      const communityEv = fuelStations.filter((s) => Boolean(s.prices.EV));
+      return [...evChargerStations, ...communityEv];
+    }
+    return fuelStations;
+  }, [allStations, live.prices, live.perks, extraOsmStations, fuelType, evChargerStations]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBrands, setSelectedBrands] = useState<StationBrand[]>([]);
   const [requiredPerks, setRequiredPerks] = useState<StationPerk[]>([]);
@@ -2042,7 +2061,7 @@ export function App() {
         {/* Center: Classic Borderless Fuel Grade Tabs with Safe Centering & Crisp Underline */}
         {(() => {
           const headerFuels: FuelType[] =
-            showExtraFuels || EXTRA_FUELS.includes(fuelType)
+            showExtraFuels || (EXTRA_FUELS.includes(fuelType) && fuelType !== 'EV')
               ? [...PRIMARY_FUELS, ...EXTRA_FUELS]
               : ([...PRIMARY_FUELS, 'EV'] as FuelType[]);
           const compactTabs = headerFuels.length > 5;

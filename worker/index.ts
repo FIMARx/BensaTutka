@@ -127,6 +127,43 @@ async function fetchSnapshot(env: Env, request: Request, ctx: ExecutionContext):
   return response;
 }
 
+async function fetchEvChargers(env: Env, request: Request, ctx: ExecutionContext): Promise<Response> {
+  const cache = caches.default;
+  const cacheKey = new Request(new URL('/api/ev-chargers.json', request.url).toString(), {
+    method: 'GET',
+  });
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+
+  const upstream = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/public_ev_chargers_snapshot`, {
+    method: 'POST',
+    headers: {
+      apikey: env.SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${env.SUPABASE_ANON_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: '{}',
+  });
+
+  if (!upstream.ok) {
+    return new Response(JSON.stringify({ error: 'upstream_unavailable' }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  }
+
+  const body = await upstream.text();
+  const response = new Response(body, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=300, s-maxage=900',
+    },
+  });
+  ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  return response;
+}
+
 async function fetchSeoSnapshot(env: Env, citySlug: string | null): Promise<SeoCitySnapshot | null> {
   try {
     const res = await fetchWithTimeout(`${env.SUPABASE_URL}/rest/v1/rpc/seo_city_snapshot`, {
@@ -639,6 +676,16 @@ export default {
         });
       }
       return fetchSnapshot(env, request, ctx);
+    }
+
+    if (request.method === 'GET' && pathname === '/api/ev-chargers.json') {
+      if (!allowApiRequest(clientIp)) {
+        return new Response(JSON.stringify({ error: 'rate_limited' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '60' },
+        });
+      }
+      return fetchEvChargers(env, request, ctx);
     }
 
     if (request.method === 'GET' && pathname.startsWith('/api/og/') && !allowOgRequest(clientIp)) {

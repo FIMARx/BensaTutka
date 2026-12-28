@@ -135,6 +135,12 @@ export interface Station {
   supportsCng?: boolean;
   supportsLpo?: boolean;
   isOsmLive?: boolean;
+  /** Live EV fast-charging hub metadata from Fintraffic Digitraffic (CC BY 4.0) */
+  evMaxKw?: number;
+  evConnectors?: number;
+  evOperator?: string;
+  evAcPriceEur?: number;
+  isEvFeed?: boolean;
 }
 
 export interface CarProfile {

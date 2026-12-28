@@ -21,7 +21,7 @@ interface FuelTabsProps {
   className?: string;
 }
 
-/** The four main fuels (or six when Biokaasu/Polttoöljy are enabled). */
+/** The main fuels + EV charging (or all fuels when Biokaasu/Polttoöljy are enabled). */
 export const FuelTabs: React.FC<FuelTabsProps> = ({
   fuelType,
   showExtraFuels = false,
@@ -29,19 +29,20 @@ export const FuelTabs: React.FC<FuelTabsProps> = ({
   onChange,
   className = '',
 }) => {
-  const fuels =
-    showExtraFuels || EXTRA_FUELS.includes(fuelType)
+  const fuels: FuelType[] =
+    showExtraFuels || (EXTRA_FUELS.includes(fuelType) && fuelType !== 'EV')
       ? [...PRIMARY_FUELS, ...EXTRA_FUELS]
-      : PRIMARY_FUELS;
+      : ([...PRIMARY_FUELS, 'EV'] as FuelType[]);
+  const many = fuels.length > 5;
   return (
     <div
       role="group"
-      data-scroll-x={fuels.length > 4 ? '' : undefined}
+      data-scroll-x={many ? '' : undefined}
       aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
       className={`${
-        fuels.length > 4
+        many
           ? 'flex overflow-x-auto no-scrollbar'
-          : 'grid grid-cols-4'
+          : 'grid grid-cols-5'
       } bg-[var(--bg-surface)] ${className}`}
     >
       {fuels.map((fuel) => {
@@ -52,8 +53,8 @@ export const FuelTabs: React.FC<FuelTabsProps> = ({
             type="button"
             onClick={() => onChange(fuel)}
             aria-pressed={isActive}
-            className={`relative h-11 text-[13px] cursor-pointer ${
-              fuels.length > 4 ? 'px-3 shrink-0' : ''
+            className={`relative h-11 text-[13px] whitespace-nowrap cursor-pointer ${
+              many ? 'px-3 shrink-0' : 'px-1'
             } ${
               isActive
                 ? 'font-bold text-[var(--text-primary)]'
@@ -64,7 +65,7 @@ export const FuelTabs: React.FC<FuelTabsProps> = ({
             {isActive && (
               <span
                 aria-hidden="true"
-                className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[var(--accent-primary)]"
+                className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[var(--accent-primary)]"
               />
             )}
           </button>

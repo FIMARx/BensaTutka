@@ -407,3 +407,65 @@ describe('the best deal', () => {
     expect(nearbyLimitKm([])).toBe(30);
   });
 });
+
+describe('EV fast-charging evaluation (Digitraffic AFIR feed)', () => {
+  const evCharger = (id: string, km: number, price: number, brand: Station['brand'] = 'Other'): Station => ({
+    id,
+    name: `Charger ${id}`,
+    brand,
+    city: 'Helsinki',
+    region: 'Uusimaa',
+    address: 'Helsinki',
+    lat: HELSINKI.lat + km / 111.2,
+    lng: HELSINKI.lng,
+    perks: ['ev_fast', '24_7'],
+    evMaxKw: 150,
+    evConnectors: 4,
+    isEvFeed: true,
+    prices: {
+      EV: {
+        price,
+        previousPrice: price,
+        updatedAt: new Date().toISOString(),
+        checkedAt: new Date().toISOString(),
+        status: 'ok',
+        reportId: null,
+        confirmations: 3,
+        flags: 0,
+        photoVerified: false,
+        gpsVerified: true,
+        source: 'station_feed',
+      },
+    },
+  });
+
+  it('keeps sub-0.50 €/kWh prices unclamped, marks AFIR feed verified, and skips petrol-only cards', () => {
+    const evCar = { ...DEFAULT_CARS[0], fuelType: 'EV' as const, consumptionPer100km: 18, tankLiters: 75, typicalFillLiters: 50 };
+    const chargers = [
+      evCharger('ev-evenli', 2, 0.201, 'Other'),
+      evCharger('ev-st1', 2, 0.32, 'St1'),
+      evCharger('ev-abc', 2, 0.31, 'ABC'),
+      evCharger('ev-recharge', 3, 0.39, 'Other'),
+    ];
+    const res = evaluateStations({
+      stations: chargers,
+      fuelType: 'EV',
+      car: evCar,
+      wallet: { ...DEFAULT_LOYALTY_WALLET, st1WayEnabled: true, st1WayCentsPerLiter: 2, abcMobileEnabled: true, sBonusPercent: 5 },
+      userLocation: HELSINKI,
+    });
+    const evenli = res.find((e) => e.station.id === 'ev-evenli')!;
+    const st1 = res.find((e) => e.station.id === 'ev-st1')!;
+    const abc = res.find((e) => e.station.id === 'ev-abc')!;
+
+    expect(evenli.effectivePrice).toBeCloseTo(0.201, 3);
+    expect(evenli.antiTroll.status).toBe('verified');
+    expect(evenli.antiTroll.score).toBe(98);
+    // St1 Way petrol card should NOT discount EV charging
+    expect(st1.loyalty.totalDiscountEurPerLiter).toBe(0);
+    expect(st1.effectivePrice).toBeCloseTo(0.32, 3);
+    // ABC S-Bonus % DOES apply to ABC-lataus
+    expect(abc.loyalty.totalDiscountEurPerLiter).toBeGreaterThan(0);
+    expect(abc.effectivePrice).toBeLessThan(0.31);
+  });
+});

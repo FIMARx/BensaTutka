@@ -234,6 +234,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
     ? lang === 'fi'
       ? 'Oma ilmoituksesi'
       : 'Your report'
+    : station.isEvFeed && priceEntry?.source === 'station_feed'
+    ? 'Fintraffic Digitraffic (CC BY 4.0)'
     : priceEntry?.source === 'station_feed'
     ? lang === 'fi'
       ? 'Aiempi hinta palautettu'
@@ -358,9 +360,17 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                 </div>
 
                 <div className="text-right shrink-0">
-                  <div className="text-xs text-[var(--text-muted)]">{t.pumpSignLabel}</div>
+                  <div className="text-xs text-[var(--text-muted)]">
+                    {station.evMaxKw
+                      ? lang === 'fi'
+                        ? `Teho · ${station.evConnectors ?? 1} pist.`
+                        : `Power · ${station.evConnectors ?? 1} pts`
+                      : t.pumpSignLabel}
+                  </div>
                   <div className="font-telemetry text-[15px] font-semibold text-[var(--text-secondary)] whitespace-nowrap mt-0.5">
-                    {formatPriceNum(item.pumpPrice, lang)} {fuelPriceUnit(item.fuelType)}
+                    {station.evMaxKw
+                      ? `DC ${station.evMaxKw} kW`
+                      : `${formatPriceNum(item.pumpPrice, lang)} ${fuelPriceUnit(item.fuelType)}`}
                   </div>
                 </div>
               </div>
@@ -539,7 +549,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                       : 'Charging price'
                     : t.allPumpGradesTitle}
                 </h3>
-                {isEvMode && !cngOnly ? (
+                {isEvMode && !cngOnly && !station.isEvFeed ? (
                   <button
                     type="button"
                     onClick={() => setShowAllGradesInEv((v) => !v)}
@@ -553,12 +563,22 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                       ? 'Näytä myös bensa/diesel'
                       : 'Show petrol/diesel'}
                   </button>
+                ) : station.isEvFeed ? (
+                  <span className="text-[12px] text-[var(--text-muted)]">
+                    {station.evOperator || 'Fintraffic'}
+                  </span>
                 ) : (
                   <span className="text-[12px] text-[var(--text-muted)]">{t.tapToSwitchFuel}</span>
                 )}
               </div>
 
-              <div className={`grid gap-1.5 ${displayedGrades.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              <div
+                className={`grid gap-1.5 ${
+                  displayedGrades.length === 1 && !station.evAcPriceEur
+                    ? 'grid-cols-1'
+                    : 'grid-cols-2'
+                }`}
+              >
                 {displayedGrades.map((f) => {
                   const entry = station.prices[f];
                   const isActive = f === item.fuelType;
@@ -577,13 +597,27 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                           : 'bg-[var(--bg-elevated)]/40 border-[var(--border-subtle)]/60 text-[var(--text-muted)] opacity-55 cursor-not-allowed'
                       }`}
                     >
-                      <span className="font-semibold truncate">{fuelShortLabel(f, lang)}</span>
+                      <span className="font-semibold truncate">
+                        {f === 'EV' && station.evMaxKw
+                          ? `DC ${station.evMaxKw} kW`
+                          : fuelShortLabel(f, lang)}
+                      </span>
                       <span className="font-telemetry font-bold shrink-0 whitespace-nowrap">
                         {entry ? `${formatPriceNum(entry.price, lang)} ${f === 'EV' ? '€/kWh' : '€'}` : '—'}
                       </span>
                     </button>
                   );
                 })}
+                {station.evAcPriceEur && isEvMode && !showAllGradesInEv && (
+                  <div className="flex items-center justify-between gap-1.5 min-w-0 px-3 h-10 rounded-lg text-xs border bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                    <span className="font-semibold truncate">
+                      {lang === 'fi' ? 'AC-lataus' : 'AC charge'}
+                    </span>
+                    <span className="font-telemetry font-bold shrink-0 whitespace-nowrap">
+                      {formatPriceNum(station.evAcPriceEur, lang)} €/kWh
+                    </span>
+                  </div>
+                )}
               </div>
             </section>
           );
@@ -1033,10 +1067,12 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
       <div className="shrink-0 px-4 py-3 bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] flex items-center gap-2">
         {onPhone && (
           <>
-            <button type="button" onClick={() => onOpenReport(station.id)} className={`flex-1 h-12 ${secondaryBtnCls}`}>
-              <PencilLine className="w-4 h-4 shrink-0" />
-              <span>{lang === 'fi' ? 'Tarkista hinnat' : 'Check prices'}</span>
-            </button>
+            {!station.isEvFeed && (
+              <button type="button" onClick={() => onOpenReport(station.id)} className={`flex-1 h-12 ${secondaryBtnCls}`}>
+                <PencilLine className="w-4 h-4 shrink-0" />
+                <span>{lang === 'fi' ? 'Tarkista hinnat' : 'Check prices'}</span>
+              </button>
+            )}
             <a
               href={wazePrimary ? wazeUrl : nativeMapUrl}
               {...navLinkProps}
@@ -1059,7 +1095,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                   : ' (+5, once a day)'
                 : ''
             }`}
-            className="inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl text-xs font-bold bg-[var(--signal-best-bg)] hover:brightness-110 text-[var(--signal-best)] border border-[var(--signal-best)]/30 transition cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50"
+            className={`${station.isEvFeed ? 'flex-1' : 'shrink-0'} inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl text-xs font-bold bg-[var(--signal-best-bg)] hover:brightness-110 text-[var(--signal-best)] border border-[var(--signal-best)]/30 transition cursor-pointer whitespace-nowrap disabled:opacity-50`}
           >
             <GasPump size={15} weight="duotone" />
             <span>
@@ -1074,7 +1110,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
           </button>
         )}
 
-        {!onPhone && (
+        {!onPhone && !station.isEvFeed && (
         <button
           type="button"
           onClick={() => onOpenReport(station.id)}

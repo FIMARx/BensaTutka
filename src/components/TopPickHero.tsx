@@ -88,6 +88,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
       : t.radarHintWait;
 
   // Plain-English proof of why #1 beat cheaper signs further away
+  const isEv = item.fuelType === 'EV';
   const proofText = beatenCheaper
     ? isFi
       ? `Voittaa halvemman ${formatPriceNum(
@@ -100,16 +101,16 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
       : `Beats cheaper ${formatPriceNum(
           beatenCheaper.station.effectivePrice,
           lang
-        )} € sign at ${getCleanStationTitle(beatenCheaper.station.station)} (${formatKm(
+        )} € ${isEv ? 'charger' : 'sign'} at ${getCleanStationTitle(beatenCheaper.station.station)} (${formatKm(
           beatenCheaper.station.distanceKm,
           lang
-        )}) — saves ${formatEur(beatenCheaper.netSavedByWinnerEur, lang)} after fuel burned.`
+        )}) — saves ${formatEur(beatenCheaper.netSavedByWinnerEur, lang)} after ${isEv ? 'driving cost' : 'fuel burned'}.`
     : isFi
-    ? `Edullisin kokonaishinta lähellä, kun mukana on edestakaisen ajon polttoaine (${formatEur(
+    ? `Edullisin kokonaishinta lähellä, kun mukana on edestakaisen ajon ${isEv ? 'ajokulu' : 'polttoaine'} (${formatEur(
         item.detourFuelCostEur,
         lang
       )}).`
-    : `Lowest total cost nearby, with the fuel for the round trip (${formatEur(
+    : `Lowest total cost nearby, with the ${isEv ? 'driving cost' : 'fuel'} for the round trip (${formatEur(
         item.detourFuelCostEur,
         lang
       )}) included.`;

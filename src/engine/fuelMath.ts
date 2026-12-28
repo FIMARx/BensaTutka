@@ -169,11 +169,27 @@ export function calculateAbcBonusCents(
 export function calculateLoyaltyDiscount(
   brand: StationBrand,
   pumpPrice: number,
-  wallet: LoyaltyWallet
+  wallet: LoyaltyWallet,
+  fuelType?: FuelType
 ): LoyaltyBreakdown {
   let totalCents = 0;
   const labels: string[] = [];
   const includeCashback = wallet.includeCashbackAndPoints !== false;
+
+  if (fuelType === 'EV') {
+    if (includeCashback && brand === 'ABC' && wallet.abcMobileEnabled) {
+      const bonusPct = Math.max(0, Math.min(5, wallet.sBonusPercent)) + (wallet.sMaksutapaetu ? 0.5 : 0);
+      const abcCents = pumpPrice * bonusPct;
+      if (abcCents > 0) {
+        totalCents += abcCents;
+        labels.push(`S-Bonus ${bonusPct.toFixed(1)}% (-${abcCents.toFixed(1)} c/kWh)`);
+      }
+    }
+    return {
+      totalDiscountEurPerLiter: Number((totalCents / 100).toFixed(4)),
+      labels,
+    };
+  }
 
   if (brand === 'St1' && wallet.st1WayEnabled && wallet.st1WayCentsPerLiter > 0) {
     totalCents += wallet.st1WayCentsPerLiter;
@@ -261,7 +277,7 @@ function buildSpatialPriceIndex(stations: Station[], fuelType: FuelType): Spatia
 
   for (const s of stations) {
     const entry = s.prices[fuelType];
-    if (!entry || entry.price <= 0.9 || entry.price >= 3.2 || entry.flags >= 2) continue;
+    if (!entry || entry.price < LOWEST_PRICE[fuelType] || entry.price >= 3.2 || entry.flags >= 2) continue;
     validPrices.push(entry.price);
     const key = cellKey(s.lat, s.lng);
     let bucket = grid.get(key);
@@ -307,6 +323,24 @@ function scoreAntiTrollFromPeers(
 
   const deviationEur = comparedWith === null ? 0 : Number((entry.price - comparedWith).toFixed(3));
   const zScore = Number((deviationEur / mad).toFixed(2));
+
+  // Official live operator tariff feed (Fintraffic Digitraffic AFIR, CC BY 4.0) is always verified
+  if (station.isEvFeed && entry.source === 'station_feed') {
+    return {
+      status: 'verified',
+      score: 98,
+      localMedian: comparedWith ? Number(comparedWith.toFixed(3)) : 0,
+      medianOf,
+      deviationEur,
+      zScore,
+      reasons: [
+        fi
+          ? 'Virallinen Fintraffic Digitraffic -lataushinta (CC BY 4.0).'
+          : 'Official Fintraffic Digitraffic charging tariff (CC BY 4.0).',
+      ],
+    };
+  }
+
   const dropVsPrevious = entry.previousPrice - entry.price;
 
   const num = (value: number, decimals: number) => formatDecimal(value, decimals, lang);
@@ -600,9 +634,9 @@ export function evaluateStations(params: {
     }
 
     const pumpPrice = priceEntry.price;
-    const loyalty = calculateLoyaltyDiscount(station.brand, pumpPrice, wallet);
+    const loyalty = calculateLoyaltyDiscount(station.brand, pumpPrice, wallet, fuelType);
     const effectivePrice = Math.max(
-      0.5,
+      LOWEST_PRICE[fuelType],
       Number((pumpPrice - loyalty.totalDiscountEurPerLiter).toFixed(4))
     );
 

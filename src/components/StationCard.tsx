@@ -252,6 +252,20 @@ export const StationCard: React.FC<StationCardProps> = ({
                     ? ` · ${t.perkShorts.ev_fast}`
                     : ''}
                 </span>
+              ) : station.evMaxKw ? (
+                <span className="text-[var(--text-muted)]">
+                  {[
+                    `DC ${station.evMaxKw} kW`,
+                    station.evConnectors
+                      ? `${station.evConnectors} ${lang === 'fi' ? 'pist.' : 'pts'}`
+                      : null,
+                    station.evAcPriceEur
+                      ? `AC ${formatPriceNum(station.evAcPriceEur, lang)} €`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
               ) : (
                 <span className="text-[var(--text-muted)] bt-hide-easy">
                   {[
