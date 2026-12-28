@@ -148,6 +148,7 @@ import {
   type Language,
 } from './i18n/translations';
 import { BensaTutkaLogo, ChainBadge } from './components/BrandIcons';
+import { FuelIcon } from './components/FuelIcon';
 import { FuelMap, type MapLayerMode } from './components/FuelMap';
 import { PhoneNav } from './components/PhoneNav';
 import { PhoneSheet } from './components/PhoneSheet';
@@ -421,10 +422,20 @@ export function App() {
   const [celebration, setCelebration] = useState<XpCelebrationEvent | null>(null);
 
   const effectiveCar = useMemo<CarProfile>(() => {
-    if (fillScale === 'full') return activeCar;
-    const halfLiters = Math.max(15, Math.round(activeCar.tankLiters / 2));
-    return { ...activeCar, typicalFillLiters: halfLiters };
-  }, [activeCar, fillScale]);
+    const baseCar =
+      fuelType === 'EV' && activeCar.fuelType !== 'EV'
+        ? {
+            ...activeCar,
+            fuelType: 'EV' as const,
+            consumptionPer100km: 18,
+            tankLiters: 75,
+            typicalFillLiters: 50,
+          }
+        : activeCar;
+    if (fillScale === 'full') return baseCar;
+    const halfUnits = Math.max(15, Math.round(baseCar.tankLiters / 2));
+    return { ...baseCar, typicalFillLiters: halfUnits };
+  }, [activeCar, fillScale, fuelType]);
 
   // Accessibility and map preferences (managed in Settings)
   const [easyRead, setEasyRead] = useState<boolean>(() =>
@@ -2082,12 +2093,13 @@ export function App() {
                     aria-pressed={active}
                     className={`relative h-full first:ml-auto last:mr-auto ${
                       compactTabs ? 'px-2 lg:px-2.5' : 'px-2.5 lg:px-3.5'
-                    } inline-flex items-center shrink-0 whitespace-nowrap text-[13px] transition-colors cursor-pointer ${
+                    } inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap text-[13px] transition-colors cursor-pointer ${
                       active
                         ? 'font-semibold text-[var(--text-primary)]'
                         : 'font-medium text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                     }`}
                   >
+                    <FuelIcon fuel={f} active={active} className="w-3.5 h-3.5 shrink-0" />
                     <span>{fuelShortLabel(f, lang)}</span>
                     {active && (
                       <span
@@ -2462,11 +2474,14 @@ export function App() {
                         }`}
                       >
                         <span>
-                          {experienceMode === 'simple' && fillScale === 'full' && pureWalletMath
-                            ? `${effectiveCar.typicalFillLiters} L`
-                            : `${effectiveCar.typicalFillLiters} L · ${
-                                pureWalletMath ? '€' : lang === 'fi' ? '+Aika' : '+Time'
-                              }`}
+                          {(() => {
+                            const unit = fuelType === 'EV' ? 'kWh' : 'L';
+                            return experienceMode === 'simple' && fillScale === 'full' && pureWalletMath
+                              ? `${effectiveCar.typicalFillLiters} ${unit}`
+                              : `${effectiveCar.typicalFillLiters} ${unit} · ${
+                                  pureWalletMath ? '€' : lang === 'fi' ? '+Aika' : '+Time'
+                                }`;
+                          })()}
                         </span>
                         <CaretRight
                           size={12}
@@ -2482,15 +2497,41 @@ export function App() {
                       <div className="px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-medium text-[var(--text-secondary)]">
-                            {lang === 'fi' ? 'Tankkausmäärä' : 'Fill size'}
+                            {fuelType === 'EV'
+                              ? lang === 'fi'
+                                ? 'Latausmäärä'
+                                : 'Charge size'
+                              : lang === 'fi'
+                              ? 'Tankkausmäärä'
+                              : 'Fill size'}
                           </span>
                           <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-                            {(
-                              [
-                                { id: 'full', label: lang === 'fi' ? `Täysi (${activeCar.typicalFillLiters} L)` : `Full (${activeCar.typicalFillLiters} L)` },
-                                { id: 'half', label: lang === 'fi' ? `Puoli (${Math.max(10, Math.round(activeCar.typicalFillLiters / 2))} L)` : `Half (${Math.max(10, Math.round(activeCar.typicalFillLiters / 2))} L)` },
-                              ] as const
-                            ).map((opt) => (
+                            {(() => {
+                              const unit = fuelType === 'EV' ? 'kWh' : 'L';
+                              const fullAmt =
+                                fuelType === 'EV' && activeCar.fuelType !== 'EV'
+                                  ? 50
+                                  : activeCar.typicalFillLiters;
+                              const halfAmt = Math.max(10, Math.round(fullAmt / 2));
+                              return (
+                                [
+                                  {
+                                    id: 'full',
+                                    label:
+                                      lang === 'fi'
+                                        ? `Täysi (${fullAmt} ${unit})`
+                                        : `Full (${fullAmt} ${unit})`,
+                                  },
+                                  {
+                                    id: 'half',
+                                    label:
+                                      lang === 'fi'
+                                        ? `Puoli (${halfAmt} ${unit})`
+                                        : `Half (${halfAmt} ${unit})`,
+                                  },
+                                ] as const
+                              );
+                            })().map((opt) => (
                               <button
                                 key={opt.id}
                                 type="button"

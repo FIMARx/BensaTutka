@@ -12,6 +12,7 @@ import {
   type Station,
 } from '../types/fuel';
 import { ChainBadge } from './BrandIcons';
+import { FuelIcon } from './FuelIcon';
 
 interface FuelTabsProps {
   fuelType: FuelType;
@@ -53,7 +54,7 @@ export const FuelTabs: React.FC<FuelTabsProps> = ({
             type="button"
             onClick={() => onChange(fuel)}
             aria-pressed={isActive}
-            className={`relative h-11 text-[13px] whitespace-nowrap cursor-pointer ${
+            className={`relative h-11 inline-flex items-center justify-center gap-1 text-[13px] whitespace-nowrap cursor-pointer ${
               many ? 'px-3 shrink-0' : 'px-1'
             } ${
               isActive
@@ -61,7 +62,8 @@ export const FuelTabs: React.FC<FuelTabsProps> = ({
                 : 'font-medium text-[var(--text-secondary)]'
             }`}
           >
-            {fuelShortLabel(fuel, lang)}
+            <FuelIcon fuel={fuel} active={isActive} className="hidden min-[360px]:inline-block w-3 h-3 shrink-0" />
+            <span>{fuelShortLabel(fuel, lang)}</span>
             {isActive && (
               <span
                 aria-hidden="true"
