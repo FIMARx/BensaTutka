@@ -662,7 +662,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ).map(({ id, label, Icon }) => (
               <label
                 key={id}
-                className={`flex items-center justify-center gap-1.5 h-9 px-1.5 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
+                className={`relative flex items-center justify-center gap-1.5 h-9 px-1.5 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
                   theme === id ? SEG_ACTIVE : SEG_IDLE
                 }`}
               >

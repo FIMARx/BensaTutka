@@ -405,6 +405,30 @@ async function fetchDrivingWeather(request: Request, ctx: ExecutionContext): Pro
 
 const LITERS_PER_BARREL = 158.987;
 
+interface ElectricityHour {
+  hour: number;
+  centsKwh: number;
+  isNow: boolean;
+}
+
+interface ElectricitySnapshot {
+  nowCentsKwh: number;
+  todayAvgCentsKwh: number;
+  todayMinCentsKwh: number;
+  todayMaxCentsKwh: number;
+  cheapestUpcoming: { hour: string; centsKwh: number } | null;
+  hourly: ElectricityHour[];
+}
+
+function helsinkiParts(ms: number): { dateKey: string; hour: number } {
+  const d = new Date(ms);
+  const dateKey = d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Helsinki' });
+  const hour = Number(
+    d.toLocaleString('en-GB', { timeZone: 'Europe/Helsinki', hour: '2-digit', hour12: false })
+  );
+  return { dateKey, hour: Number.isFinite(hour) ? hour % 24 : 0 };
+}
+
 async function fetchMarketSnapshot(request: Request, ctx: ExecutionContext): Promise<Response> {
   const cache = caches.default;
   const cacheKey = new Request(new URL('/api/market', request.url).toString(), { method: 'GET' });
@@ -414,14 +438,18 @@ async function fetchMarketSnapshot(request: Request, ctx: ExecutionContext): Pro
   let sekPerEur = 11.35;
   let usdPerEur = 1.07;
   let brentSeries: Array<{ date: string; usdBbl: number; eurLiter: number }> = [];
+  let electricity: ElectricitySnapshot | null = null;
 
   try {
-    const [fxRes, oilRes] = await Promise.all([
+    const [fxRes, oilRes, elecRes] = await Promise.all([
       fetchWithTimeout('https://api.frankfurter.app/latest?from=EUR&to=SEK,USD', {
         headers: { 'User-Agent': 'BensaTutka/1.0 (+https://bensatutka.fi)' },
       }).catch(() => null),
       fetchWithTimeout('https://query1.finance.yahoo.com/v8/finance/chart/BZ=F?range=1mo&interval=1d', {
         headers: { 'User-Agent': 'Mozilla/5.0 BensaTutka/1.0' },
+      }).catch(() => null),
+      fetchWithTimeout('https://api.porssisahko.net/v2/latest-prices.json', {
+        headers: { 'User-Agent': 'BensaTutka/1.0 (+https://bensatutka.fi)' },
       }).catch(() => null),
     ]);
 
@@ -461,6 +489,78 @@ async function fetchMarketSnapshot(request: Request, ctx: ExecutionContext): Pro
         });
       }
     }
+
+    if (elecRes?.ok) {
+      const elecData = (await elecRes.json()) as {
+        prices?: Array<{ price?: number; startDate?: string; endDate?: string }>;
+      };
+      const slots = (elecData.prices ?? [])
+        .map((p) => ({
+          price: Number(p.price),
+          startMs: Date.parse(String(p.startDate ?? '')),
+          endMs: Date.parse(String(p.endDate ?? '')),
+        }))
+        .filter((s) => Number.isFinite(s.price) && Number.isFinite(s.startMs) && Number.isFinite(s.endMs));
+
+      if (slots.length > 0) {
+        const nowMs = Date.now();
+        const nowFi = helsinkiParts(nowMs);
+        const nowSlot =
+          slots.find((s) => s.startMs <= nowMs && nowMs < s.endMs) ??
+          slots.reduce((best, s) =>
+            Math.abs(s.startMs - nowMs) < Math.abs(best.startMs - nowMs) ? s : best
+          );
+
+        const hourBuckets = new Map<number, number[]>();
+        const upcomingBuckets = new Map<string, { label: string; vals: number[] }>();
+
+        for (const s of slots) {
+          const hp = helsinkiParts(s.startMs);
+          if (hp.dateKey === nowFi.dateKey) {
+            const arr = hourBuckets.get(hp.hour) ?? [];
+            arr.push(s.price);
+            hourBuckets.set(hp.hour, arr);
+          }
+          if (s.startMs >= nowMs && s.startMs <= nowMs + 20 * 3_600_000) {
+            const key = `${hp.dateKey}-${hp.hour}`;
+            const b = upcomingBuckets.get(key) ?? {
+              label: `${String(hp.hour).padStart(2, '0')}:00`,
+              vals: [],
+            };
+            b.vals.push(s.price);
+            upcomingBuckets.set(key, b);
+          }
+        }
+
+        const hourly: ElectricityHour[] = Array.from(hourBuckets.entries())
+          .sort((a, b) => a[0] - b[0])
+          .map(([hour, vals]) => ({
+            hour,
+            centsKwh: Number((vals.reduce((acc, v) => acc + v, 0) / vals.length).toFixed(2)),
+            isNow: hour === nowFi.hour,
+          }));
+
+        let cheapestUpcoming: { hour: string; centsKwh: number } | null = null;
+        for (const b of upcomingBuckets.values()) {
+          const avg = Number((b.vals.reduce((acc, v) => acc + v, 0) / b.vals.length).toFixed(2));
+          if (!cheapestUpcoming || avg < cheapestUpcoming.centsKwh) {
+            cheapestUpcoming = { hour: b.label, centsKwh: avg };
+          }
+        }
+
+        const todayVals = hourly.length > 0 ? hourly.map((h) => h.centsKwh) : [nowSlot.price];
+        electricity = {
+          nowCentsKwh: Number(nowSlot.price.toFixed(2)),
+          todayAvgCentsKwh: Number(
+            (todayVals.reduce((acc, v) => acc + v, 0) / todayVals.length).toFixed(2)
+          ),
+          todayMinCentsKwh: Number(Math.min(...todayVals).toFixed(2)),
+          todayMaxCentsKwh: Number(Math.max(...todayVals).toFixed(2)),
+          cheapestUpcoming,
+          hourly,
+        };
+      }
+    }
   } catch {
     // Graceful fallback handled below
   }
@@ -482,16 +582,17 @@ async function fetchMarketSnapshot(request: Request, ctx: ExecutionContext): Pro
       brentEurPerLiter: last?.eurLiter ?? null,
       brentChangePct30d,
       brentSeries,
+      electricity,
     }),
     {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'public, max-age=3600, s-maxage=21600',
+        'Cache-Control': 'public, max-age=300, s-maxage=900',
       },
     }
   );
-  if (brentSeries.length > 0) {
+  if (brentSeries.length > 0 || electricity !== null) {
     ctx.waitUntil(cache.put(cacheKey, response.clone()));
   }
   return response;

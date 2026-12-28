@@ -65,6 +65,15 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
   const resolvedMode: AuthPanelMode =
     initialMode ?? (reason === 'recovery' ? 'recovery' : 'signin');
 
+  const handleBodyFocus = (e: React.FocusEvent<HTMLDivElement>) => {
+    const target = e.target;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+      window.setTimeout(() => {
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }, 150);
+    }
+  };
+
   return (
     <dialog
       ref={dialogRef}
@@ -72,7 +81,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
       aria-labelledby="auth-dialog-title"
       {...({ closedby: 'any' } as Record<string, string>)}
     >
-      <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-[var(--border-subtle)]">
+      <div className="shrink-0 flex items-start justify-between gap-3 px-4 py-3 border-b border-[var(--border-subtle)]">
         <div className="min-w-0">
           {reason !== 'recovery' && (
             <div className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--signal-best)]">
@@ -83,19 +92,24 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
           <h1 id="auth-dialog-title" className="text-base font-bold text-[var(--text-primary)] mt-0.5">
             {title}
           </h1>
-          <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-snug">{subtitle}</p>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-snug [@media(max-height:520px)]:hidden">
+            {subtitle}
+          </p>
         </div>
         <button
           type="button"
           onClick={() => dialogRef.current?.close()}
           aria-label={fi ? 'Sulje' : 'Close'}
-          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+          className="min-w-[44px] min-h-[44px] -mr-2 -mt-1 rounded-lg inline-flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
         >
-          <X size={16} weight="bold" />
+          <X size={18} weight="bold" />
         </button>
       </div>
 
-      <div className="p-4">
+      <div
+        onFocusCapture={handleBodyFocus}
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 pb-8"
+      >
         {open && (
           <AuthFormPanel
             key={`${reason}-${resolvedMode}`}

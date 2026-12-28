@@ -4,6 +4,21 @@ export interface BrentPoint {
   eurLiter: number;
 }
 
+export interface ElectricityHour {
+  hour: number;
+  centsKwh: number;
+  isNow: boolean;
+}
+
+export interface ElectricitySnapshot {
+  nowCentsKwh: number;
+  todayAvgCentsKwh: number;
+  todayMinCentsKwh: number;
+  todayMaxCentsKwh: number;
+  cheapestUpcoming: { hour: string; centsKwh: number } | null;
+  hourly: ElectricityHour[];
+}
+
 export interface MarketSnapshot {
   fetchedAt: string;
   sekPerEur: number;
@@ -12,13 +27,14 @@ export interface MarketSnapshot {
   brentEurPerLiter: number | null;
   brentChangePct30d: number | null;
   brentSeries: BrentPoint[];
+  electricity: ElectricitySnapshot | null;
 }
 
 const FALLBACK_SEK_PER_EUR = 11.35;
 let cached: MarketSnapshot | null = null;
 let inflight: Promise<MarketSnapshot | null> | null = null;
 
-/** Fetches edge-cached Brent crude oil (30d) + live ECB EUR/SEK rate from /api/market. */
+/** Fetches edge-cached Brent crude oil (30d), live ECB EUR/SEK rate, and Finnish spot electricity from /api/market. */
 export async function fetchMarketSnapshot(): Promise<MarketSnapshot | null> {
   if (cached) return cached;
   if (inflight) return inflight;
@@ -30,6 +46,27 @@ export async function fetchMarketSnapshot(): Promise<MarketSnapshot | null> {
       if (!res.ok) return null;
       const data = (await res.json()) as Partial<MarketSnapshot> & { ok?: boolean };
       if (!data?.ok) return null;
+      const rawElec = data.electricity;
+      const electricity: ElectricitySnapshot | null =
+        rawElec && typeof rawElec.nowCentsKwh === 'number' && Number.isFinite(rawElec.nowCentsKwh)
+          ? {
+              nowCentsKwh: rawElec.nowCentsKwh,
+              todayAvgCentsKwh:
+                typeof rawElec.todayAvgCentsKwh === 'number'
+                  ? rawElec.todayAvgCentsKwh
+                  : rawElec.nowCentsKwh,
+              todayMinCentsKwh:
+                typeof rawElec.todayMinCentsKwh === 'number'
+                  ? rawElec.todayMinCentsKwh
+                  : rawElec.nowCentsKwh,
+              todayMaxCentsKwh:
+                typeof rawElec.todayMaxCentsKwh === 'number'
+                  ? rawElec.todayMaxCentsKwh
+                  : rawElec.nowCentsKwh,
+              cheapestUpcoming: rawElec.cheapestUpcoming ?? null,
+              hourly: Array.isArray(rawElec.hourly) ? rawElec.hourly : [],
+            }
+          : null;
       const snap: MarketSnapshot = {
         fetchedAt: typeof data.fetchedAt === 'string' ? data.fetchedAt : new Date().toISOString(),
         sekPerEur:
@@ -45,6 +82,7 @@ export async function fetchMarketSnapshot(): Promise<MarketSnapshot | null> {
         brentChangePct30d:
           typeof data.brentChangePct30d === 'number' ? data.brentChangePct30d : null,
         brentSeries: Array.isArray(data.brentSeries) ? data.brentSeries : [],
+        electricity,
       };
       cached = snap;
       return snap;

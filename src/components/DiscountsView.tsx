@@ -737,29 +737,29 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                     = -{formatDecimal(abcBreakdown.totalCents, 1, lang)} {centsUnit}
                   </span>
                 </div>
-                <div className="grid grid-cols-5 p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+                <div
+                  role="radiogroup"
+                  aria-label={fi ? 'Bonustaso (snt/L)' : 'Bonus tier (c/L)'}
+                  className="grid grid-cols-5 p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
+                >
                   {[1, 2, 3, 4, 5].map((pct) => (
-                    <label
+                    <button
                       key={pct}
-                      className={`flex flex-col items-center justify-center h-10 rounded-md cursor-pointer transition-colors ${
+                      type="button"
+                      role="radio"
+                      aria-checked={wallet.sBonusPercent === pct}
+                      onClick={() => onChangeWallet({ ...wallet, sBonusPercent: pct })}
+                      className={`flex flex-col items-center justify-center min-h-[44px] rounded-md cursor-pointer transition-colors ${
                         wallet.sBonusPercent === pct
                           ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-sm)]'
                           : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      <input
-                        type="radio"
-                        name="sBonusPercent"
-                        value={pct}
-                        checked={wallet.sBonusPercent === pct}
-                        onChange={() => onChangeWallet({ ...wallet, sBonusPercent: pct })}
-                        className="visually-hidden"
-                      />
                       <span className="text-xs font-bold font-telemetry leading-none">{pct}%</span>
                       <span className="text-[12px] text-[var(--text-muted)] font-telemetry mt-0.5 leading-none">
                         {pct} {fi ? 'snt' : 'c'}
                       </span>
-                    </label>
+                    </button>
                   ))}
                 </div>
               </fieldset>

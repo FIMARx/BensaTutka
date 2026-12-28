@@ -1424,6 +1424,120 @@ export const RadarView: React.FC<RadarViewProps> = ({
           })()}
         </section>
       )}
+
+      {/* Section 6: Live Finnish Spot Electricity (Pörssisähkö, incl. 25.5% VAT) */}
+      {market?.electricity && (
+        <section className="px-4 py-4 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold text-[var(--text-primary)]">
+                {isFi ? 'Pörssisähkö nyt (Suomi)' : 'Spot electricity now (Finland)'}
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                {isFi
+                  ? 'Sisältää ALV 25,5 % · vertailu sähköauton kotilataukseen'
+                  : 'Incl. 25.5% VAT · EV home charging cost benchmark'}
+              </p>
+            </div>
+            <span
+              className={`shrink-0 px-2 py-0.5 rounded-full font-telemetry text-xs font-bold ${
+                market.electricity.nowCentsKwh <= 6
+                  ? 'bg-[var(--signal-best-faint)] text-[var(--signal-best)]'
+                  : market.electricity.nowCentsKwh >= 15
+                  ? 'bg-[var(--signal-danger-bg)] text-[var(--signal-danger)]'
+                  : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)]'
+              }`}
+            >
+              {formatDecimal(market.electricity.nowCentsKwh, 2, lang)}{' '}
+              {isFi ? 'snt/kWh' : 'c/kWh'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center">
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">
+                {isFi ? 'Nyt' : 'Now'}
+              </div>
+              <div className="font-telemetry text-sm font-bold text-[var(--accent-text)]">
+                {formatDecimal(market.electricity.nowCentsKwh, 2, lang)} {isFi ? 'snt' : 'c'}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">
+                {isFi ? 'Tänään ka.' : 'Today avg'}
+              </div>
+              <div className="font-telemetry text-sm font-bold text-[var(--text-primary)]">
+                {formatDecimal(market.electricity.todayAvgCentsKwh, 2, lang)} {isFi ? 'snt' : 'c'}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">
+                {isFi ? 'EV 100 km*' : 'EV 100 km*'}
+              </div>
+              <div className="font-telemetry text-sm font-bold text-[var(--signal-best)]">
+                {formatDecimal(Math.max(0, (market.electricity.nowCentsKwh / 100) * 18), 2, lang)} €
+              </div>
+            </div>
+          </div>
+
+          {market.electricity.hourly.length >= 6 && (() => {
+            const hrs = market.electricity.hourly;
+            const maxVal = Math.max(4, ...hrs.map((h) => h.centsKwh));
+            const minVal = Math.min(0, ...hrs.map((h) => h.centsKwh));
+            const span = Math.max(1, maxVal - minVal);
+            const w = 280;
+            const h = 54;
+            const barW = w / hrs.length;
+            return (
+              <div className="p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
+                <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-14 overflow-visible" aria-hidden="true">
+                  {hrs.map((pt, i) => {
+                    const normalized = Math.max(0.06, (pt.centsKwh - minVal) / span);
+                    const bh = Math.max(3, normalized * (h - 6));
+                    const x = i * barW + 1;
+                    const y = h - bh;
+                    const fill = pt.isNow
+                      ? '#FF6B1A'
+                      : pt.centsKwh <= 5
+                      ? '#10B981'
+                      : pt.centsKwh >= 15
+                      ? '#EF4444'
+                      : '#38BDF8';
+                    return (
+                      <rect
+                        key={pt.hour}
+                        x={x.toFixed(1)}
+                        y={y.toFixed(1)}
+                        width={Math.max(2, barW - 2).toFixed(1)}
+                        height={bh.toFixed(1)}
+                        rx="1.5"
+                        fill={fill}
+                        opacity={pt.isNow ? 1 : 0.78}
+                      />
+                    );
+                  })}
+                </svg>
+                <div className="flex items-center justify-between gap-2 font-telemetry text-xs text-[var(--text-muted)]">
+                  <span>00:00</span>
+                  <span>
+                    {formatDecimal(market.electricity.todayMinCentsKwh, 1, lang)}–
+                    {formatDecimal(market.electricity.todayMaxCentsKwh, 1, lang)}{' '}
+                    {isFi ? 'snt' : 'c'}
+                  </span>
+                  <span>23:00</span>
+                </div>
+                {market.electricity.cheapestUpcoming && (
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    {isFi
+                      ? `Edullisin lataustunti: klo ${market.electricity.cheapestUpcoming.hour} (${formatDecimal(market.electricity.cheapestUpcoming.centsKwh, 2, lang)} snt/kWh) · *pelkkä energia (18 kWh/100 km)`
+                      : `Cheapest charging hour: ${market.electricity.cheapestUpcoming.hour} (${formatDecimal(market.electricity.cheapestUpcoming.centsKwh, 2, lang)} c/kWh) · *energy only (18 kWh/100 km)`}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+        </section>
+      )}
     </div>
   );
 };

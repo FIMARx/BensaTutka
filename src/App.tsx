@@ -316,7 +316,7 @@ export function App() {
   const [stationStop, setStationStop] = useState<SheetStop>('half');
   const savedLocation = useMemo(
     () =>
-      localStore.read<{ lat: number; lng: number; place?: ResolvedPlace } | null>(
+      localStore.read<{ lat: number; lng: number; place?: ResolvedPlace; manual?: boolean } | null>(
         STORAGE_KEYS.lastLocation,
         null
       ),
@@ -1089,6 +1089,7 @@ export function App() {
       }
       if (savedLocation) {
         void ensureLocalStationsNear(savedLocation.lat, savedLocation.lng);
+        return;
       }
       const approx = await fetchApproximateFinlandLocation();
       if (cancelled) return;
@@ -1105,7 +1106,7 @@ export function App() {
           setFocusTarget({ lat: approx.lat, lng: approx.lng, zoom: 11.6, ts: Date.now() });
         }
         void ensureLocalStationsNear(approx.lat, approx.lng);
-      } else if (!savedLocation) {
+      } else {
         setLocationMode('fallback');
       }
     })();
@@ -1126,13 +1127,54 @@ export function App() {
     return haversineKm(activeOrigin.lat, activeOrigin.lng, mapViewCenter.lat, mapViewCenter.lng) > 6;
   }, [mapViewCenter, activeOrigin, activeRoute]);
 
+  const mapPanSaveTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (mapPanSaveTimerRef.current !== null) {
+        window.clearTimeout(mapPanSaveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleMapViewportMoved = useCallback((center: { lat: number; lng: number }) => {
+    setMapViewCenter(center);
+    if (mapPanSaveTimerRef.current !== null) {
+      window.clearTimeout(mapPanSaveTimerRef.current);
+    }
+    mapPanSaveTimerRef.current = window.setTimeout(() => {
+      const prev = localStore.read<{ lat: number; lng: number; place?: ResolvedPlace } | null>(
+        STORAGE_KEYS.lastLocation,
+        null
+      );
+      const keepPlace =
+        prev?.place && haversineKm(prev.lat, prev.lng, center.lat, center.lng) < 4
+          ? prev.place
+          : undefined;
+      localStore.write(STORAGE_KEYS.lastLocation, {
+        lat: Number(center.lat.toFixed(5)),
+        lng: Number(center.lng.toFixed(5)),
+        ...(keepPlace ? { place: keepPlace } : {}),
+        manual: true,
+      });
+    }, 500);
+  }, []);
+
   const handleSearchThisArea = async () => {
     if (!mapViewCenter) return;
     const center = mapViewCenter;
     viewTakenRef.current = true;
     setSearchAreaOverride(center);
+    setUserLocation(center);
     setSearchQuery('');
     const place = await reverseGeocodeFinland(center.lat, center.lng);
+    setLocationPlace(place);
+    localStore.write(STORAGE_KEYS.lastLocation, {
+      lat: Number(center.lat.toFixed(5)),
+      lng: Number(center.lng.toFixed(5)),
+      place,
+      manual: true,
+    });
+    void ensureLocalStationsNear(center.lat, center.lng);
     say(`Asemat alueella: ${place.label}`, `Showing stations near ${place.label}`);
   };
 
@@ -1141,9 +1183,21 @@ export function App() {
     viewTakenRef.current = true;
     go({ tab: 'map', stationId: null });
     setSheetStop((stop) => (stop === 'full' ? 'half' : stop));
-    setSearchAreaOverride({ lat: place.lat, lng: place.lng });
+    const coords = { lat: place.lat, lng: place.lng };
+    const resolved: ResolvedPlace = { label: place.name, city: place.name };
+    setSearchAreaOverride(coords);
+    setUserLocation(coords);
+    setLocationPlace(resolved);
+    setLocationMode((prev) => (prev === 'gps' ? 'gps' : 'approx'));
+    localStore.write(STORAGE_KEYS.lastLocation, {
+      lat: place.lat,
+      lng: place.lng,
+      place: resolved,
+      manual: true,
+    });
     setSearchQuery('');
     setFocusTarget({ lat: place.lat, lng: place.lng, zoom: 12.2, ts: Date.now() });
+    void ensureLocalStationsNear(place.lat, place.lng);
   };
 
   const handlePhoneTab = (id: ActiveTab) => {
@@ -3347,7 +3401,7 @@ export function App() {
             mapLayerMode={mapLayerMode}
             onChangeMapLayerMode={setMapLayerMode}
             onRequestGps={handleRequestGps}
-            onMapViewportMoved={setMapViewCenter}
+            onMapViewportMoved={handleMapViewportMoved}
             hideSuspiciousPrices={hideSuspectedTrolls}
             cover={cover}
             lang={lang}
