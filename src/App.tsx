@@ -372,8 +372,22 @@ export function App() {
 
   // Auto-switch to EV when opening a shared /asema/ev-... link or Lounge EV attachment
   useEffect(() => {
-    if (selectedStationId?.startsWith('ev-') && fuelType !== 'EV') setFuelType('EV');
-  }, [selectedStationId, fuelType]);
+    if (selectedStationId?.startsWith('ev-')) setFuelType('EV');
+  }, [selectedStationId]);
+
+  const handleSelectFuelType = useCallback(
+    (next: FuelType) => {
+      if (
+        selectedStationId &&
+        ((next !== 'EV' && selectedStationId.startsWith('ev-')) ||
+          (next === 'EV' && !selectedStationId.startsWith('ev-')))
+      ) {
+        go({ stationId: null });
+      }
+      setFuelType(next);
+    },
+    [selectedStationId, go]
+  );
 
   // Lazy-load 1,300+ official Finnish DC fast EV chargers & live €/kWh tariffs only when in EV mode
   useEffect(() => {
@@ -2117,7 +2131,7 @@ export function App() {
                   <button
                     key={f}
                     type="button"
-                    onClick={() => setFuelType(f)}
+                    onClick={() => handleSelectFuelType(f)}
                     aria-pressed={active}
                     className={`relative h-full first:ml-auto last:mr-auto ${
                       compactTabs ? 'px-2 lg:px-2.5' : 'px-2.5 lg:px-3.5'
@@ -2382,7 +2396,7 @@ export function App() {
               fuelType={fuelType}
               showExtraFuels={showExtraFuels}
               lang={lang}
-              onChange={setFuelType}
+              onChange={handleSelectFuelType}
               className="shrink-0 border-b border-[var(--border-subtle)]"
             />
           )}
@@ -3355,7 +3369,7 @@ export function App() {
                   fuelType,
                   allEvaluated,
                   lang,
-                  onChangeFuelType: setFuelType,
+                  onChangeFuelType: handleSelectFuelType,
                   onSelectStation: showStationOnMap,
                   onOpenReport: openReportFlow,
                   onBack: () => openTab('map'),
@@ -3713,7 +3727,7 @@ export function App() {
                 onToggleFavorite: handleToggleFavorite,
                 onShareDeal: (st) => void handleShareDeal(st),
                 onQuickLogFillUp: handleQuickLogFillUp,
-                onSelectFuelType: setFuelType,
+                onSelectFuelType: handleSelectFuelType,
                 onToggleStationPerk: handleToggleStationPerk,
                 onOpenReport: openReportFlow,
                 onSuggestStation: (id) => setSuggestStationId(id),
@@ -3739,7 +3753,7 @@ export function App() {
                 fuelType={fuelType}
                 showExtraFuels={showExtraFuels}
                 lang={lang}
-                onChange={setFuelType}
+                onChange={handleSelectFuelType}
                 className="mt-1.5 rounded-xl overflow-hidden border border-[var(--border-strong)] shadow-[var(--shadow-md)]"
               />
             )}
