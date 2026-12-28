@@ -292,6 +292,7 @@ export function App() {
   /** null until the file with the stations has arrived */
   const { value: allStations, problem: stationsProblem } = useLoadable(stationList);
   const [evChargerStations, setEvChargerStations] = useState<Station[]>([]);
+  const [evChargersLoaded, setEvChargersLoaded] = useState(false);
 
   const { place, go } = useAppPlace();
   const { tab: activeTab, stationId: selectedStationId, driverHandle, townSlug } = place;
@@ -348,7 +349,12 @@ export function App() {
     [cars, garage.activeCarId]
   );
 
-  const [fuelType, setFuelType] = useState<FuelType>(activeCar.fuelType);
+  const [fuelType, setFuelType] = useState<FuelType>(
+    () => linkedFuel ?? (placeStore.getPlace().stationId?.startsWith('ev-') ? 'EV' : activeCar.fuelType)
+  );
+  const manualFuelRef = useRef(
+    Boolean(linkedFuel || placeStore.getPlace().stationId?.startsWith('ev-'))
+  );
   const [showExtraFuels, setShowExtraFuels] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('bt:extraFuels') === '1';
@@ -367,16 +373,22 @@ export function App() {
       setFuelType((cur) => (EXTRA_FUELS.includes(cur) && cur !== 'EV' ? '95E10' : cur));
     }
   }, []);
-  // The fuel follows the car, also when the garage arrives from the account a moment later
-  useEffect(() => setFuelType(activeCar.fuelType), [activeCar.id, activeCar.fuelType]);
+  // Follow the active car unless the driver opened a ?fuel=/ev- link or picked a fuel manually
+  useEffect(() => {
+    if (!manualFuelRef.current) setFuelType(activeCar.fuelType);
+  }, [activeCar.id, activeCar.fuelType]);
 
   // Auto-switch to EV when opening a shared /asema/ev-... link or Lounge EV attachment
   useEffect(() => {
-    if (selectedStationId?.startsWith('ev-')) setFuelType('EV');
+    if (selectedStationId?.startsWith('ev-')) {
+      manualFuelRef.current = true;
+      setFuelType('EV');
+    }
   }, [selectedStationId]);
 
   const handleSelectFuelType = useCallback(
     (next: FuelType) => {
+      manualFuelRef.current = true;
       if (
         selectedStationId &&
         ((next !== 'EV' && selectedStationId.startsWith('ev-')) ||
@@ -398,7 +410,10 @@ export function App() {
       .then((rows) => {
         if (!cancelled && rows.length > 0) setEvChargerStations(rows);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setEvChargersLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -567,10 +582,6 @@ export function App() {
         : 'BensaTutka — Smart Fuel Radar for Finland';
   }, [easyRead, lang]);
 
-  useEffect(() => {
-    if (linkedFuel) setFuelType(linkedFuel);
-  }, []);
-
   // Opened from the /ilmoita PWA home-screen quick-report shortcut
   const handledQuickReportRef = useRef(false);
   useEffect(() => {
@@ -583,14 +594,19 @@ export function App() {
     }
   }, [atStationResult?.stationId]);
 
-  // The app was opened with a link to a station
+  // The app was opened with a link to a station (waits for EV chargers on /asema/ev-... links)
   const linkIsReadRef = useRef(false);
   useEffect(() => {
     if (!allStations || linkIsReadRef.current) return;
-    linkIsReadRef.current = true;
     const { stationId } = placeStore.getPlace();
-    if (!stationId) return;
-    const station = allStations.find((s) => s.id === stationId);
+    if (!stationId) {
+      linkIsReadRef.current = true;
+      return;
+    }
+    const isEvLink = stationId.startsWith('ev-');
+    if (isEvLink && !evChargersLoaded) return;
+    linkIsReadRef.current = true;
+    const station = (isEvLink ? evChargerStations : allStations).find((s) => s.id === stationId);
     if (!station) {
       placeStore.go({ stationId: null });
       say('Asemaa ei löytynyt. Se on voitu poistaa.', 'This station was not found. It may have been removed.');
@@ -598,7 +614,7 @@ export function App() {
     }
     viewTakenRef.current = true;
     setFocusTarget({ lat: station.lat, lng: station.lng, zoom: 16.2, preserveCloserZoom: true, ts: Date.now() });
-  }, [allStations, say]);
+  }, [allStations, evChargerStations, evChargersLoaded, say]);
 
   const loadLeaderboard = useCallback(async () => setLeaderboard(await fetchLeaderboard()), []);
   const loadMayors = useCallback(async () => {
@@ -1288,6 +1304,7 @@ export function App() {
   const handleSelectCar = (id: string) => {
     const car = cars.find((c) => c.id === id);
     if (!car) return;
+    manualFuelRef.current = false;
     updateGarage({ activeCarId: id });
     setFuelType(car.fuelType);
     showToast(`${carTitle(car, lang)} · ${FUEL_LABELS[car.fuelType].short}`);

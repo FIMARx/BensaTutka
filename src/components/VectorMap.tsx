@@ -442,6 +442,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
    * Hidden automatically when an active highway route is displayed.
    */
   const syncClusterLayers = useCallback((map: maplibregl.Map) => {
+    if (mapRef.current !== map) return;
     const routeActive = Boolean(activeRouteRef.current);
     const geojson = routeActive
       ? { type: 'FeatureCollection' as const, features: [] }
@@ -449,7 +450,11 @@ export const VectorMap: React.FC<VectorMapProps> = ({
 
     const existing = map.getSource(CLUSTER_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
     if (existing) {
-      existing.setData(geojson);
+      try {
+        existing.setData(geojson);
+      } catch {
+        // Map style/worker tore down mid-update
+      }
       return;
     }
 
@@ -731,7 +736,11 @@ export const VectorMap: React.FC<VectorMapProps> = ({
       const sig = `${selectedId}:${geojson.features.length}:${isFallback ? 'fb' : 'real'}:${is3DRef.current ? '3d' : '2d'}`;
       if (force || sig !== lastHighlightSigRef.current) {
         lastHighlightSigRef.current = sig;
-        source.setData(geojson);
+        try {
+          if (mapRef.current === map) source.setData(geojson);
+        } catch {
+          // Map tore down mid-update
+        }
       }
     },
     [ensureSelectedBuildingLayers]
@@ -851,6 +860,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
       return;
     }
 
+    let alive = true;
     mapRef.current = map;
     // The start place belongs into the middle of what can be seen, not of the whole map
     if (isCovered(coverRef.current)) map.setPadding(coverRef.current);
@@ -913,6 +923,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     // Not 'load': that waits for every visible tile, so a single hung request would hold back
     // stations, prices and routes for good.
     map.on('style.load', () => {
+      if (!alive || mapRef.current !== map) return;
       styleReadyRef.current = true;
       lastHighlightSigRef.current = '';
       if (layerModeRef.current === 'standard') {
@@ -926,6 +937,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     });
 
     map.on('moveend', () => {
+      if (!alive || mapRef.current !== map) return;
       syncViewportMarkers();
       syncSelectedBuildingHighlight(map);
       const c = map.getCenter();
@@ -934,27 +946,35 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     });
 
     map.on('sourcedata', (e) => {
-      if (e.sourceId !== 'openmaptiles' || !selectedIdRef.current) return;
+      if (!alive || e.sourceId !== 'openmaptiles' || !selectedIdRef.current) return;
       if (buildingRafRef.current !== null) return;
       buildingRafRef.current = window.requestAnimationFrame(() => {
         buildingRafRef.current = null;
+        if (!alive || mapRef.current !== map) return;
         syncSelectedBuildingHighlight(map);
       });
     });
 
     map.on('idle', () => {
+      if (!alive || mapRef.current !== map) return;
       if (selectedIdRef.current) syncSelectedBuildingHighlight(map);
     });
 
     // Follows the collapsing side panel, and phones switching between list and map
     const ro = new ResizeObserver(() => {
-      map.resize();
+      if (!alive || mapRef.current !== map) return;
+      try {
+        map.resize();
+      } catch {
+        return;
+      }
       moves.flush();
     });
     ro.observe(container);
 
     // Clicking a cluster smoothly zooms past PILL_MIN_ZOOM right into price pills
     map.on('click', CLUSTER_CIRCLE_LAYER, async (e) => {
+      if (!alive || mapRef.current !== map) return;
       const features = map.queryRenderedFeatures(e.point, { layers: [CLUSTER_CIRCLE_LAYER] });
       const clusterId = features[0]?.properties?.cluster_id;
       if (clusterId === undefined) return;
@@ -962,6 +982,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
       if (!source) return;
       try {
         const zoom = await source.getClusterExpansionZoom(clusterId);
+        if (!alive || mapRef.current !== map) return;
         const geom = features[0].geometry as Point;
         map.easeTo({
           center: geom.coordinates as [number, number],
@@ -989,6 +1010,8 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     }
 
     return () => {
+      alive = false;
+      mapRef.current = null;
       watchdogRef.current?.dispose();
       gapWatch.dispose();
       window.clearTimeout(contextLostTimer);
@@ -1006,8 +1029,11 @@ export const VectorMap: React.FC<VectorMapProps> = ({
       userMarkerRef.current?.remove();
       userMarkerRef.current = null;
       styleReadyRef.current = false;
-      map.remove();
-      mapRef.current = null;
+      try {
+        map.remove();
+      } catch {
+        // Ignore teardown race when WebGL/workers already stopped
+      }
       setMapReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1023,12 +1049,16 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     armWatchdog();
     loadStyle(mapLayerMode, resolvedTheme, abort.signal).then(
       (style) => {
-        if (abort.signal.aborted) return;
+        if (abort.signal.aborted || mapRef.current !== map) return;
         currentStyleSigRef.current = nextSig;
         styleReadyRef.current = false;
         armWatchdog();
         // A full rebuild always ends in style.load, which puts the stations and the route back
-        map.setStyle(style, { diff: false });
+        try {
+          map.setStyle(style, { diff: false });
+        } catch {
+          // Ignore teardown race
+        }
       },
       () => {
         if (!abort.signal.aborted) watchdogRef.current?.styleFailed();
@@ -1137,6 +1167,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     }
     if (memory.current.fittedRoute === activeRoute.coordinates) return;
     moves.run(() => {
+      if (mapRef.current !== map) return;
       memory.current.fittedRoute = activeRoute.coordinates;
       map.setPadding(coverRef.current);
       const bounds = new maplibregl.LngLatBounds();
