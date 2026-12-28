@@ -193,6 +193,10 @@ const NAMED_CHAIN_LOGOS: Array<{ match: RegExp; logo: StationLogoSpec }> = [
     logo: { src: '/logos/allego.png', alt: 'Allego', padClass: 'p-0', bg: '#BCE27F', pinFullBleed: true },
   },
   {
+    match: /\bevenli\b/i,
+    logo: { src: '/logos/evenli.jpg', alt: 'Evenli', padClass: 'p-0.5', bg: '#FFFFFF' },
+  },
+  {
     match: /\bfutura\b/i,
     logo: BRAND_LOGO_MAP.Neste,
   },

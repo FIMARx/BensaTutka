@@ -381,18 +381,22 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                     priceEntry.checkedAt ?? priceEntry.updatedAt,
                     lang
                   );
+                  const showStale = !station.isEvFeed && freshness.tier === 'stale';
                   return (
                     <span
                       className={`inline-flex items-center gap-1 text-[12px] leading-snug ${
-                        freshness.tier === 'stale'
+                        showStale
                           ? 'px-2 py-0.5 rounded-lg bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[var(--signal-warn)] font-semibold'
                           : 'text-[var(--text-muted)]'
                       }`}
                     >
                       <Clock className="w-3.5 h-3.5 shrink-0" />
                       <span>
-                        {freshness.updatedLabel}
-                        {freshness.staleNote ? ` · ${freshness.staleNote}` : ''}
+                        {station.isEvFeed
+                          ? lang === 'fi'
+                            ? `Fintraffic Live · ${freshness.relative}`
+                            : `Fintraffic Live · ${freshness.relative}`
+                          : `${freshness.updatedLabel}${freshness.staleNote ? ` · ${freshness.staleNote}` : ''}`}
                       </span>
                     </span>
                   );

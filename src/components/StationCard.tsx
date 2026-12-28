@@ -208,24 +208,34 @@ export const StationCard: React.FC<StationCardProps> = ({
               {freshness && (
                 <>
                   <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
-                  <span
-                    className={`inline-flex items-center gap-1 text-[12px] whitespace-nowrap ${
-                      freshness.tier === 'stale'
-                        ? 'text-[var(--signal-warn)] font-semibold'
-                        : 'text-[var(--text-muted)]'
-                    }`}
-                    title={
-                      freshness.staleNote
-                        ? `${freshness.updatedLabel} · ${freshness.staleNote}`
-                        : freshness.updatedLabel
-                    }
-                  >
-                    <Clock size={11} weight={freshness.tier === 'stale' ? 'bold' : 'regular'} />
-                    <span>
-                      {freshness.relative}
-                      {freshness.tier === 'stale' ? (lang === 'fi' ? ' · vanha?' : ' · old?') : ''}
+                  {station.isEvFeed ? (
+                    <span
+                      className="inline-flex items-center gap-1 text-[12px] whitespace-nowrap text-[var(--text-muted)]"
+                      title={`Fintraffic Digitraffic · ${freshness.updatedLabel}`}
+                    >
+                      <Clock size={11} weight="regular" />
+                      <span>{freshness.relative}</span>
                     </span>
-                  </span>
+                  ) : (
+                    <span
+                      className={`inline-flex items-center gap-1 text-[12px] whitespace-nowrap ${
+                        freshness.tier === 'stale'
+                          ? 'text-[var(--signal-warn)] font-semibold'
+                          : 'text-[var(--text-muted)]'
+                      }`}
+                      title={
+                        freshness.staleNote
+                          ? `${freshness.updatedLabel} · ${freshness.staleNote}`
+                          : freshness.updatedLabel
+                      }
+                    >
+                      <Clock size={11} weight={freshness.tier === 'stale' ? 'bold' : 'regular'} />
+                      <span>
+                        {freshness.relative}
+                        {freshness.tier === 'stale' ? (lang === 'fi' ? ' · vanha?' : ' · old?') : ''}
+                      </span>
+                    </span>
+                  )}
                 </>
               )}
             </div>
