@@ -98,7 +98,7 @@ export function usesCachedPriceFeed(): boolean {
 export async function fetchLivePrices(): Promise<LivePrices> {
   if (usesCachedPriceFeed()) {
     try {
-      const res = await fetch('/api/prices.json', { cache: 'default' });
+      const res = await fetch('/api/prices.json', { cache: 'no-cache' });
       if (res.ok) {
         const json = (await res.json()) as { rows?: StationPriceRow[] };
         if (Array.isArray(json.rows)) {

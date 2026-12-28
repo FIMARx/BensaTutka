@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createAutoRefresh, onPageWake } from '../engine/autoRefresh';
-import { applyPriceChanges, type LivePrices, type PriceChange } from '../engine/livePrices';
+import {
+  applyPriceChanges,
+  mergeLiveSnapshot,
+  type LivePrices,
+  type PriceChange,
+} from '../engine/livePrices';
 import {
   fetchEditedStationPerks,
   fetchLivePrices,
@@ -21,9 +26,15 @@ export function useLivePrices() {
   const refreshAll = useRef(async () => {});
   /** Changes that arrive while all prices are being read are newer than what is being read. */
   const arrivedMeanwhile = useRef<PriceChange[] | null>(null);
+  /** Stations recently read directly from Supabase, protected from stale 30–60s edge cache snapshots. */
+  const recentDirectRef = useRef<Map<string, number>>(new Map());
 
   const apply = useCallback((changes: PriceChange[]) => {
     arrivedMeanwhile.current?.push(...changes);
+    const now = Date.now();
+    for (const ch of changes) {
+      if (ch.entry) recentDirectRef.current.set(ch.stationId, now);
+    }
     setPrices((prev) => applyPriceChanges(prev, changes));
   }, []);
 
@@ -37,7 +48,14 @@ export function useLivePrices() {
         void fetchEditedStationPerks().then(setPerks, () => {});
         const loaded = await fetchLivePrices();
         if (arrivedMeanwhile.current === arrived) arrivedMeanwhile.current = null;
-        setPrices(applyPriceChanges(loaded, arrived));
+        const now = Date.now();
+        // Prune expired direct-fetch markers older than 3 min
+        for (const [id, ts] of recentDirectRef.current) {
+          if (now - ts > 180_000) recentDirectRef.current.delete(id);
+        }
+        setPrices((prev) =>
+          applyPriceChanges(mergeLiveSnapshot(prev, loaded, recentDirectRef.current, now), arrived)
+        );
       },
       onStatus: setStatus,
     });

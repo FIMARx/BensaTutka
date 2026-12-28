@@ -120,7 +120,7 @@ async function fetchSnapshot(env: Env, request: Request, ctx: ExecutionContext):
     status: 200,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'public, max-age=60, s-maxage=60',
+      'Cache-Control': 'public, max-age=15, s-maxage=30',
     },
   });
   ctx.waitUntil(cache.put(cacheKey, response.clone()));
