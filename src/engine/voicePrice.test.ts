@@ -116,4 +116,10 @@ describe('parseVoicePrices', () => {
     expect(best.prices).toEqual({ diesel: 2.15 });
     expect(best.chosenTranscript).toBe('diesel kaksi euroa viisitoista senttiä');
   });
+
+  it('parses EV charging (€/kWh) voice input in Finnish and English', () => {
+    expect(parseVoicePrices('sähkö 0,35').prices.EV).toBe(0.35);
+    expect(parseVoicePrices('lataus 35 senttiä').prices.EV).toBe(0.35);
+    expect(parseVoicePrices('ev charging 0.39').prices.EV).toBe(0.39);
+  });
 });

@@ -66,6 +66,7 @@ export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
     HVO: 1.92,
     CNG: 1.55,
     LPO: 1.35,
+    EV: 0.35,
   },
   targetRadiusKm: 15,
   localLowAlertEnabled: true,

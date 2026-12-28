@@ -180,6 +180,9 @@ export function matchesStationQuery(station: Station, query: string): boolean {
       : '',
     station.supportsCng || station.prices.CNG ? 'cng cbg kaasu biokaasu maakaasu gasum' : '',
     station.supportsLpo || station.prices.LPO ? 'lpo polttoöljy polttooljy moottoripolttoöljy' : '',
+    station.perks.includes('ev_fast') || station.prices.EV
+      ? 'ev lataus pikalataus sähkö sahko kwh'
+      : '',
     station.id.startsWith('se-') || station.city === 'Haaparanta' ? 'haparanda haaparanta hapis ruotsi sweden' : '',
   ]
     .filter(Boolean)

@@ -108,6 +108,7 @@ const DEFAULT_START_PRICE: Record<FuelType, number> = {
   HVO: 1.999,
   CNG: 1.65,
   LPO: 1.35,
+  EV: 0.35,
 };
 
 export const PriceCheckDialog: React.FC<PriceCheckDialogProps> = ({ open, onClose, ...props }) => {
@@ -151,6 +152,7 @@ const PriceCheckFlow: React.FC<
   const [focusedFuel, setFocusedFuel] = useState<FuelType | null>(null);
   const [showRe85, setShowRe85] = useState<boolean>(initialFuelType === 'RE85');
   const [showHvo, setShowHvo] = useState<boolean>(initialFuelType === 'HVO');
+  const [showEv, setShowEv] = useState<boolean>(initialFuelType === 'EV');
   const [sekPerEur, setSekPerEur] = useState<number>(11.35);
   const [sekInput, setSekInput] = useState<string>('');
 
@@ -245,6 +247,11 @@ const PriceCheckFlow: React.FC<
       setShowHvo(
         initialFuelType === 'HVO' || Boolean(station?.prices.HVO)
       );
+      setShowEv(
+        initialFuelType === 'EV' ||
+          Boolean(station?.prices.EV) ||
+          Boolean(station?.perks.includes('ev_fast'))
+      );
       setSekInput('');
       setView('sign');
     }
@@ -307,27 +314,42 @@ const PriceCheckFlow: React.FC<
     ) {
       fuels.push('LPO');
     }
+    if (
+      showEv ||
+      initialFuelType === 'EV' ||
+      Boolean(station?.perks.includes('ev_fast')) ||
+      snapshot.EV !== undefined ||
+      changes.EV !== undefined ||
+      drafts.EV !== undefined
+    ) {
+      fuels.push('EV');
+    }
     return fuels;
   }, [
     cngOnly,
     showRe85,
     showHvo,
+    showEv,
     initialFuelType,
     station?.supportsRe85,
     station?.supportsCng,
     station?.supportsLpo,
+    station?.perks,
     snapshot.RE85,
     snapshot.HVO,
     snapshot.CNG,
     snapshot.LPO,
+    snapshot.EV,
     changes.RE85,
     changes.HVO,
     changes.CNG,
     changes.LPO,
+    changes.EV,
     drafts.RE85,
     drafts.HVO,
     drafts.CNG,
     drafts.LPO,
+    drafts.EV,
   ]);
 
   const activeStepFuel: FuelType =
@@ -576,6 +598,7 @@ const PriceCheckFlow: React.FC<
           setProblems({});
           if (parsed.prices.RE85 !== undefined) setShowRe85(true);
           if (parsed.prices.HVO !== undefined) setShowHvo(true);
+          if (parsed.prices.EV !== undefined) setShowEv(true);
           const summary = parsed.matchedFuels
             .map((f) => `${fuelShortLabel(f, lang)} ${formatPriceNum(parsed.prices[f]!, lang)} €`)
             .join(', ');
@@ -1082,6 +1105,11 @@ const PriceCheckFlow: React.FC<
                                 className="block text-sm font-bold text-[var(--text-primary)] leading-tight cursor-pointer"
                               >
                                 {fuelShortLabel(fuel, lang)}
+                                {fuel === 'EV' && (
+                                  <span className="ml-1 text-xs font-normal text-[var(--text-muted)]">
+                                    (€/kWh)
+                                  </span>
+                                )}
                               </label>
                               <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                                 <span
@@ -1192,8 +1220,11 @@ const PriceCheckFlow: React.FC<
                     })}
                   </div>
 
-                  {/* Optional RE85 & HVO Biodiesel expanders */}
-                  {!cngOnly && (!visibleFuels.includes('RE85') || !visibleFuels.includes('HVO')) && (
+                  {/* Optional RE85, HVO Biodiesel & EV Charging expanders */}
+                  {!cngOnly &&
+                    (!visibleFuels.includes('RE85') ||
+                      !visibleFuels.includes('HVO') ||
+                      !visibleFuels.includes('EV')) && (
                     <div className="flex flex-wrap items-center gap-2">
                       {!visibleFuels.includes('RE85') && (
                         <button
@@ -1221,6 +1252,20 @@ const PriceCheckFlow: React.FC<
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>{fi ? 'Lisää HVO / Biodiesel' : 'Add HVO / Biodiesel'}</span>
+                        </button>
+                      )}
+                      {!visibleFuels.includes('EV') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowEv(true);
+                            setFocusedFuel('EV');
+                            window.requestAnimationFrame(() => inputRefs.current.EV?.focus());
+                          }}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>{fi ? 'Lisää EV-lataus (€/kWh)' : 'Add EV charge (€/kWh)'}</span>
                         </button>
                       )}
                     </div>

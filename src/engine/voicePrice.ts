@@ -353,6 +353,10 @@ const SAFE_FUEL_ALIASES: Array<{ pattern: RegExp; fuel: FuelType }> = [
     fuel: 'LPO',
   },
   {
+    pattern: /(^|[\s,;.!?])(?:ev|s[äa]hk[öo][a-zäöå]*|lataus[a-zäöå]*|pikalataus[a-zäöå]*|charging|electric)(?=$|[\s,;.!?])/gi,
+    fuel: 'EV',
+  },
+  {
     pattern: /(^|[\s,;.!?])(?:98\s*e\s*5|98e5|ysikasi[a-zäöå]*|ysi\s*kasi[a-zäöå]*|ysikahdeksa[a-zäöå]*|ysi\s*kahdeksa[a-zäöå]*|e\s*5|ee\s*viis[a-zäöå]*)(?=$|[\s,;.!?])/gi,
     fuel: '98E5',
   },
@@ -702,6 +706,8 @@ function parseCandidatePrice(token: string, fuel: FuelType): number | null {
     euros = euros / 1000;
   } else if (euros >= 100 && euros <= 450) {
     euros = euros / 100;
+  } else if (fuel === 'EV' && euros >= 5 && euros <= 150) {
+    euros = euros / 100;
   }
   euros = Number(euros.toFixed(3));
   if (euros < LOWEST_PRICE[fuel] || euros > HIGHEST_PRICE) return null;
@@ -745,7 +751,7 @@ export function parseVoicePrices(
 
   const normalized = normalizeSpokenNumbers(tagged);
 
-  const markerRe = /__fuel_(95e10|98e5|diesel|re85|hvo|cng|lpo)__/gi;
+  const markerRe = /__fuel_(95e10|98e5|diesel|re85|hvo|cng|lpo|ev)__/gi;
   const canonicalFuel: Record<string, FuelType> = {
     '95e10': '95E10',
     '98e5': '98E5',
@@ -754,6 +760,7 @@ export function parseVoicePrices(
     hvo: 'HVO',
     cng: 'CNG',
     lpo: 'LPO',
+    ev: 'EV',
   };
   const markers: Array<{ fuel: FuelType; start: number; end: number }> = [];
   let m: RegExpExecArray | null;

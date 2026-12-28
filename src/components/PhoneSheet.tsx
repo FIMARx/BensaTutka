@@ -144,7 +144,11 @@ export const PhoneSheet: React.FC<PhoneSheetProps> = ({
         </button>
       )}
       <div
-        className={isSheet ? 'flex flex-col min-h-0 overflow-hidden' : 'flex-1 flex flex-col min-h-0'}
+        className={
+          isSheet
+            ? 'flex flex-col min-h-0 min-w-0 w-full overflow-hidden'
+            : 'flex-1 flex flex-col min-h-0 min-w-0 w-full overflow-hidden'
+        }
         style={isSheet ? { height: Math.max(0, room - edge) } : undefined}
       >
         {children}

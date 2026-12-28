@@ -1,5 +1,12 @@
 import { formatPriceNum, type Language } from '../i18n/translations';
-import { FUEL_LABELS, type AntiTrollAssessment, type FuelType, type Station } from '../types/fuel';
+import {
+  FUEL_LABELS,
+  fuelPriceUnit,
+  fuelShortLabel,
+  type AntiTrollAssessment,
+  type FuelType,
+  type Station,
+} from '../types/fuel';
 import { HIGHEST_PRICE, LOWEST_PRICE, evaluateAntiTroll } from './fuelMath';
 
 export interface PriceGradeUpdate {
@@ -53,13 +60,15 @@ export function readReport(
 
 export function describePriceProblem({ fuelType, kind }: PriceProblem, lang: Language): string {
   const fi = lang === 'fi';
-  const fuel = FUEL_LABELS[fuelType].short;
-  const price = (value: number) => `${formatPriceNum(value, lang)} €/L`;
+  const fuel = fuelShortLabel(fuelType, lang) || FUEL_LABELS[fuelType].short;
+  const unit = fuelPriceUnit(fuelType);
+  const price = (value: number) => `${formatPriceNum(value, lang)} ${unit}`;
+  const sample = fuelType === 'EV' ? 0.35 : 1.899;
   switch (kind) {
     case 'unreadable':
       return fi
-        ? `${fuel}: kirjoita hinta muodossa ${formatPriceNum(1.899, lang)}.`
-        : `${fuel}: write the price like ${formatPriceNum(1.899, lang)}.`;
+        ? `${fuel}: kirjoita hinta muodossa ${formatPriceNum(sample, lang)}.`
+        : `${fuel}: write the price like ${formatPriceNum(sample, lang)}.`;
     case 'too-low':
       return fi
         ? `${fuel}: hinta on liian matala. Alin hyväksytty on ${price(LOWEST_PRICE[fuelType])}.`

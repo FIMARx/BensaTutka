@@ -31,6 +31,7 @@ export const LOWEST_PRICE: Record<FuelType, number> = {
   HVO: 1.5,
   CNG: 0.8,
   LPO: 0.8,
+  EV: 0.05,
 };
 export const HIGHEST_PRICE = 2.95;
 
@@ -461,7 +462,9 @@ export function evaluateStations(params: {
   } = params;
 
   const eligible =
-    fuelType === 'CNG'
+    fuelType === 'EV'
+      ? stations.filter((s) => Boolean(s.prices.EV || s.perks.includes('ev_fast')))
+      : fuelType === 'CNG'
       ? stations.filter((s) => Boolean(s.prices.CNG || s.supportsCng))
       : fuelType === 'RE85'
       ? stations.filter((s) => !isCngOnlyStation(s) && Boolean(s.prices.RE85 || s.supportsRe85))

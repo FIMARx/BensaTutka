@@ -1,7 +1,7 @@
-export type FuelType = '95E10' | '98E5' | 'diesel' | 'RE85' | 'HVO' | 'CNG' | 'LPO';
+export type FuelType = '95E10' | '98E5' | 'diesel' | 'RE85' | 'HVO' | 'CNG' | 'LPO' | 'EV';
 
 export const PRIMARY_FUELS: FuelType[] = ['95E10', '98E5', 'diesel', 'RE85'];
-export const EXTRA_FUELS: FuelType[] = ['HVO', 'CNG', 'LPO'];
+export const EXTRA_FUELS: FuelType[] = ['HVO', 'CNG', 'LPO', 'EV'];
 
 export type StationBrand = 'Neste' | 'Neste Express' | 'St1' | 'ABC' | 'SEO' | 'Other';
 
@@ -284,11 +284,16 @@ export const FUEL_LABELS: Record<
   HVO: { short: 'HVO', full: 'Biodiesel / Neste MY (HVO)', color: '#16A34A' },
   CNG: { short: 'Kaasu', shortEn: 'Biogas', full: 'Biokaasu / CNG', color: '#0EA5E9' },
   LPO: { short: 'Polttoöljy', shortEn: 'Fuel oil', full: 'Kevyt polttoöljy', color: '#D97706' },
+  EV: { short: 'Sähkö', shortEn: 'EV', full: 'EV-lataus (€/kWh)', color: '#EAB308' },
 };
 
 export function fuelShortLabel(fuel: FuelType, lang: 'fi' | 'en'): string {
   const entry = FUEL_LABELS[fuel];
   return lang === 'en' && entry.shortEn ? entry.shortEn : entry.short;
+}
+
+export function fuelPriceUnit(fuel: FuelType): string {
+  return fuel === 'EV' ? '€/kWh' : '€/L';
 }
 
 /** Pure biogas/CNG stations (e.g. Gasum, Roihu) that do not sell petrol or diesel. */

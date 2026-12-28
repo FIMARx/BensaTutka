@@ -16,6 +16,7 @@ const texts = (filled: Partial<Record<FuelType, string>>): Record<FuelType, stri
   HVO: '',
   CNG: '',
   LPO: '',
+  EV: '',
   ...filled,
 });
 

@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import {
   EXTRA_FUELS,
-  FUEL_LABELS,
+  fuelPriceUnit,
   fuelShortLabel,
   isCngOnlyStation,
   PERK_META,
@@ -245,7 +245,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   return (
     <aside
       aria-label={`${station.name} · ${t.details}`}
-      className="flex flex-col h-full bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden"
+      className="flex flex-col h-full w-full min-w-0 bg-[var(--bg-surface)] text-[var(--text-primary)] overflow-hidden"
     >
       {/* Top Pinned Header */}
       <div className="shrink-0 flex items-start justify-between gap-2.5 pl-4 pr-2 pb-2.5 wide:px-4 wide:py-3.5 pt-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
@@ -327,15 +327,15 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
       </div>
 
       {/* Scrollable Content */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden divide-y divide-[var(--border-subtle)]">
+      <div className="flex-1 min-h-0 min-w-0 w-full overflow-y-auto overflow-x-hidden divide-y divide-[var(--border-subtle)]">
         {/* 1. Hero Price + Smart Platform-Adaptive Navigation (always first!) */}
-        <section className="px-4 py-3 wide:py-4 space-y-3">
+        <section className="px-4 py-3 wide:py-4 space-y-3 min-w-0">
           {hasPrice && priceEntry ? (
             <div className="space-y-2">
               <div className="flex items-end justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-xs text-[var(--text-muted)]">
-                    {t.yourPriceLabel(FUEL_LABELS[item.fuelType].short)}
+                    {t.yourPriceLabel(fuelShortLabel(item.fuelType, lang))}
                   </div>
                   <div className="flex items-baseline gap-1 mt-0.5 whitespace-nowrap">
                     <span
@@ -349,14 +349,16 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                     >
                       {formatPriceNum(item.effectivePrice, lang)}
                     </span>
-                    <span className="text-sm font-semibold text-[var(--text-muted)]">€/L</span>
+                    <span className="text-sm font-semibold text-[var(--text-muted)]">
+                      {fuelPriceUnit(item.fuelType)}
+                    </span>
                   </div>
                 </div>
 
                 <div className="text-right shrink-0">
                   <div className="text-xs text-[var(--text-muted)]">{t.pumpSignLabel}</div>
                   <div className="font-telemetry text-[15px] font-semibold text-[var(--text-secondary)] whitespace-nowrap mt-0.5">
-                    {formatPriceNum(item.pumpPrice, lang)} €/L
+                    {formatPriceNum(item.pumpPrice, lang)} {fuelPriceUnit(item.fuelType)}
                   </div>
                 </div>
               </div>
@@ -429,11 +431,15 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               <div>
                 <div className="text-sm font-bold text-[var(--text-primary)]">
                   {lang === 'fi'
-                    ? `${FUEL_LABELS[item.fuelType].short}-hintaa ei ole vielä ilmoitettu`
-                    : `No ${FUEL_LABELS[item.fuelType].short} price reported yet`}
+                    ? `${fuelShortLabel(item.fuelType, lang)}-hintaa ei ole vielä ilmoitettu`
+                    : `No ${fuelShortLabel(item.fuelType, lang)} price reported yet`}
                 </div>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                  {lang === 'fi'
+                  {item.fuelType === 'EV'
+                    ? lang === 'fi'
+                      ? 'Lataatko täällä? Ilmoita lataushinta (€/kWh) ja auta muita sähköautoilijoita.'
+                      : 'Charging here? Report the €/kWh price to help other EV drivers.'
+                    : lang === 'fi'
                     ? 'Ajatko tästä ohi? Ilmoita ensimmäinen tolppahinta ja ansaitse pisteitä.'
                     : 'Passing by? Report the first pump sign price to earn points.'}
                 </p>
@@ -510,7 +516,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                       Boolean(station.prices[f]) ||
                       (f === 'HVO' && Boolean(station.supportsHvo)) ||
                       (f === 'CNG' && Boolean(station.supportsCng)) ||
-                      (f === 'LPO' && Boolean(station.supportsLpo))
+                      (f === 'LPO' && Boolean(station.supportsLpo)) ||
+                      (f === 'EV' && station.perks.includes('ev_fast'))
                   ),
                 ]
             ).map((f) => {
@@ -523,7 +530,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                   disabled={!entry}
                   onClick={() => entry && onSelectFuelType(f)}
                   aria-pressed={isActive}
-                  className={`flex items-center justify-between px-3 h-10 rounded-lg text-xs border transition-colors ${
+                  className={`flex items-center justify-between gap-1.5 min-w-0 px-3 h-10 rounded-lg text-xs border transition-colors ${
                     isActive
                       ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)] font-bold cursor-pointer'
                       : entry
@@ -531,9 +538,9 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                       : 'bg-[var(--bg-elevated)]/40 border-[var(--border-subtle)]/60 text-[var(--text-muted)] opacity-55 cursor-not-allowed'
                   }`}
                 >
-                  <span className="font-semibold">{fuelShortLabel(f, lang)}</span>
-                  <span className="font-telemetry font-bold">
-                    {entry ? `${formatPriceNum(entry.price, lang)} €` : '—'}
+                  <span className="font-semibold truncate">{fuelShortLabel(f, lang)}</span>
+                  <span className="font-telemetry font-bold shrink-0 whitespace-nowrap">
+                    {entry ? `${formatPriceNum(entry.price, lang)} ${f === 'EV' ? '€/kWh' : '€'}` : '—'}
                   </span>
                 </button>
               );
@@ -554,16 +561,16 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
             </div>
 
             <dl className="space-y-0.5 text-xs">
-              <div className="flex justify-between py-0.5">
-                <dt className="text-[var(--text-secondary)]">
+              <div className="flex justify-between gap-2 py-0.5">
+                <dt className="text-[var(--text-secondary)] min-w-0">
                   {t.fuelCostRow(car.typicalFillLiters, formatPriceNum(item.effectivePrice, lang))}
                 </dt>
-                <dd className="font-telemetry font-semibold whitespace-nowrap">
+                <dd className="font-telemetry font-semibold shrink-0 whitespace-nowrap">
                   {formatEur(item.fillCostEur, lang)}
                 </dd>
               </div>
-              <div className="flex justify-between py-0.5">
-                <dt className="text-[var(--text-secondary)]">
+              <div className="flex justify-between gap-2 py-0.5">
+                <dt className="text-[var(--text-secondary)] min-w-0">
                   {routeMode
                     ? t.detourFuelRow(
                         formatKm(item.detourDistanceKm, lang),
@@ -574,23 +581,23 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                         formatDecimal(getEffectiveConsumption(car), 1, lang)
                       )}
                 </dt>
-                <dd className="font-telemetry font-semibold text-[var(--signal-warn)] whitespace-nowrap">
+                <dd className="font-telemetry font-semibold text-[var(--signal-warn)] shrink-0 whitespace-nowrap">
                   +{formatEur(item.detourFuelCostEur, lang)}
                 </dd>
               </div>
               {item.detourTimeCostEur > 0 && (
-                <div className="flex justify-between py-0.5">
-                  <dt className="text-[var(--text-secondary)]">
+                <div className="flex justify-between gap-2 py-0.5">
+                  <dt className="text-[var(--text-secondary)] min-w-0">
                     {t.driveTimeRow(item.detourMinutes, formatEur(car.hourlyTimeValueEur, lang))}
                   </dt>
-                  <dd className="font-telemetry font-semibold text-[var(--text-secondary)] whitespace-nowrap">
+                  <dd className="font-telemetry font-semibold text-[var(--text-secondary)] shrink-0 whitespace-nowrap">
                     +{formatEur(item.detourTimeCostEur, lang)}
                   </dd>
                 </div>
               )}
-              <div className="flex justify-between pt-2 mt-1 border-t border-[var(--border-subtle)] text-sm font-bold">
-                <dt>{t.trueTotalRow}</dt>
-                <dd className="font-telemetry whitespace-nowrap">
+              <div className="flex justify-between gap-2 pt-2 mt-1 border-t border-[var(--border-subtle)] text-sm font-bold">
+                <dt className="min-w-0">{t.trueTotalRow}</dt>
+                <dd className="font-telemetry shrink-0 whitespace-nowrap">
                   {formatEur(item.trueTotalCostEur, lang)}
                 </dd>
               </div>
