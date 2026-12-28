@@ -113,9 +113,31 @@ function runDesktopChecks(minContrast) {
     if (header.scrollWidth > header.clientWidth + 2) {
       findings.push(`desktop header overflows horizontally (${header.scrollWidth} > ${header.clientWidth})`);
     }
-    const headerBtns = [...header.querySelectorAll('button, a')].filter(isVis);
-    for (const b of headerBtns) {
-      const br = b.getBoundingClientRect();
+    // Catch unsafe justify-center + overflow-x-auto (which pushes first item unreachable past left edge)
+    for (const scroller of header.querySelectorAll('[data-scroll-x]')) {
+      const sr = scroller.getBoundingClientRect();
+      const firstChild = scroller.firstElementChild;
+      if (firstChild && isVis(firstChild) && firstChild.getBoundingClientRect().left < sr.left - 2) {
+        findings.push(`header scroll container clips first item past left edge: ${labelOf(firstChild)}`);
+      }
+    }
+    const visibleHeaderRect = (el) => {
+      let r = el.getBoundingClientRect();
+      const scroller = el.closest('[data-scroll-x]');
+      if (scroller && header.contains(scroller)) {
+        const sr = scroller.getBoundingClientRect();
+        const left = Math.max(r.left, sr.left);
+        const right = Math.min(r.right, sr.right);
+        if (right <= left + 1) return null;
+        r = { left, right, top: r.top, bottom: r.bottom, height: r.height, width: right - left };
+      }
+      return r;
+    };
+    const headerBtns = [...header.querySelectorAll('button, a')]
+      .filter(isVis)
+      .map((el) => ({ el, rect: visibleHeaderRect(el) }))
+      .filter((x) => x.rect !== null);
+    for (const { el: b, rect: br } of headerBtns) {
       if (br.right > hr.right + 2 || br.left < hr.left - 2) {
         findings.push(`header item sticks outside header: ${labelOf(b)}`);
       }
@@ -124,13 +146,15 @@ function runDesktopChecks(minContrast) {
       }
     }
     for (let i = 0; i < headerBtns.length; i++) {
-      const a = headerBtns[i].getBoundingClientRect();
+      const a = headerBtns[i].rect;
       for (let j = i + 1; j < headerBtns.length; j++) {
-        const b = headerBtns[j].getBoundingClientRect();
+        const b = headerBtns[j].rect;
         const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
         const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
         if (ox > 2 && oy > 2) {
-          findings.push(`header buttons overlap: ${labelOf(headerBtns[i])} & ${labelOf(headerBtns[j])}`);
+          findings.push(
+            `header buttons overlap: ${labelOf(headerBtns[i].el)} & ${labelOf(headerBtns[j].el)}`
+          );
         }
       }
     }

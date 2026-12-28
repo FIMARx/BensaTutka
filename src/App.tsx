@@ -2039,41 +2039,51 @@ export function App() {
           </button>
         </div>
 
-        {/* Center: Classic Borderless Fuel Grade Tabs with Crisp Underline */}
-        <div
-          role="group"
-          data-scroll-x
-          aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
-          className="flex-1 min-w-0 flex items-center justify-center gap-0.5 lg:gap-1 h-full overflow-x-auto no-scrollbar"
-        >
-          {(showExtraFuels || EXTRA_FUELS.includes(fuelType)
-            ? [...PRIMARY_FUELS, ...EXTRA_FUELS]
-            : ([...PRIMARY_FUELS, 'EV'] as FuelType[])
-          ).map((f) => {
-            const active = fuelType === f;
-            return (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFuelType(f)}
-                aria-pressed={active}
-                className={`relative h-full px-2.5 lg:px-3.5 inline-flex items-center shrink-0 whitespace-nowrap text-[13px] transition-colors cursor-pointer ${
-                  active
-                    ? 'font-semibold text-[var(--text-primary)]'
-                    : 'font-medium text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-                }`}
-              >
-                <span>{fuelShortLabel(f, lang)}</span>
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-2.5 lg:inset-x-3 bottom-0 h-[2px] rounded-full bg-[var(--accent-primary)]"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
+        {/* Center: Classic Borderless Fuel Grade Tabs with Safe Centering & Crisp Underline */}
+        {(() => {
+          const headerFuels: FuelType[] =
+            showExtraFuels || EXTRA_FUELS.includes(fuelType)
+              ? [...PRIMARY_FUELS, ...EXTRA_FUELS]
+              : ([...PRIMARY_FUELS, 'EV'] as FuelType[]);
+          const compactTabs = headerFuels.length > 5;
+          return (
+            <div
+              role="group"
+              data-scroll-x
+              aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
+              className="flex-1 min-w-0 flex items-center gap-0.5 lg:gap-1 h-full overflow-x-auto no-scrollbar"
+            >
+              {headerFuels.map((f) => {
+                const active = fuelType === f;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setFuelType(f)}
+                    aria-pressed={active}
+                    className={`relative h-full first:ml-auto last:mr-auto ${
+                      compactTabs ? 'px-2 lg:px-2.5' : 'px-2.5 lg:px-3.5'
+                    } inline-flex items-center shrink-0 whitespace-nowrap text-[13px] transition-colors cursor-pointer ${
+                      active
+                        ? 'font-semibold text-[var(--text-primary)]'
+                        : 'font-medium text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <span>{fuelShortLabel(f, lang)}</span>
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className={`absolute ${
+                          compactTabs ? 'inset-x-2 lg:inset-x-2.5' : 'inset-x-2.5 lg:inset-x-3'
+                        } bottom-0 h-[2px] rounded-full bg-[var(--accent-primary)]`}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })()}
 
         {/* Right: Quiet Car Label · Driver Rank Pill · Report Action */}
         <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
