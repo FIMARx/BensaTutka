@@ -223,7 +223,13 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
         <div className="grid grid-cols-3 divide-x divide-[var(--border-subtle)] pt-0.5">
           <div className="pr-3">
             <div className="text-[12px] text-[var(--text-muted)]">
-              {isFi ? `Tankkaus (${car.typicalFillLiters} L)` : `Fill (${car.typicalFillLiters} L)`}
+              {isEv
+                ? isFi
+                  ? `Lataus (${car.typicalFillLiters} kWh)`
+                  : `Charge (${car.typicalFillLiters} kWh)`
+                : isFi
+                ? `Tankkaus (${car.typicalFillLiters} L)`
+                : `Fill (${car.typicalFillLiters} L)`}
             </div>
             <div className="font-telemetry text-sm font-bold text-[var(--text-primary)] mt-0.5 whitespace-nowrap">
               {formatEur(item.fillCostEur, lang)}
@@ -236,6 +242,10 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
                 ? isFi
                   ? 'Ajo + aika'
                   : 'Drive + time'
+                : isEv
+                ? isFi
+                  ? 'Ajokulu'
+                  : 'Round-trip drive'
                 : isFi
                 ? 'Ajon polttoaine'
                 : 'Round-trip gas'}

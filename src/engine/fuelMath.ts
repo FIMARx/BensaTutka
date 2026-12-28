@@ -748,7 +748,11 @@ export function evaluateStations(params: {
         const burned = formatEur(item.detourFuelCostEur, lang);
         const other = nearestTrusted.station.name;
         item.detourTrapReason =
-          lang === 'fi'
+          fuelType === 'EV'
+            ? lang === 'fi'
+              ? `Halvempi lataushinta, mutta ${roundTrip} km:n edestakainen ajo maksaa ${burned} — kalliimpi kuin ${other}, ero ${formatEur(netLoss, lang)}.`
+              : `Cheaper charger, but the ${roundTrip} km round trip costs ${burned} in power — loses ${formatEur(netLoss, lang)} vs ${other}.`
+            : lang === 'fi'
             ? `Halvempi hintataulu, mutta ${roundTrip} km:n edestakainen ajo vie polttoainetta ${burned} — kalliimpi kuin ${other}, ero ${formatEur(netLoss, lang)}.`
             : `Cheaper sign, but the ${roundTrip} km round trip burns ${burned} in fuel — loses ${formatEur(netLoss, lang)} vs ${other}.`;
       }

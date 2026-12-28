@@ -2576,7 +2576,15 @@ export function App() {
                               }`}
                             >
                               <CurrencyEur size={13} weight="bold" />
-                              <span>{lang === 'fi' ? 'Vain bensa' : 'Fuel only'}</span>
+                              <span>
+                                {fuelType === 'EV'
+                                  ? lang === 'fi'
+                                    ? 'Vain sähkö'
+                                    : 'Energy only'
+                                  : lang === 'fi'
+                                  ? 'Vain bensa'
+                                  : 'Fuel only'}
+                              </span>
                             </button>
                             <button
                               type="button"
@@ -2618,7 +2626,7 @@ export function App() {
                           onClick={() => handleSelectStation(fav.station.id)}
                           className="inline-flex items-center gap-2 px-2.5 h-8 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] shrink-0 cursor-pointer transition-colors"
                         >
-                          <ChainBadge brand={fav.station.brand} size="sm" />
+                          <ChainBadge brand={fav.station.brand} stationName={fav.station.name} size="sm" />
                           <span className="text-xs font-semibold text-[var(--text-primary)] max-w-[115px] truncate">
                             {getCleanStationTitle(fav.station)}
                           </span>
@@ -2682,7 +2690,7 @@ export function App() {
                                   <span className="font-telemetry text-xs font-bold text-[var(--text-muted)] w-4 shrink-0">
                                     #{idx + 2}
                                   </span>
-                                  <ChainBadge brand={item.station.brand} size="sm" />
+                                  <ChainBadge brand={item.station.brand} stationName={item.station.name} size="sm" />
                                   <div className="min-w-0">
                                     <div className="text-xs font-bold text-[var(--text-primary)] truncate">
                                       {getCleanStationTitle(item.station)}
@@ -2719,7 +2727,8 @@ export function App() {
 
                                 <div className="text-right shrink-0">
                                   <div className="font-telemetry text-sm font-bold text-[var(--text-primary)] whitespace-nowrap">
-                                    {formatPriceNum(item.effectivePrice, lang)} €
+                                    {formatPriceNum(item.effectivePrice, lang)}{' '}
+                                    {item.fuelType === 'EV' ? '€/kWh' : '€'}
                                   </div>
                                   <div className="font-telemetry text-[12px] text-[var(--text-muted)] whitespace-nowrap">
                                     {extraEur >= 0.05
@@ -2829,7 +2838,7 @@ export function App() {
                                   onClick={() => handleSelectStation(item.station.id)}
                                   className="flex-1 min-w-0 flex items-center gap-2.5 pl-3 py-2.5 cursor-pointer text-left"
                                 >
-                                  <ChainBadge brand={item.station.brand} size="sm" />
+                                  <ChainBadge brand={item.station.brand} stationName={item.station.name} size="sm" />
                                   <div className="min-w-0">
                                     <div className="text-xs font-bold text-[var(--text-primary)] truncate">
                                       {getCleanStationTitle(item.station)}
