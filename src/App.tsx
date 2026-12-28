@@ -1271,9 +1271,17 @@ export function App() {
   };
 
   const handleTogglePerk = (perk: StationPerk) => {
+    const turningOn = !requiredPerks.includes(perk);
     setRequiredPerks((prev) =>
       prev.includes(perk) ? prev.filter((p) => p !== perk) : [...prev, perk]
     );
+    if (perk === 'ev_fast') {
+      if (turningOn) {
+        setFuelType('EV');
+      } else if (fuelType === 'EV' && activeCar.fuelType !== 'EV') {
+        setFuelType(activeCar.fuelType);
+      }
+    }
   };
 
   const routeRequest = useRef(0);
@@ -2040,7 +2048,7 @@ export function App() {
         >
           {(showExtraFuels || EXTRA_FUELS.includes(fuelType)
             ? [...PRIMARY_FUELS, ...EXTRA_FUELS]
-            : PRIMARY_FUELS
+            : ([...PRIMARY_FUELS, 'EV'] as FuelType[])
           ).map((f) => {
             const active = fuelType === f;
             return (

@@ -131,7 +131,9 @@ export const StationCard: React.FC<StationCardProps> = ({
                 >
                   {formatPriceNum(item.effectivePrice, lang)}
                 </span>
-                <span className="text-xs font-semibold text-[var(--text-secondary)]">€</span>
+                <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                  {item.fuelType === 'EV' ? '€/kWh' : '€'}
+                </span>
               </>
             )}
           </div>

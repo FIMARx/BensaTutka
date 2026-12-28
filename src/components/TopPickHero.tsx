@@ -195,7 +195,9 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
             >
               {formatPriceNum(item.effectivePrice, lang)}
             </span>
-            <span className="text-xs font-semibold text-[var(--text-secondary)]">€</span>
+            <span className="text-xs font-semibold text-[var(--text-secondary)]">
+              {item.fuelType === 'EV' ? '€/kWh' : '€'}
+            </span>
           </div>
           {item.netSavingsVsLocalMedianEur > 0.05 && (
             <div className="text-[13px] font-bold text-[var(--signal-best)] mt-1 whitespace-nowrap">
