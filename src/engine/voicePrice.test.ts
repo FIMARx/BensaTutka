@@ -117,9 +117,12 @@ describe('parseVoicePrices', () => {
     expect(best.chosenTranscript).toBe('diesel kaksi euroa viisitoista senttiä');
   });
 
-  it('parses EV charging (€/kWh) voice input in Finnish and English', () => {
+  it('parses EV charging (€/kWh) and MPÖ (motor fuel oil) voice input in Finnish and English', () => {
     expect(parseVoicePrices('sähkö 0,35').prices.EV).toBe(0.35);
     expect(parseVoicePrices('lataus 35 senttiä').prices.EV).toBe(0.35);
     expect(parseVoicePrices('ev charging 0.39').prices.EV).toBe(0.39);
+    expect(parseVoicePrices('mpö 1,45').prices.LPO).toBe(1.45);
+    expect(parseVoicePrices('moottoripolttoöljy yksi euro neljäkymmentä').prices.LPO).toBe(1.4);
+    expect(parseVoicePrices('red diesel 1.39').prices.LPO).toBe(1.39);
   });
 });

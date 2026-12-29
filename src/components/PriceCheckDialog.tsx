@@ -152,6 +152,7 @@ const PriceCheckFlow: React.FC<
   const [focusedFuel, setFocusedFuel] = useState<FuelType | null>(null);
   const [showRe85, setShowRe85] = useState<boolean>(initialFuelType === 'RE85');
   const [showHvo, setShowHvo] = useState<boolean>(initialFuelType === 'HVO');
+  const [showLpo, setShowLpo] = useState<boolean>(initialFuelType === 'LPO');
   const [showEv, setShowEv] = useState<boolean>(initialFuelType === 'EV');
   const [showFuelGradesInEv, setShowFuelGradesInEv] = useState<boolean>(false);
   const [sekPerEur, setSekPerEur] = useState<number>(11.35);
@@ -248,6 +249,9 @@ const PriceCheckFlow: React.FC<
       setShowHvo(
         initialFuelType === 'HVO' || Boolean(station?.prices.HVO)
       );
+      setShowLpo(
+        initialFuelType === 'LPO' || Boolean(station?.supportsLpo || station?.prices.LPO)
+      );
       setShowEv(
         initialFuelType === 'EV' ||
           Boolean(station?.prices.EV) ||
@@ -319,6 +323,7 @@ const PriceCheckFlow: React.FC<
       fuels.push('CNG');
     }
     if (
+      showLpo ||
       initialFuelType === 'LPO' ||
       Boolean(station?.supportsLpo) ||
       snapshot.LPO !== undefined ||
@@ -343,6 +348,7 @@ const PriceCheckFlow: React.FC<
     evOnlyView,
     showRe85,
     showHvo,
+    showLpo,
     showEv,
     initialFuelType,
     station?.supportsRe85,
@@ -1264,11 +1270,12 @@ const PriceCheckFlow: React.FC<
                     </div>
                   )}
 
-                  {/* Optional RE85, HVO Biodiesel & EV Charging expanders */}
+                  {/* Optional RE85, HVO Biodiesel, MPÖ & EV Charging expanders */}
                   {!cngOnly &&
                     !evOnlyView &&
                     (!visibleFuels.includes('RE85') ||
                       !visibleFuels.includes('HVO') ||
+                      !visibleFuels.includes('LPO') ||
                       !visibleFuels.includes('EV')) && (
                     <div className="flex flex-wrap items-center gap-2">
                       {!visibleFuels.includes('RE85') && (
@@ -1297,6 +1304,20 @@ const PriceCheckFlow: React.FC<
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>{fi ? 'Lisää HVO / Biodiesel' : 'Add HVO / Biodiesel'}</span>
+                        </button>
+                      )}
+                      {!visibleFuels.includes('LPO') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowLpo(true);
+                            setFocusedFuel('LPO');
+                            window.requestAnimationFrame(() => inputRefs.current.LPO?.focus());
+                          }}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>{fi ? 'Lisää MPÖ (polttoöljy)' : 'Add Red diesel'}</span>
                         </button>
                       )}
                       {!visibleFuels.includes('EV') && (

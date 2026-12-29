@@ -179,7 +179,7 @@ export function matchesStationQuery(station: Station, query: string): boolean {
       ? 'hvo biodiesel uusiutuva diesel'
       : '',
     station.supportsCng || station.prices.CNG ? 'cng cbg kaasu biokaasu maakaasu gasum' : '',
-    station.supportsLpo || station.prices.LPO ? 'lpo polttoöljy polttooljy moottoripolttoöljy' : '',
+    station.supportsLpo || station.prices.LPO ? 'lpo mpö mpo polttoöljy polttooljy moottoripolttoöljy red diesel' : '',
     station.perks.includes('ev_fast') || station.prices.EV
       ? 'ev lataus pikalataus sähkö sahko kwh'
       : '',

@@ -23,6 +23,7 @@ import {
   PRIMARY_FUELS,
   type CarProfile,
   type EvaluatedStation,
+  type EvChargeType,
   type FuelType,
   type StationPerk,
 } from '../types/fuel';
@@ -71,6 +72,8 @@ interface StationDetailPanelProps {
   isSignedIn: boolean;
   /** Drivers cannot confirm their own price, though they can always update it */
   isOwnPrice: boolean;
+  evChargeMode?: EvChargeType;
+  onSelectEvChargeMode?: (mode: EvChargeType) => void;
   lang: Language;
   t: Translations;
   onClose: () => void;
@@ -109,6 +112,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   mayor,
   isSignedIn,
   isOwnPrice,
+  evChargeMode = 'DC',
+  onSelectEvChargeMode,
   lang,
   t,
   onClose,
@@ -339,7 +344,9 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               <div className="flex items-end justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-xs text-[var(--text-muted)]">
-                    {t.yourPriceLabel(fuelShortLabel(item.fuelType, lang))}
+                    {item.fuelType === 'EV'
+                      ? t.yourPriceLabel(`${fuelShortLabel(item.fuelType, lang)} · ${evChargeMode}`)
+                      : t.yourPriceLabel(fuelShortLabel(item.fuelType, lang))}
                   </div>
                   <div className="flex items-baseline gap-1 mt-0.5 whitespace-nowrap">
                     <span
@@ -361,15 +368,25 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
 
                 <div className="text-right shrink-0">
                   <div className="text-xs text-[var(--text-muted)]">
-                    {station.evMaxKw
-                      ? lang === 'fi'
-                        ? `Teho · ${station.evConnectors ?? 1} pist.`
-                        : `Power · ${station.evConnectors ?? 1} pts`
+                    {station.isEvFeed && item.fuelType === 'EV'
+                      ? (() => {
+                          const pts =
+                            evChargeMode === 'AC'
+                              ? station.evAcConnectors ?? station.evConnectors ?? 1
+                              : station.evConnectors ?? 1;
+                          return lang === 'fi' ? `Teho · ${pts} pist.` : `Power · ${pts} pts`;
+                        })()
                       : t.pumpSignLabel}
                   </div>
                   <div className="font-telemetry text-[15px] font-semibold text-[var(--text-secondary)] whitespace-nowrap mt-0.5">
-                    {station.evMaxKw
-                      ? `DC ${station.evMaxKw} kW`
+                    {station.isEvFeed && item.fuelType === 'EV'
+                      ? evChargeMode === 'AC'
+                        ? station.evAcMaxKw
+                          ? `AC ${station.evAcMaxKw} kW`
+                          : 'AC'
+                        : station.evMaxKw
+                        ? `DC ${station.evMaxKw} kW`
+                        : 'DC'
                       : `${formatPriceNum(item.pumpPrice, lang)} ${fuelPriceUnit(item.fuelType)}`}
                   </div>
                 </div>
@@ -445,7 +462,11 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
             <div className="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2.5">
               <div>
                 <div className="text-sm font-bold text-[var(--text-primary)]">
-                  {lang === 'fi'
+                  {item.fuelType === 'EV'
+                    ? lang === 'fi'
+                      ? `${evChargeMode}-lataushintaa ei ole vielä ilmoitettu`
+                      : `No ${evChargeMode} charging price reported yet`
+                    : lang === 'fi'
                     ? `${fuelShortLabel(item.fuelType, lang)}-hintaa ei ole vielä ilmoitettu`
                     : `No ${fuelShortLabel(item.fuelType, lang)} price reported yet`}
                 </div>
@@ -571,61 +592,110 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                       : 'Show petrol/diesel'}
                   </button>
                 ) : station.isEvFeed ? (
-                  <span className="text-[12px] text-[var(--text-muted)]">
+                  <span className="text-[12px] text-[var(--text-muted)] truncate">
                     {station.evOperator || 'Fintraffic'}
+                    {isEvMode &&
+                    !showAllGradesInEv &&
+                    (station.evMaxKw || station.evDcPriceEur) &&
+                    (station.evAcMaxKw || station.evAcPriceEur)
+                      ? ` · ${lang === 'fi' ? 'Vaihda napauttamalla' : 'Tap to switch'}`
+                      : ''}
                   </span>
                 ) : (
                   <span className="text-[12px] text-[var(--text-muted)]">{t.tapToSwitchFuel}</span>
                 )}
               </div>
 
-              <div
-                className={`grid gap-1.5 ${
-                  displayedGrades.length === 1 && !station.evAcPriceEur
-                    ? 'grid-cols-1'
-                    : 'grid-cols-2'
-                }`}
-              >
-                {displayedGrades.map((f) => {
-                  const entry = station.prices[f];
-                  const isActive = f === item.fuelType;
+              {isEvMode && !showAllGradesInEv && station.isEvFeed ? (
+                (() => {
+                  const hasDc = Boolean(station.evMaxKw || station.evDcPriceEur);
+                  const hasAc = Boolean(station.evAcMaxKw || station.evAcPriceEur);
+                  const dcPrice =
+                    station.evDcPriceEur ?? (evChargeMode === 'DC' ? station.prices.EV?.price : undefined);
+                  const acPrice =
+                    station.evAcPriceEur ?? (evChargeMode === 'AC' ? station.prices.EV?.price : undefined);
                   return (
-                    <button
-                      key={f}
-                      type="button"
-                      disabled={!entry}
-                      onClick={() => entry && onSelectFuelType(f)}
-                      aria-pressed={isActive}
-                      className={`flex items-center justify-between gap-1.5 min-w-0 px-3 h-10 rounded-lg text-xs border transition-colors ${
-                        isActive
-                          ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)] font-bold cursor-pointer'
-                          : entry
-                          ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer'
-                          : 'bg-[var(--bg-elevated)]/40 border-[var(--border-subtle)]/60 text-[var(--text-muted)] opacity-55 cursor-not-allowed'
-                      }`}
-                    >
-                      <span className="font-semibold truncate">
-                        {f === 'EV' && station.evMaxKw
-                          ? `DC ${station.evMaxKw} kW`
-                          : fuelShortLabel(f, lang)}
-                      </span>
-                      <span className="font-telemetry font-bold shrink-0 whitespace-nowrap">
-                        {entry ? `${formatPriceNum(entry.price, lang)} ${f === 'EV' ? '€/kWh' : '€'}` : '—'}
-                      </span>
-                    </button>
+                    <div className={`grid gap-1.5 ${hasDc && hasAc ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                      {hasDc && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectEvChargeMode?.('DC')}
+                          aria-pressed={evChargeMode === 'DC'}
+                          className={`flex items-center justify-between gap-1.5 min-w-0 px-3 h-10 rounded-lg text-xs border transition-colors cursor-pointer ${
+                            evChargeMode === 'DC'
+                              ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)] font-bold'
+                              : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <span className="font-semibold truncate">
+                            {station.evMaxKw ? `DC ${station.evMaxKw} kW` : 'DC'}
+                          </span>
+                          <span className="font-telemetry font-bold shrink-0 whitespace-nowrap">
+                            {dcPrice !== undefined ? `${formatPriceNum(dcPrice, lang)} €/kWh` : '—'}
+                          </span>
+                        </button>
+                      )}
+                      {hasAc && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectEvChargeMode?.('AC')}
+                          aria-pressed={evChargeMode === 'AC'}
+                          className={`flex items-center justify-between gap-1.5 min-w-0 px-3 h-10 rounded-lg text-xs border transition-colors cursor-pointer ${
+                            evChargeMode === 'AC'
+                              ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)] font-bold'
+                              : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <span className="font-semibold truncate">
+                            {station.evAcMaxKw
+                              ? `AC ${station.evAcMaxKw} kW`
+                              : lang === 'fi'
+                              ? 'AC-lataus'
+                              : 'AC charge'}
+                          </span>
+                          <span className="font-telemetry font-bold shrink-0 whitespace-nowrap">
+                            {acPrice !== undefined ? `${formatPriceNum(acPrice, lang)} €/kWh` : '—'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
                   );
-                })}
-                {station.evAcPriceEur && isEvMode && !showAllGradesInEv && (
-                  <div className="flex items-center justify-between gap-1.5 min-w-0 px-3 h-10 rounded-lg text-xs border bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)]">
-                    <span className="font-semibold truncate">
-                      {lang === 'fi' ? 'AC-lataus' : 'AC charge'}
-                    </span>
-                    <span className="font-telemetry font-bold shrink-0 whitespace-nowrap">
-                      {formatPriceNum(station.evAcPriceEur, lang)} €/kWh
-                    </span>
-                  </div>
-                )}
-              </div>
+                })()
+              ) : (
+                <div
+                  className={`grid gap-1.5 ${
+                    displayedGrades.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                  }`}
+                >
+                  {displayedGrades.map((f) => {
+                    const entry = station.prices[f];
+                    const isActive = f === item.fuelType;
+                    return (
+                      <button
+                        key={f}
+                        type="button"
+                        disabled={!entry}
+                        onClick={() => entry && onSelectFuelType(f)}
+                        aria-pressed={isActive}
+                        className={`flex items-center justify-between gap-1.5 min-w-0 px-3 h-10 rounded-lg text-xs border transition-colors ${
+                          isActive
+                            ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-text)] font-bold cursor-pointer'
+                            : entry
+                            ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer'
+                            : 'bg-[var(--bg-elevated)]/40 border-[var(--border-subtle)]/60 text-[var(--text-muted)] opacity-55 cursor-not-allowed'
+                        }`}
+                      >
+                        <span className="font-semibold truncate">
+                          {fuelShortLabel(f, lang)}
+                        </span>
+                        <span className="font-telemetry font-bold shrink-0 whitespace-nowrap">
+                          {entry ? `${formatPriceNum(entry.price, lang)} ${f === 'EV' ? '€/kWh' : '€'}` : '—'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           );
         })()}

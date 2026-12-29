@@ -1,4 +1,5 @@
 export type FuelType = '95E10' | '98E5' | 'diesel' | 'RE85' | 'HVO' | 'CNG' | 'LPO' | 'EV';
+export type EvChargeType = 'DC' | 'AC';
 
 export const PRIMARY_FUELS: FuelType[] = ['95E10', '98E5', 'diesel', 'RE85'];
 export const EXTRA_FUELS: FuelType[] = ['HVO', 'CNG', 'LPO', 'EV'];
@@ -135,11 +136,15 @@ export interface Station {
   supportsCng?: boolean;
   supportsLpo?: boolean;
   isOsmLive?: boolean;
-  /** Live EV fast-charging hub metadata from Fintraffic Digitraffic (CC BY 4.0) */
+  /** Live EV charging hub metadata from Fintraffic Digitraffic (CC BY 4.0) */
   evMaxKw?: number;
   evConnectors?: number;
+  evAcMaxKw?: number;
+  evAcConnectors?: number;
   evOperator?: string;
+  evDcPriceEur?: number;
   evAcPriceEur?: number;
+  evSyncedAt?: string;
   isEvFeed?: boolean;
 }
 
@@ -149,6 +154,8 @@ export interface CarProfile {
   make: string;
   model: string;
   fuelType: FuelType;
+  /** Preferred EV charging type on map/rankings (defaults to 'DC') */
+  evChargeType?: EvChargeType;
   consumptionPer100km: number;
   tankLiters: number;
   typicalFillLiters: number;
@@ -289,7 +296,7 @@ export const FUEL_LABELS: Record<
   RE85: { short: 'RE85', full: 'RE85 Bioethanol', color: '#8B5CF6' },
   HVO: { short: 'HVO', full: 'Biodiesel / Neste MY (HVO)', color: '#16A34A' },
   CNG: { short: 'Kaasu', shortEn: 'Biogas', full: 'Biokaasu / CNG', color: '#0EA5E9' },
-  LPO: { short: 'Polttoöljy', shortEn: 'Fuel oil', full: 'Kevyt polttoöljy', color: '#D97706' },
+  LPO: { short: 'MPÖ', shortEn: 'Red diesel', full: 'Moottoripolttoöljy (MPÖ)', color: '#D97706' },
   EV: { short: 'Sähkö', shortEn: 'EV', full: 'EV-lataus (€/kWh)', color: '#EAB308' },
 };
 

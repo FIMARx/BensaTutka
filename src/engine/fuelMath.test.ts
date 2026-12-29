@@ -13,6 +13,7 @@ import {
   findBeatenCheaperSign,
   nearbyLimitKm,
 } from './fuelMath';
+import { applyEvChargeMode, supportsEvChargeMode } from '../services/evChargersDb';
 import { loadStations } from '../data/stationStore';
 
 const STATIONS = await loadStations();
@@ -467,5 +468,57 @@ describe('EV fast-charging evaluation (Digitraffic AFIR feed)', () => {
     // ABC S-Bonus % DOES apply to ABC-lataus
     expect(abc.loyalty.totalDiscountEurPerLiter).toBeGreaterThan(0);
     expect(abc.effectivePrice).toBeLessThan(0.31);
+  });
+
+  it('projects DC vs AC charging modes cleanly and filters incompatible hubs', () => {
+    const dualHub: Station = {
+      ...evCharger('ev-dual', 2, 0.36, 'ABC'),
+      evDcPriceEur: 0.36,
+      evAcPriceEur: 0.22,
+      evAcMaxKw: 22,
+      evAcConnectors: 6,
+      evSyncedAt: '2026-12-29T12:00:00Z',
+    };
+    const dcOnlyHub: Station = {
+      ...evCharger('ev-dc-only', 3, 0.31, 'St1'),
+      evDcPriceEur: 0.31,
+      evSyncedAt: '2026-12-29T12:00:00Z',
+    };
+    const acOnlyHub: Station = {
+      ...evCharger('ev-ac-only', 1, 0.19, 'Other'),
+      evMaxKw: undefined,
+      evConnectors: undefined,
+      evDcPriceEur: undefined,
+      evAcPriceEur: 0.19,
+      evAcMaxKw: 22,
+      evAcConnectors: 4,
+      evSyncedAt: '2026-12-29T12:00:00Z',
+    };
+
+    expect(supportsEvChargeMode(dualHub, 'DC')).toBe(true);
+    expect(supportsEvChargeMode(dualHub, 'AC')).toBe(true);
+    expect(supportsEvChargeMode(dcOnlyHub, 'AC')).toBe(false);
+    expect(supportsEvChargeMode(acOnlyHub, 'DC')).toBe(false);
+    expect(supportsEvChargeMode(acOnlyHub, 'AC')).toBe(true);
+
+    const dcProjected = applyEvChargeMode([dualHub, dcOnlyHub, acOnlyHub], {}, 'DC');
+    expect(dcProjected.map((s) => s.id)).toEqual(['ev-dual', 'ev-dc-only']);
+    expect(dcProjected.find((s) => s.id === 'ev-dual')?.prices.EV?.price).toBe(0.36);
+
+    const acProjected = applyEvChargeMode([dualHub, dcOnlyHub, acOnlyHub], {}, 'AC');
+    expect(acProjected.map((s) => s.id)).toEqual(['ev-dual', 'ev-ac-only']);
+    expect(acProjected.find((s) => s.id === 'ev-dual')?.prices.EV?.price).toBe(0.22);
+    expect(acProjected.find((s) => s.id === 'ev-ac-only')?.prices.EV?.price).toBe(0.19);
+  });
+
+  it('includes nationwide verified MPÖ (motor fuel oil) stations when LPO is selected', () => {
+    const lpoStations = evaluateStations({
+      stations: STATIONS,
+      fuelType: 'LPO',
+      car: { ...DEFAULT_CARS[0], fuelType: 'LPO' },
+      wallet: DEFAULT_LOYALTY_WALLET,
+      userLocation: HELSINKI,
+    });
+    expect(lpoStations.length).toBeGreaterThan(400);
   });
 });

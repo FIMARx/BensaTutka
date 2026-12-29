@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCircle, Clock, ShareNetwork, Star } from '@phosphor-icons/react';
-import type { CarProfile, EvaluatedStation, HikeRadarAnalysis } from '../types/fuel';
+import type { CarProfile, EvaluatedStation, EvChargeType, HikeRadarAnalysis } from '../types/fuel';
 import type { BeatenCheaperStation } from '../engine/fuelMath';
 import {
   formatEur,
@@ -30,6 +30,7 @@ interface TopPickHeroProps {
   radar: HikeRadarAnalysis;
   beatenCheaper: BeatenCheaperStation | null;
   mode: 'simple' | 'pro';
+  evChargeMode?: EvChargeType;
   navApp: 'waze' | 'google';
   isFavorite: boolean;
   onToggleFavorite: () => void;
@@ -45,6 +46,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
   radar,
   beatenCheaper,
   mode,
+  evChargeMode = 'DC',
   navApp,
   isFavorite,
   onToggleFavorite,
@@ -126,6 +128,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold text-[var(--accent-text)] shrink-0">
           {t.topPickLabel}
+          {isEv ? ` · ${evChargeMode}` : ''}
         </span>
         {!isEv && radar.hasLiveData && (
           <span className="inline-flex items-center gap-1.5 min-w-0 text-xs font-medium text-[var(--text-secondary)]">

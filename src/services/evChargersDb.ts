@@ -1,4 +1,4 @@
-import type { Station, StationBrand, StationPerk } from '../types/fuel';
+import type { EvChargeType, Station, StationBrand, StationPerk } from '../types/fuel';
 import { supabase } from './supabaseClient';
 
 export interface EvChargerSnapshotRow {
@@ -12,6 +12,8 @@ export interface EvChargerSnapshotRow {
   lng: number;
   maxKw: number;
   connectors: number;
+  acMaxKw?: number;
+  acConnectors?: number;
   dcPrice: number | null;
   acPrice: number | null;
   is247: boolean;
@@ -34,7 +36,15 @@ export function evChargerRowToStation(row: EvChargerSnapshotRow): Station {
   const perks: StationPerk[] = ['ev_fast'];
   if (row.is247) perks.push('24_7');
   const updatedAt = row.updatedAt || new Date().toISOString();
-  const hasPrice = typeof row.dcPrice === 'number' && Number.isFinite(row.dcPrice) && row.dcPrice >= 0.05;
+  const dcPrice =
+    typeof row.dcPrice === 'number' && Number.isFinite(row.dcPrice) && row.dcPrice >= 0.05
+      ? Number(row.dcPrice.toFixed(3))
+      : undefined;
+  const acPrice =
+    typeof row.acPrice === 'number' && Number.isFinite(row.acPrice) && row.acPrice >= 0.05
+      ? Number(row.acPrice.toFixed(3))
+      : undefined;
+  const initialPrice = dcPrice ?? acPrice;
 
   return {
     id: row.id,
@@ -46,13 +56,65 @@ export function evChargerRowToStation(row: EvChargerSnapshotRow): Station {
     lat: row.lat,
     lng: row.lng,
     perks,
-    prices: hasPrice
-      ? {
+    prices:
+      initialPrice !== undefined
+        ? {
+            EV: {
+              price: initialPrice,
+              previousPrice: initialPrice,
+              updatedAt,
+              checkedAt: updatedAt,
+              status: 'ok',
+              reportId: null,
+              confirmations: 3,
+              flags: 0,
+              photoVerified: false,
+              gpsVerified: true,
+              source: 'station_feed',
+            },
+          }
+        : {},
+    evMaxKw: row.maxKw > 0 ? row.maxKw : undefined,
+    evConnectors: row.connectors > 0 ? row.connectors : undefined,
+    evAcMaxKw: row.acMaxKw && row.acMaxKw > 0 ? row.acMaxKw : undefined,
+    evAcConnectors: row.acConnectors && row.acConnectors > 0 ? row.acConnectors : undefined,
+    evOperator: row.operator,
+    evDcPriceEur: dcPrice,
+    evAcPriceEur: acPrice,
+    evSyncedAt: updatedAt,
+    isEvFeed: true,
+  };
+}
+
+/** Whether an AFIR EV charging hub offers the requested charging mode (DC fast vs AC). */
+export function supportsEvChargeMode(station: Station, mode: EvChargeType): boolean {
+  if (!station.isEvFeed) return true;
+  if (mode === 'AC') {
+    return Boolean(station.evAcPriceEur !== undefined || (station.evAcMaxKw ?? 0) > 0);
+  }
+  return (station.evMaxKw ?? 0) >= 40;
+}
+
+/** Projects live AFIR EV hubs onto DC or AC pricing, merging community EV reports on unpriced hubs. */
+export function applyEvChargeMode(
+  evChargers: Station[],
+  livePrices: Record<string, Station['prices']>,
+  mode: EvChargeType
+): Station[] {
+  const out: Station[] = [];
+  for (const s of evChargers) {
+    if (!supportsEvChargeMode(s, mode)) continue;
+    const feedPrice = mode === 'AC' ? s.evAcPriceEur : s.evDcPriceEur;
+    if (feedPrice !== undefined) {
+      const ts = s.evSyncedAt ?? s.prices.EV?.updatedAt ?? new Date().toISOString();
+      out.push({
+        ...s,
+        prices: {
           EV: {
-            price: Number(row.dcPrice!.toFixed(3)),
-            previousPrice: Number(row.dcPrice!.toFixed(3)),
-            updatedAt,
-            checkedAt: updatedAt,
+            price: feedPrice,
+            previousPrice: feedPrice,
+            updatedAt: ts,
+            checkedAt: ts,
             status: 'ok',
             reportId: null,
             confirmations: 3,
@@ -61,17 +123,14 @@ export function evChargerRowToStation(row: EvChargerSnapshotRow): Station {
             gpsVerified: true,
             source: 'station_feed',
           },
-        }
-      : {},
-    evMaxKw: row.maxKw,
-    evConnectors: row.connectors,
-    evOperator: row.operator,
-    evAcPriceEur:
-      typeof row.acPrice === 'number' && Number.isFinite(row.acPrice) && row.acPrice >= 0.05
-        ? Number(row.acPrice.toFixed(3))
-        : undefined,
-    isEvFeed: true,
-  };
+        },
+      });
+    } else {
+      const reportedEv = livePrices[s.id]?.EV;
+      out.push(reportedEv ? { ...s, prices: { EV: reportedEv } } : { ...s, prices: {} });
+    }
+  }
+  return out;
 }
 
 let cachedStations: Station[] | null = null;

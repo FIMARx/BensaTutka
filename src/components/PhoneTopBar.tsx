@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useId, useMemo, useState } from 'react';
-import { LocateFixed, Loader2, MapPin, Search, X } from 'lucide-react';
+import { LocateFixed, Loader2, MapPin, Plus, Search, X } from 'lucide-react';
 import { getCleanStationTitle } from '../engine/stationDisplay';
 import { topSearch } from '../engine/topSearch';
 import type { Language } from '../i18n/translations';
@@ -8,6 +8,7 @@ import {
   fuelShortLabel,
   PRIMARY_FUELS,
   type CityHub,
+  type EvChargeType,
   type FuelType,
   type Station,
 } from '../types/fuel';
@@ -17,15 +18,68 @@ import { FuelIcon } from './FuelIcon';
 interface FuelTabsProps {
   fuelType: FuelType;
   showExtraFuels?: boolean;
+  onShowExtraFuels?: () => void;
+  evChargeMode?: EvChargeType;
+  onChangeEvChargeMode?: (mode: EvChargeType) => void;
   lang: Language;
   onChange: (fuel: FuelType) => void;
   className?: string;
 }
 
-/** The main fuels + EV charging (or all fuels when Biokaasu/Polttoöljy are enabled). */
+export const EvChargeModeBar: React.FC<{
+  mode: EvChargeType;
+  lang: Language;
+  onChange: (mode: EvChargeType) => void;
+  compact?: boolean;
+}> = ({ mode, lang, onChange, compact = false }) => (
+  <div
+    role="group"
+    aria-label={lang === 'fi' ? 'Lataustapa' : 'Charging type'}
+    className={
+      compact
+        ? 'inline-flex p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]'
+        : 'grid grid-cols-2 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)]/80'
+    }
+  >
+    {(['DC', 'AC'] as const).map((m) => (
+      <button
+        key={m}
+        type="button"
+        aria-pressed={mode === m}
+        onClick={() => onChange(m)}
+        className={`text-xs font-bold transition-colors cursor-pointer ${
+          compact
+            ? `px-2.5 h-7 rounded-md ${
+                mode === m
+                  ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] shadow-[var(--shadow-sm)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`
+            : `h-8 ${
+                mode === m
+                  ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-text)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`
+        }`}
+      >
+        {m === 'DC'
+          ? lang === 'fi'
+            ? 'DC-pikalataus'
+            : 'DC fast'
+          : lang === 'fi'
+          ? 'AC-lataus'
+          : 'AC charge'}
+      </button>
+    ))}
+  </div>
+);
+
+/** The main fuels + EV charging (or all fuels when HVO/Kaasu/MPÖ are enabled). */
 export const FuelTabs: React.FC<FuelTabsProps> = ({
   fuelType,
   showExtraFuels = false,
+  onShowExtraFuels,
+  evChargeMode = 'DC',
+  onChangeEvChargeMode,
   lang,
   onChange,
   className = '',
@@ -36,43 +90,61 @@ export const FuelTabs: React.FC<FuelTabsProps> = ({
       : ([...PRIMARY_FUELS, 'EV'] as FuelType[]);
   const many = fuels.length > 5;
   return (
-    <div
-      role="group"
-      data-scroll-x={many ? '' : undefined}
-      aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
-      className={`${
-        many
-          ? 'flex overflow-x-auto no-scrollbar'
-          : 'grid grid-cols-5'
-      } bg-[var(--bg-surface)] ${className}`}
-    >
-      {fuels.map((fuel) => {
-        const isActive = fuel === fuelType;
-        return (
+    <div className={`bg-[var(--bg-surface)] ${className}`}>
+      <div
+        role="group"
+        data-scroll-x={many ? '' : undefined}
+        aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
+        className={
+          many
+            ? 'flex overflow-x-auto no-scrollbar'
+            : onShowExtraFuels
+            ? 'grid grid-cols-[repeat(5,minmax(0,1fr))_auto]'
+            : 'grid grid-cols-5'
+        }
+      >
+        {fuels.map((fuel) => {
+          const isActive = fuel === fuelType;
+          return (
+            <button
+              key={fuel}
+              type="button"
+              onClick={() => onChange(fuel)}
+              aria-pressed={isActive}
+              className={`relative h-11 inline-flex items-center justify-center gap-1 text-[13px] whitespace-nowrap cursor-pointer ${
+                many ? 'px-3 shrink-0' : 'px-1'
+              } ${
+                isActive
+                  ? 'font-bold text-[var(--text-primary)]'
+                  : 'font-medium text-[var(--text-secondary)]'
+              }`}
+            >
+              <FuelIcon fuel={fuel} active={isActive} className="hidden min-[360px]:inline-block w-3 h-3 shrink-0" />
+              <span>{fuelShortLabel(fuel, lang)}</span>
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[var(--accent-primary)]"
+                />
+              )}
+            </button>
+          );
+        })}
+        {!many && onShowExtraFuels && (
           <button
-            key={fuel}
             type="button"
-            onClick={() => onChange(fuel)}
-            aria-pressed={isActive}
-            className={`relative h-11 inline-flex items-center justify-center gap-1 text-[13px] whitespace-nowrap cursor-pointer ${
-              many ? 'px-3 shrink-0' : 'px-1'
-            } ${
-              isActive
-                ? 'font-bold text-[var(--text-primary)]'
-                : 'font-medium text-[var(--text-secondary)]'
-            }`}
+            onClick={onShowExtraFuels}
+            aria-label={lang === 'fi' ? 'Näytä HVO, kaasu ja MPÖ' : 'Show HVO, biogas and red diesel'}
+            title={lang === 'fi' ? 'HVO, Kaasu, MPÖ' : 'HVO, Biogas, Red diesel'}
+            className="h-11 w-9 inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] border-l border-[var(--border-subtle)] cursor-pointer shrink-0"
           >
-            <FuelIcon fuel={fuel} active={isActive} className="hidden min-[360px]:inline-block w-3 h-3 shrink-0" />
-            <span>{fuelShortLabel(fuel, lang)}</span>
-            {isActive && (
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[var(--accent-primary)]"
-              />
-            )}
+            <Plus className="w-3.5 h-3.5" />
           </button>
-        );
-      })}
+        )}
+      </div>
+      {fuelType === 'EV' && onChangeEvChargeMode && (
+        <EvChargeModeBar mode={evChargeMode} lang={lang} onChange={onChangeEvChargeMode} />
+      )}
     </div>
   );
 };

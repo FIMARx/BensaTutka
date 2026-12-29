@@ -349,7 +349,7 @@ const SAFE_FUEL_ALIASES: Array<{ pattern: RegExp; fuel: FuelType }> = [
     fuel: 'CNG',
   },
   {
-    pattern: /(^|[\s,;.!?])(?:poltto[öo]ljy[a-zäöå]*|moottoripoltto[öo]ljy[a-zäöå]*|p[öo]l[öo][a-zäöå]*|l[öo]p[öo][a-zäöå]*|lpo|heating\s*oil|fuel\s*oil|red\s*diesel)(?=$|[\s,;.!?])/gi,
+    pattern: /(^|[\s,;.!?])(?:poltto[öo]ljy[a-zäöå]*|moottori\s*poltto[öo]ljy[a-zäöå]*|mp[öo]|m\s+p\s+[öo]|äm\s*pee\s*[öo][öo]?|p[öo]l[öo][a-zäöå]*|l[öo]p[öo][a-zäöå]*|punai(?:nen|sta)\s*diesel[a-zäöå]*|lpo|heating\s*oil|fuel\s*oil|red\s*diesel)(?=$|[\s,;.!?])/gi,
     fuel: 'LPO',
   },
   {

@@ -45,6 +45,7 @@ import {
   type CityHub,
   type CycleDayPoint,
   type EvaluatedStation,
+  type EvChargeType,
   type FillUpLog,
   type FuelType,
   type Station,
@@ -152,7 +153,7 @@ import { FuelIcon } from './components/FuelIcon';
 import { FuelMap, type MapLayerMode } from './components/FuelMap';
 import { PhoneNav } from './components/PhoneNav';
 import { PhoneSheet } from './components/PhoneSheet';
-import { FuelTabs, PhoneTopBar } from './components/PhoneTopBar';
+import { EvChargeModeBar, FuelTabs, PhoneTopBar } from './components/PhoneTopBar';
 import { TopPickHero } from './components/TopPickHero';
 import { StationCard } from './components/StationCard';
 import type {
@@ -293,6 +294,7 @@ export function App() {
   const { value: allStations, problem: stationsProblem } = useLoadable(stationList);
   const [evChargerStations, setEvChargerStations] = useState<Station[]>([]);
   const [evChargersLoaded, setEvChargersLoaded] = useState(false);
+  const evModuleRef = useRef<typeof import('./services/evChargersDb') | null>(null);
 
   const { place, go } = useAppPlace();
   const { tab: activeTab, stationId: selectedStationId, driverHandle, townSlug } = place;
@@ -352,6 +354,9 @@ export function App() {
   const [fuelType, setFuelType] = useState<FuelType>(
     () => linkedFuel ?? (placeStore.getPlace().stationId?.startsWith('ev-') ? 'EV' : activeCar.fuelType)
   );
+  const [evChargeMode, setEvChargeMode] = useState<EvChargeType>(
+    () => activeCar.evChargeType ?? 'DC'
+  );
   const manualFuelRef = useRef(
     Boolean(linkedFuel || placeStore.getPlace().stationId?.startsWith('ev-'))
   );
@@ -378,6 +383,11 @@ export function App() {
     if (!manualFuelRef.current) setFuelType(activeCar.fuelType);
   }, [activeCar.id, activeCar.fuelType]);
 
+  // Follow the active car's preferred EV charging type (DC vs AC)
+  useEffect(() => {
+    setEvChargeMode(activeCar.evChargeType ?? 'DC');
+  }, [activeCar.id, activeCar.evChargeType]);
+
   // Auto-switch to EV when opening a shared /asema/ev-... link or Lounge EV attachment
   useEffect(() => {
     if (selectedStationId?.startsWith('ev-')) {
@@ -401,12 +411,28 @@ export function App() {
     [selectedStationId, go]
   );
 
-  // Lazy-load 1,300+ official Finnish DC fast EV chargers & live €/kWh tariffs only when in EV mode
+  const handleSelectEvChargeMode = useCallback(
+    (next: EvChargeType) => {
+      if (selectedStationId?.startsWith('ev-')) {
+        const cur = evChargerStations.find((s) => s.id === selectedStationId);
+        if (cur && evModuleRef.current && !evModuleRef.current.supportsEvChargeMode(cur, next)) {
+          go({ stationId: null });
+        }
+      }
+      setEvChargeMode(next);
+    },
+    [selectedStationId, evChargerStations, go]
+  );
+
+  // Lazy-load official Finnish EV chargers & live €/kWh tariffs only when in EV mode
   useEffect(() => {
     if (fuelType !== 'EV' || evChargerStations.length > 0) return;
     let cancelled = false;
     void import('./services/evChargersDb')
-      .then((m) => m.fetchEvChargerStations())
+      .then((m) => {
+        evModuleRef.current = m;
+        return m.fetchEvChargerStations();
+      })
       .then((rows) => {
         if (!cancelled && rows.length > 0) setEvChargerStations(rows);
       })
@@ -419,25 +445,24 @@ export function App() {
     };
   }, [fuelType, evChargerStations.length]);
 
-  // All 1,700+ fuel stations (or 1,300+ official live-priced Finnish DC fast chargers in EV mode)
+  // All 1,800+ fuel stations (or 3,600+ official live-priced Finnish DC/AC chargers in EV mode)
   const stations = useMemo(() => {
     const fuelStations = [...(allStations ?? NO_STATIONS), ...extraOsmStations].map((s) => {
       const prices = live.prices[s.id];
       const perks = live.perks[s.id];
       return prices || perks ? { ...s, prices: prices ?? s.prices, perks: perks ?? s.perks } : s;
     });
-    if (fuelType === 'EV' && evChargerStations.length > 0) {
-      // Merge any community-reported EV prices onto unpriced AFIR chargers (e.g. Virta)
-      const mergedEv = evChargerStations.map((s) => {
-        if (s.prices.EV) return s;
-        const reportedEv = live.prices[s.id]?.EV;
-        return reportedEv ? { ...s, prices: { ...s.prices, EV: reportedEv } } : s;
-      });
+    if (fuelType === 'EV' && evChargerStations.length > 0 && evModuleRef.current) {
+      const mergedEv = evModuleRef.current.applyEvChargeMode(
+        evChargerStations,
+        live.prices,
+        evChargeMode
+      );
       const communityEv = fuelStations.filter((s) => Boolean(s.prices.EV));
       return [...mergedEv, ...communityEv];
     }
     return fuelStations;
-  }, [allStations, live.prices, live.perks, extraOsmStations, fuelType, evChargerStations]);
+  }, [allStations, live.prices, live.perks, extraOsmStations, fuelType, evChargerStations, evChargeMode]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBrands, setSelectedBrands] = useState<StationBrand[]>([]);
   const [requiredPerks, setRequiredPerks] = useState<StationPerk[]>([]);
@@ -612,9 +637,12 @@ export function App() {
       say('Asemaa ei löytynyt. Se on voitu poistaa.', 'This station was not found. It may have been removed.');
       return;
     }
+    if (isEvLink && evModuleRef.current && !evModuleRef.current.supportsEvChargeMode(station, evChargeMode)) {
+      setEvChargeMode(evModuleRef.current.supportsEvChargeMode(station, 'AC') ? 'AC' : 'DC');
+    }
     viewTakenRef.current = true;
     setFocusTarget({ lat: station.lat, lng: station.lng, zoom: 16.2, preserveCloserZoom: true, ts: Date.now() });
-  }, [allStations, evChargerStations, evChargersLoaded, say]);
+  }, [allStations, evChargerStations, evChargersLoaded, evChargeMode, say]);
 
   const loadLeaderboard = useCallback(async () => setLeaderboard(await fetchLeaderboard()), []);
   const loadMayors = useCallback(async () => {
@@ -2171,6 +2199,17 @@ export function App() {
                   </button>
                 );
               })}
+              {!compactTabs && (
+                <button
+                  type="button"
+                  onClick={() => handleToggleExtraFuels(true)}
+                  aria-label={lang === 'fi' ? 'Näytä HVO, kaasu ja MPÖ' : 'Show HVO, biogas and red diesel'}
+                  title={lang === 'fi' ? 'HVO, Kaasu, MPÖ' : 'HVO, Biogas, Red diesel'}
+                  className="mr-auto px-2 h-8 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] shrink-0 cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           );
         })()}
@@ -2412,6 +2451,9 @@ export function App() {
             <FuelTabs
               fuelType={fuelType}
               showExtraFuels={showExtraFuels}
+              onShowExtraFuels={!showExtraFuels ? () => handleToggleExtraFuels(true) : undefined}
+              evChargeMode={evChargeMode}
+              onChangeEvChargeMode={handleSelectEvChargeMode}
               lang={lang}
               onChange={handleSelectFuelType}
               className="shrink-0 border-b border-[var(--border-subtle)]"
@@ -2556,6 +2598,20 @@ export function App() {
                         />
                       </button>
                     </div>
+
+                    {fuelType === 'EV' && (
+                      <div className="px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-[var(--text-secondary)]">
+                          {lang === 'fi' ? 'Lataustapa' : 'Charging'}
+                        </span>
+                        <EvChargeModeBar
+                          mode={evChargeMode}
+                          lang={lang}
+                          onChange={handleSelectEvChargeMode}
+                          compact
+                        />
+                      </div>
+                    )}
 
                     {mathBarOpen && (
                       <div className="px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] space-y-2.5">
@@ -2706,6 +2762,7 @@ export function App() {
                       radar={radarAnalysis}
                       beatenCheaper={beatenCheaper}
                       mode="simple"
+                      evChargeMode={evChargeMode}
                       navApp={navApp}
                       isFavorite={favoriteStationIds.includes(bestStation.station.id)}
                       onToggleFavorite={() => handleToggleFavorite(bestStation.station.id)}
@@ -2855,8 +2912,8 @@ export function App() {
                         <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
                           {fuelType === 'EV'
                             ? lang === 'fi'
-                              ? 'Yli 1 300 Suomen pikalatausasemaa on kartalla. Ilmoita lähimmän aseman hinta, niin vertailu käynnistyy heti.'
-                              : 'Over 1,300 Finnish fast chargers are on the map. Report a nearby tariff to unlock live rankings.'
+                              ? 'Yli 3 600 Suomen DC- ja AC-latauspistettä on kartalla. Ilmoita lähimmän aseman hinta, niin vertailu käynnistyy heti.'
+                              : 'Over 3,600 Finnish DC and AC chargers are on the map. Report a nearby tariff to unlock live rankings.'
                             : lang === 'fi'
                             ? 'Yli 1 800 Suomen huoltoasemaa on kartalla. Ilmoita lähimmän aseman tolppahinta, niin todelliset ajokululaskelmat ja #1-suositus käynnistyvät heti.'
                             : 'Over 1,800 Finnish fuel stations are on the map. Report a nearby pump sign to unlock live rankings and real detour savings.'}
@@ -2961,6 +3018,7 @@ export function App() {
                         radar={radarAnalysis}
                         beatenCheaper={beatenCheaper}
                         mode="pro"
+                        evChargeMode={evChargeMode}
                         navApp={navApp}
                         isFavorite={favoriteStationIds.includes(bestStation.station.id)}
                         onToggleFavorite={() => handleToggleFavorite(bestStation.station.id)}
@@ -3154,6 +3212,7 @@ export function App() {
                         routeMode={Boolean(activeRoute)}
                         proMode={!activeRoute && experienceMode === 'pro'}
                         hideSuspiciousPrices={hideSuspectedTrolls}
+                        evChargeMode={evChargeMode}
                         navApp={navApp}
                         lang={lang}
                         t={t}
@@ -3738,6 +3797,8 @@ export function App() {
                 isOwnPrice:
                   account !== null &&
                   driverStats.ownReportIds.includes(selectedStation.priceEntry?.reportId ?? -1),
+                evChargeMode,
+                onSelectEvChargeMode: handleSelectEvChargeMode,
                 lang,
                 t,
                 onClose: () => go({ stationId: null }),
@@ -3769,6 +3830,9 @@ export function App() {
               <FuelTabs
                 fuelType={fuelType}
                 showExtraFuels={showExtraFuels}
+                onShowExtraFuels={!showExtraFuels ? () => handleToggleExtraFuels(true) : undefined}
+                evChargeMode={evChargeMode}
+                onChangeEvChargeMode={handleSelectEvChargeMode}
                 lang={lang}
                 onChange={handleSelectFuelType}
                 className="mt-1.5 rounded-xl overflow-hidden border border-[var(--border-strong)] shadow-[var(--shadow-md)]"

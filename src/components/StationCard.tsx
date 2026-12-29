@@ -1,7 +1,7 @@
 import React from 'react';
 import { Navigation, ShieldAlert } from 'lucide-react';
 import { Clock, Star } from '@phosphor-icons/react';
-import type { EvaluatedStation } from '../types/fuel';
+import type { EvaluatedStation, EvChargeType } from '../types/fuel';
 import {
   formatEur,
   formatKm,
@@ -34,6 +34,7 @@ interface StationCardProps {
   showInlineNav?: boolean;
   proMode?: boolean;
   hideSuspiciousPrices?: boolean;
+  evChargeMode?: EvChargeType;
   navApp: 'waze' | 'google';
   lang: Language;
   t: Translations;
@@ -49,6 +50,7 @@ export const StationCard: React.FC<StationCardProps> = ({
   showInlineNav = false,
   proMode = false,
   hideSuspiciousPrices = false,
+  evChargeMode = 'DC',
   navApp,
   lang,
   t,
@@ -262,17 +264,30 @@ export const StationCard: React.FC<StationCardProps> = ({
                     ? ` · ${t.perkShorts.ev_fast}`
                     : ''}
                 </span>
-              ) : station.evMaxKw ? (
+              ) : station.isEvFeed && item.fuelType === 'EV' ? (
                 <span className="text-[var(--text-muted)]">
-                  {[
-                    `DC ${station.evMaxKw} kW`,
-                    station.evConnectors
-                      ? `${station.evConnectors} ${lang === 'fi' ? 'pist.' : 'pts'}`
-                      : null,
-                    station.evAcPriceEur
-                      ? `AC ${formatPriceNum(station.evAcPriceEur, lang)} €`
-                      : null,
-                  ]
+                  {(evChargeMode === 'AC'
+                    ? [
+                        station.evAcMaxKw ? `AC ${station.evAcMaxKw} kW` : 'AC',
+                        (station.evAcConnectors ?? station.evConnectors)
+                          ? `${station.evAcConnectors ?? station.evConnectors} ${
+                              lang === 'fi' ? 'pist.' : 'pts'
+                            }`
+                          : null,
+                        station.evDcPriceEur
+                          ? `DC ${formatPriceNum(station.evDcPriceEur, lang)} €`
+                          : null,
+                      ]
+                    : [
+                        station.evMaxKw ? `DC ${station.evMaxKw} kW` : 'DC',
+                        station.evConnectors
+                          ? `${station.evConnectors} ${lang === 'fi' ? 'pist.' : 'pts'}`
+                          : null,
+                        station.evAcPriceEur
+                          ? `AC ${formatPriceNum(station.evAcPriceEur, lang)} €`
+                          : null,
+                      ]
+                  )
                     .filter(Boolean)
                     .join(' · ')}
                 </span>

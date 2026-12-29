@@ -10,12 +10,25 @@ import {
 } from '../engine/garageForms';
 import { useModalDialog } from '../hooks/useModalDialog';
 import type { Language } from '../i18n/translations';
-import { FUEL_LABELS, fuelShortLabel, type CarProfile, type FuelType } from '../types/fuel';
+import {
+  FUEL_LABELS,
+  fuelShortLabel,
+  type CarProfile,
+  type EvChargeType,
+  type FuelType,
+} from '../types/fuel';
 import { CarBrandBadge } from './CarBrandBadge';
 
 export type CarDetails = Pick<
   CarProfile,
-  'name' | 'make' | 'model' | 'fuelType' | 'consumptionPer100km' | 'tankLiters' | 'typicalFillLiters'
+  | 'name'
+  | 'make'
+  | 'model'
+  | 'fuelType'
+  | 'evChargeType'
+  | 'consumptionPer100km'
+  | 'tankLiters'
+  | 'typicalFillLiters'
 >;
 
 const PRESETS: Array<CarForm & { label: string; fuelType: FuelType }> = [
@@ -44,6 +57,7 @@ export const CarDialog: React.FC<CarDialogProps> = ({ car, lang, onSave, onClose
   const dialogRef = useModalDialog(true, onClose);
   const canStayUnnamed = car !== null && isUnnamed(car);
   const [fuelType, setFuelType] = useState<FuelType>(car?.fuelType ?? '95E10');
+  const [evChargeType, setEvChargeType] = useState<EvChargeType>(car?.evChargeType ?? 'DC');
   const [form, setForm] = useState<CarForm>(() => {
     const decimal = (text: string) => (fi ? text.replace('.', ',') : text);
     if (!car) return { ...NEW_CAR, consumption: decimal(NEW_CAR.consumption) };
@@ -86,7 +100,12 @@ export const CarDialog: React.FC<CarDialogProps> = ({ car, lang, onSave, onClose
       return;
     }
     const { ok: _, ...details } = read;
-    onSave({ ...details, name: `${read.make} ${read.model}`, fuelType });
+    onSave({
+      ...details,
+      name: `${read.make} ${read.model}`,
+      fuelType,
+      evChargeType: isEv ? evChargeType : undefined,
+    });
     dialogRef.current?.close();
   };
 
@@ -204,6 +223,46 @@ export const CarDialog: React.FC<CarDialogProps> = ({ car, lang, onSave, onClose
             ))}
           </div>
         </fieldset>
+
+        {isEv && (
+          <fieldset className="border-0 p-0 space-y-1.5">
+            <legend className="text-xs font-medium text-[var(--text-secondary)]">
+              {fi ? 'Oletuslataus kartalla' : 'Default map charging'}
+            </legend>
+            <div className="grid grid-cols-2 gap-0.5 p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+              {(
+                [
+                  { id: 'DC', label: fi ? 'DC-pikalataus' : 'DC fast' },
+                  { id: 'AC', label: fi ? 'AC-lataus' : 'AC charging' },
+                ] as const
+              ).map((opt) => (
+                <label
+                  key={opt.id}
+                  className={`relative flex items-center justify-center h-9 rounded-md text-xs font-semibold cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-[var(--accent-primary)] ${
+                    evChargeType === opt.id
+                      ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] shadow-[var(--shadow-sm)]'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="carEvChargeType"
+                    value={opt.id}
+                    checked={evChargeType === opt.id}
+                    onChange={() => setEvChargeType(opt.id)}
+                    className="visually-hidden"
+                  />
+                  <span>{opt.label}</span>
+                </label>
+              ))}
+            </div>
+            <p className="text-[12px] text-[var(--text-muted)]">
+              {fi
+                ? 'Kartta ja vertailu näyttävät oletuksena valitun lataustavan hinnan.'
+                : 'Map and rankings default to this charging price.'}
+            </p>
+          </fieldset>
+        )}
 
         <div className="grid grid-cols-3 gap-2.5">
           {field('consumption', isEv ? 'kWh/100 km' : 'L/100 km')}

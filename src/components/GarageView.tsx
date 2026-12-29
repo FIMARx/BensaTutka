@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Cloud, CloudRain, CloudSnow, Pencil, Plus, Snowflake, Sun, Trash2 } from 'lucide-react';
-import { FUEL_LABELS, fuelShortLabel, type CarProfile, type FillUpLog, type FuelType } from '../types/fuel';
+import {
+  FUEL_LABELS,
+  fuelShortLabel,
+  type CarProfile,
+  type EvChargeType,
+  type FillUpLog,
+  type FuelType,
+} from '../types/fuel';
 import { getEffectiveConsumption } from '../engine/fuelMath';
 import { CAR_LIMITS, carTitle } from '../engine/garageForms';
 import { describeDrivingWeather, type LiveWeather } from '../engine/weather';
@@ -227,7 +234,9 @@ export const GarageView: React.FC<GarageViewProps> = ({
                       )}
                     </div>
                     <div className="text-xs text-[var(--text-muted)] font-telemetry truncate">
-                      {fuelShortLabel(car.fuelType, lang)} · {formatDecimal(carCons, 1, lang)}{' '}
+                      {fuelShortLabel(car.fuelType, lang)}
+                      {car.fuelType === 'EV' ? ` (${car.evChargeType ?? 'DC'})` : ''} ·{' '}
+                      {formatDecimal(carCons, 1, lang)}{' '}
                       {car.fuelType === 'EV' ? 'kWh/100 km' : 'L/100 km'} ·{' '}
                       {car.typicalFillLiters} {car.fuelType === 'EV' ? 'kWh' : 'L'}{' '}
                       {car.fuelType === 'EV'
@@ -311,6 +320,43 @@ export const GarageView: React.FC<GarageViewProps> = ({
               </button>
             ))}
           </div>
+
+          {isEv && (
+            <div className="pt-1 space-y-1.5">
+              <div className="text-xs text-[var(--text-secondary)]">
+                {fi ? 'Oletuslataus kartalla' : 'Default map charging'}
+              </div>
+              <div
+                role="group"
+                aria-label={fi ? 'Oletuslataus kartalla' : 'Default map charging'}
+                className="grid grid-cols-2 gap-0.5 p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
+              >
+                {(
+                  [
+                    { id: 'DC', label: fi ? 'DC-pikalataus' : 'DC fast' },
+                    { id: 'AC', label: fi ? 'AC-lataus' : 'AC charging' },
+                  ] as Array<{ id: EvChargeType; label: string }>
+                ).map((opt) => {
+                  const selected = (activeCar.evChargeType ?? 'DC') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => onUpdateCar({ ...activeCar, evChargeType: opt.id })}
+                      className={`h-8 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] shadow-[var(--shadow-sm)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Typical fill-up / charge with 1-tap presets */}

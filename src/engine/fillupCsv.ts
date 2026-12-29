@@ -91,7 +91,7 @@ function parseFuelColumn(raw: string | undefined, fallback: FuelType): FuelType 
   if (/diesel|diiseli/.test(s)) return 'diesel';
   if (/e85|re85/.test(s)) return 'RE85';
   if (/cng|cbg|kaasu|biokaasu/.test(s)) return 'CNG';
-  if (/lpo|polttoöljy|polttooljy/.test(s)) return 'LPO';
+  if (/lpo|mpö|mpo|polttoöljy|polttooljy|moottoripoltto|red\s*diesel/.test(s)) return 'LPO';
   if (/\bev\b|sähkö|sahko|lataus|kwh/.test(s)) return 'EV';
   if (/95|e10/.test(s)) return '95E10';
   return fallback;
