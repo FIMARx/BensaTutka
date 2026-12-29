@@ -74,6 +74,12 @@ export const PhotoScanner: React.FC<PhotoScannerProps> = ({ lang, progress, onPr
     };
   }, [photo]);
 
+  const shouldUseNativeCameraApp = (): boolean => {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent ?? '';
+    return /BensaTutkaAndroid|Android|iPhone|iPad|iPod/i.test(ua);
+  };
+
   const pickPhoto = (withCamera: boolean) => {
     const input = fileInputRef.current;
     if (!input) return;
@@ -85,6 +91,10 @@ export const PhotoScanner: React.FC<PhotoScannerProps> = ({ lang, progress, onPr
 
   const startCamera = async () => {
     setCameraNote(null);
+    if (shouldUseNativeCameraApp()) {
+      pickPhoto(true);
+      return;
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraNote(
         fi

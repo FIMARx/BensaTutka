@@ -758,10 +758,8 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
               {profile.isSelf && !profile.socialsUnlocked && (
                 <p className="text-xs text-[var(--text-muted)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-xl px-3 py-2 leading-snug">
                   {fi
-                    ? `Somelinkit tulevat muiden näkyviin, kun sähköpostisi on vahvistettu ja vielä ${profile.confirmedChecksNeeded} ${
-                        profile.confirmedChecksNeeded === 1 ? 'hintatarkistuksesi' : 'hintatarkistustasi'
-                      } on vahvistettu.`
-                    : `Social links become visible to others once your email is verified and ${profile.confirmedChecksNeeded} more of your checks are confirmed.`}
+                    ? 'Somelinkit näkyvät muille, kun sähköpostiosoitteesi on vahvistettu.'
+                    : 'Social links become visible to others once your email address is verified.'}
                 </p>
               )}
 

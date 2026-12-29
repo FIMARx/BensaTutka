@@ -22,8 +22,10 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -35,6 +37,9 @@ class MainActivity : AppCompatActivity() {
   private var pendingGeoCallback: GeolocationPermissions.Callback? = null
   private var pendingWebPermission: PermissionRequest? = null
   private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+  private var pendingFileChooserParams: WebChromeClient.FileChooserParams? = null
+  private var pendingCameraUri: Uri? = null
+  private var pendingCameraFile: File? = null
 
   private val locationPermissionLauncher =
     registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -65,8 +70,35 @@ class MainActivity : AppCompatActivity() {
     registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
       val cb = fileChooserCallback
       fileChooserCallback = null
+      pendingFileChooserParams = null
       val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
       cb?.onReceiveValue(uris)
+    }
+
+  private val takePictureLauncher =
+    registerForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+      val cb = fileChooserCallback
+      val uri = pendingCameraUri
+      val file = pendingCameraFile
+      fileChooserCallback = null
+      pendingFileChooserParams = null
+      pendingCameraUri = null
+      pendingCameraFile = null
+      if (saved && uri != null) {
+        cb?.onReceiveValue(arrayOf(uri))
+      } else {
+        file?.delete()
+        cb?.onReceiveValue(null)
+      }
+    }
+
+  private val cameraCapturePermissionLauncher =
+    registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      if (granted) {
+        launchNativeCameraCapture()
+      } else {
+        launchFallbackFilePicker()
+      }
     }
 
   @SuppressLint("SetJavaScriptEnabled")
@@ -189,13 +221,21 @@ class MainActivity : AppCompatActivity() {
       ): Boolean {
         fileChooserCallback?.onReceiveValue(null)
         fileChooserCallback = filePathCallback
-        return runCatching {
-          fileChooserLauncher.launch(fileChooserParams.createIntent())
-          true
-        }.getOrElse {
-          fileChooserCallback = null
-          false
+        pendingFileChooserParams = fileChooserParams
+
+        if (isImageCaptureRequest(fileChooserParams)) {
+          val hasCamera = ContextCompat.checkSelfPermission(
+            this@MainActivity,
+            Manifest.permission.CAMERA
+          ) == PackageManager.PERMISSION_GRANTED
+          if (hasCamera) {
+            return launchNativeCameraCapture()
+          }
+          cameraCapturePermissionLauncher.launch(Manifest.permission.CAMERA)
+          return true
         }
+
+        return launchFallbackFilePicker()
       }
     }
 
@@ -231,6 +271,55 @@ class MainActivity : AppCompatActivity() {
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
     webView.saveState(outState)
+  }
+
+  private fun isImageCaptureRequest(params: WebChromeClient.FileChooserParams): Boolean {
+    if (!params.isCaptureEnabled) return false
+    val types = params.acceptTypes
+    if (types.isEmpty()) return true
+    return types.any { raw ->
+      val t = raw.trim().lowercase()
+      t.isEmpty() || t == "*/*" || t.startsWith("image/")
+    }
+  }
+
+  private fun launchNativeCameraCapture(): Boolean {
+    return runCatching {
+      val dir = File(cacheDir, "camera_captures").apply { mkdirs() }
+      val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
+      dir.listFiles()?.forEach { old ->
+        if (old.lastModified() < cutoff) old.delete()
+      }
+      val photoFile = File.createTempFile("pylon_", ".jpg", dir)
+      val photoUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", photoFile)
+      pendingCameraFile = photoFile
+      pendingCameraUri = photoUri
+      takePictureLauncher.launch(photoUri)
+      true
+    }.getOrElse {
+      pendingCameraFile?.delete()
+      pendingCameraFile = null
+      pendingCameraUri = null
+      launchFallbackFilePicker()
+    }
+  }
+
+  private fun launchFallbackFilePicker(): Boolean {
+    val params = pendingFileChooserParams
+    pendingFileChooserParams = null
+    if (params == null) {
+      fileChooserCallback?.onReceiveValue(null)
+      fileChooserCallback = null
+      return false
+    }
+    return runCatching {
+      fileChooserLauncher.launch(params.createIntent())
+      true
+    }.getOrElse {
+      fileChooserCallback?.onReceiveValue(null)
+      fileChooserCallback = null
+      false
+    }
   }
 
   private fun isTrustedOrigin(origin: String): Boolean =
