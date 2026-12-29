@@ -111,8 +111,12 @@ export interface PriceEntry {
   checkedAt?: string;
   /** 'disputed' when multiple drivers called it wrong; defaults to 'ok' on older backends. */
   status?: 'ok' | 'disputed';
-  /** The report it came from; null for an earlier price that was brought back. It names no driver. */
+  /** The report it came from; null for an earlier price that was brought back. */
   reportId: number | null;
+  /** Public driver handle when reported by a signed-in user; null/undefined for guests or feeds. */
+  reporterHandle?: string | null;
+  /** True when reported anonymously by a guest without signing in. */
+  isGuest?: boolean;
   confirmations: number;
   flags: number;
   photoVerified: boolean;

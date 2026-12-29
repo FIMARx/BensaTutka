@@ -344,6 +344,23 @@ describe('trust in a reported price', () => {
     expect(assess({ flags: 3 }).status).toBe('suspected_troll');
   });
 
+  it('does not quarantine realistic Finnish price drops reported manually without GPS', () => {
+    // Mirrors a real 10–15 c/L cheaper manual report (e.g. 1.942 vs 2.048 nearby)
+    expect(assess({ price: 1.942 }).status).not.toBe('suspected_troll');
+    expect(assess({ price: 1.90 }).status).not.toBe('suspected_troll');
+
+    // Fresh nearby prices take precedence over week-old stale prices when scoring
+    const staleOld = [1, 2, 3, 4].map((km) =>
+      stationAt(`old${km}`, km, { price: 2.099, updatedAt: hoursAgo(168) })
+    );
+    const freshNearby = [5, 6, 7].map((km) =>
+      stationAt(`fresh${km}`, km, { price: 1.96, updatedAt: hoursAgo(2) })
+    );
+    const res = assess({ price: 1.942 }, [...staleOld, ...freshNearby]);
+    expect(res.status).not.toBe('suspected_troll');
+    expect(res.localMedian).toBeCloseTo(1.96, 2);
+  });
+
   it('accepts every price that the server accepts', () => {
     const around = (price: number) => [1, 2, 3].map((km) => stationAt(`n${km}`, km, { price }));
     expect(assess({ price: 2.95, gpsVerified: true }, around(2.94)).status).toBe('verified');

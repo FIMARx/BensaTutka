@@ -84,6 +84,7 @@ interface StationDetailPanelProps {
   onOpenReport: (stationId: string) => void;
   onToggleStationPerk: (stationId: string, perk: StationPerk) => Promise<void>;
   onSuggestStation?: (stationId: string) => void;
+  onOpenDriverProfile?: (handle: string) => void;
 }
 
 function compactDiscountLabels(labels: string[], lang: Language): string {
@@ -125,6 +126,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   onOpenReport,
   onToggleStationPerk,
   onSuggestStation,
+  onOpenDriverProfile,
 }) => {
   const { station, antiTroll, loyalty, priceEntry } = item;
   const hasPrice = item.hasPrice && Boolean(priceEntry);
@@ -254,6 +256,14 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
     ? lang === 'fi'
       ? 'Aiempi hinta palautettu'
       : 'Earlier price restored'
+    : priceEntry?.reporterHandle
+    ? lang === 'fi'
+      ? `Ilmoitti @${priceEntry.reporterHandle}`
+      : `Reported by @${priceEntry.reporterHandle}`
+    : priceEntry?.isGuest
+    ? lang === 'fi'
+      ? 'Ilmoitti vieras'
+      : 'Reported by guest'
     : null;
 
   const deltaEur = item.netSavingsVsLocalMedianEur;
@@ -413,21 +423,47 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                   );
                   const isLiveFeed = Boolean(station.isEvFeed && priceEntry.source === 'station_feed');
                   const showStale = !isLiveFeed && freshness.tier === 'stale';
+                  const reporterHandle = !isLiveFeed ? priceEntry.reporterHandle : null;
+                  const isGuestReport = !isLiveFeed && !reporterHandle && Boolean(priceEntry.isGuest);
                   return (
-                    <span
-                      className={`inline-flex items-center gap-1 text-[12px] leading-snug ${
-                        showStale
-                          ? 'px-2 py-0.5 rounded-lg bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[var(--signal-warn)] font-semibold'
-                          : 'text-[var(--text-muted)]'
-                      }`}
-                    >
-                      <Clock className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {isLiveFeed
-                          ? `Fintraffic Live · ${freshness.relative}`
-                          : `${freshness.updatedLabel}${freshness.staleNote ? ` · ${freshness.staleNote}` : ''}`}
+                    <>
+                      <span
+                        className={`inline-flex items-center gap-1 text-[12px] leading-snug ${
+                          showStale
+                            ? 'px-2 py-0.5 rounded-lg bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[var(--signal-warn)] font-semibold'
+                            : 'text-[var(--text-muted)]'
+                        }`}
+                      >
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {isLiveFeed
+                            ? `Fintraffic Live · ${freshness.relative}`
+                            : `${freshness.updatedLabel}${freshness.staleNote ? ` · ${freshness.staleNote}` : ''}`}
+                        </span>
                       </span>
-                    </span>
+
+                      {reporterHandle &&
+                        (onOpenDriverProfile ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenDriverProfile(reporterHandle)}
+                            className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[12px] font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent-primary)]/40 transition-colors cursor-pointer max-w-[160px] truncate"
+                            title={lang === 'fi' ? `Ilmoitti @${reporterHandle}` : `Reported by @${reporterHandle}`}
+                          >
+                            @{reporterHandle}
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[12px] font-semibold text-[var(--text-secondary)] max-w-[160px] truncate">
+                            @{reporterHandle}
+                          </span>
+                        ))}
+
+                      {isGuestReport && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[12px] font-medium text-[var(--text-muted)]">
+                          {lang === 'fi' ? 'Vieras' : 'Guest'}
+                        </span>
+                      )}
+                    </>
                   );
                 })()}
 

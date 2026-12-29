@@ -185,6 +185,15 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
               station.isEvFeed && item.priceEntry?.source === 'station_feed'
             );
             const showStale = !isLiveFeed && freshness.tier === 'stale';
+            const reporterTag = !isLiveFeed
+              ? item.priceEntry?.reporterHandle
+                ? ` · @${item.priceEntry.reporterHandle}`
+                : item.priceEntry?.isGuest
+                ? lang === 'fi'
+                  ? ' · Vieras'
+                  : ' · Guest'
+                : ''
+              : '';
             return (
               <div
                 className={`inline-flex items-center gap-1 mt-1.5 text-[12px] font-medium ${
@@ -197,7 +206,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
                 <span>
                   {isLiveFeed
                     ? `Fintraffic Live · ${freshness.relative}`
-                    : `${freshness.updatedLabel}${freshness.staleNote ? ` · ${freshness.staleNote}` : ''}`}
+                    : `${freshness.updatedLabel}${freshness.staleNote ? ` · ${freshness.staleNote}` : ''}${reporterTag}`}
                 </span>
               </div>
             );

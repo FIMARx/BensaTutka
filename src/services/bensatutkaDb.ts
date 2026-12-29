@@ -57,12 +57,24 @@ interface StationPriceRow {
   updated_at: string;
   checked_at?: string | null;
   status?: 'ok' | 'disputed' | null;
+  reporter_handle?: string | null;
+  is_guest?: boolean | null;
 }
 
 /** Not a list of names: asking for a column that the server lacks would cost all prices. */
 const PRICE_COLUMNS = '*';
 
 function rowToPriceChange(row: StationPriceRow): PriceChange {
+  const rawHandle = typeof row.reporter_handle === 'string' ? row.reporter_handle.trim() : '';
+  const isFeed = row.source === 'station_feed';
+  const isGuest =
+    !isFeed &&
+    (row.is_guest === true || rawHandle.toLowerCase() === 'vierailija');
+  const reporterHandle =
+    isFeed || isGuest || !rawHandle || rawHandle === 'Community'
+      ? null
+      : rawHandle;
+
   return {
     stationId: row.station_id,
     fuelType: row.fuel_type,
@@ -73,6 +85,8 @@ function rowToPriceChange(row: StationPriceRow): PriceChange {
       checkedAt: row.checked_at ?? row.updated_at,
       status: row.status === 'disputed' ? 'disputed' : 'ok',
       reportId: row.report_id ?? null,
+      reporterHandle,
+      isGuest,
       confirmations: row.confirmations,
       flags: row.flags,
       photoVerified: row.photo_verified,

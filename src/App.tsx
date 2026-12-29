@@ -93,7 +93,6 @@ import {
 } from './engine/checkQueue';
 import type { WeeklyTask, XpEventRow } from './engine/points';
 import type { GpsFix } from './engine/priceReport';
-import { describeServerError } from './engine/serverMessages';
 import { withTimeout } from './engine/withTimeout';
 import { driverStore, useDriver } from './hooks/useDriver';
 import { linkedFuel, linkedOpenReport, placeStore, useAppPlace } from './hooks/useAppPlace';
@@ -235,7 +234,13 @@ export function App() {
     setToast(langRef.current === 'fi' ? fi : en);
   }, []);
   const sayServerError = useCallback(
-    (code: string) => say(describeServerError(code, 'fi'), describeServerError(code, 'en')),
+    (code: string) => {
+      void import('./engine/serverMessages')
+        .then(({ describeServerError }) =>
+          say(describeServerError(code, 'fi'), describeServerError(code, 'en'))
+        )
+        .catch(() => say('Toiminto epäonnistui. Yritä uudelleen.', 'Action failed. Please try again.'));
+    },
     [say]
   );
 
@@ -1896,6 +1901,7 @@ export function App() {
       const guestAnswer = await submitGuestPrices(req);
       void live.refreshStation(req.stationId);
       if (!guestAnswer.ok) {
+        const { describeServerError } = await import('./engine/serverMessages');
         const problem = describeServerError(guestAnswer.error, lang);
         if (!reportOpenRef.current) showToast(problem);
         return { message: problem };
@@ -1941,6 +1947,7 @@ export function App() {
         return { message: null };
       }
       void driverStore.refreshDriver().catch(() => {});
+      const { describeServerError } = await import('./engine/serverMessages');
       const problem = describeServerError(answer.error, lang);
       if (!reportOpenRef.current) showToast(problem);
       return { message: problem };
@@ -3895,6 +3902,7 @@ export function App() {
                 onToggleStationPerk: handleToggleStationPerk,
                 onOpenReport: openReportFlow,
                 onSuggestStation: (id) => setSuggestStationId(id),
+                onOpenDriverProfile: openDriverProfile,
               }}
             />
           </PhoneSheet>

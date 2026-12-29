@@ -269,38 +269,68 @@ function medianWithout(sorted: number[], price: number): number | null {
 }
 
 interface SpatialPriceIndex {
-  grid: Map<string, Array<{ id: string; price: number }>>;
-  /** Every believable price in the country, lowest first */
+  grid: Map<string, Array<{ id: string; price: number; fresh: boolean }>>;
+  /** Every believable price in the country (fresh-preferred when enough exist), lowest first */
   nationalPrices: number[];
   nationalMad: number;
 }
+
+const FRESH_PEER_MS = 72 * 3_600_000;
 
 function cellKey(lat: number, lng: number): string {
   return `${Math.floor(lat / GRID_CELL_DEG)}:${Math.floor(lng / GRID_CELL_DEG)}`;
 }
 
 function buildSpatialPriceIndex(stations: Station[], fuelType: FuelType): SpatialPriceIndex {
-  const grid = new Map<string, Array<{ id: string; price: number }>>();
+  const grid = new Map<string, Array<{ id: string; price: number; fresh: boolean }>>();
   const validPrices: number[] = [];
+  const freshPrices: number[] = [];
+  const nowMs = Date.now();
 
   for (const s of stations) {
     const entry = s.prices[fuelType];
     if (!entry || entry.price < LOWEST_PRICE[fuelType] || entry.price >= 3.2 || entry.flags >= 2) continue;
+    const ts = Date.parse(entry.checkedAt ?? entry.updatedAt);
+    const fresh =
+      Boolean(s.isEvFeed && entry.source === 'station_feed') ||
+      (Number.isFinite(ts) && nowMs - ts <= FRESH_PEER_MS);
     validPrices.push(entry.price);
+    if (fresh) freshPrices.push(entry.price);
     const key = cellKey(s.lat, s.lng);
     let bucket = grid.get(key);
     if (!bucket) {
       bucket = [];
       grid.set(key, bucket);
     }
-    bucket.push({ id: s.id, price: entry.price });
+    bucket.push({ id: s.id, price: entry.price, fresh });
   }
 
+  const natPool = freshPrices.length >= 5 ? freshPrices : validPrices;
   return {
     grid,
-    nationalPrices: validPrices.sort((a, b) => a - b),
-    nationalMad: Math.max(0.022, spread(validPrices, median(validPrices))),
+    nationalPrices: natPool.sort((a, b) => a - b),
+    nationalMad: Math.max(0.025, spread(natPool, median(natPool))),
   };
+}
+
+function collectLocalPeers(index: SpatialPriceIndex, station: Station): number[] {
+  const baseLat = Math.floor(station.lat / GRID_CELL_DEG);
+  const baseLng = Math.floor(station.lng / GRID_CELL_DEG);
+  const freshPeers: number[] = [];
+  const allPeers: number[] = [];
+
+  for (let dLat = -1; dLat <= 1; dLat++) {
+    for (let dLng = -1; dLng <= 1; dLng++) {
+      const bucket = index.grid.get(`${baseLat + dLat}:${baseLng + dLng}`);
+      if (!bucket) continue;
+      for (const peer of bucket) {
+        if (peer.id === station.id) continue;
+        allPeers.push(peer.price);
+        if (peer.fresh) freshPeers.push(peer.price);
+      }
+    }
+  }
+  return freshPeers.length >= 3 ? freshPeers : allPeers;
 }
 
 function scoreAntiTrollFromPeers(
@@ -326,7 +356,7 @@ function scoreAntiTrollFromPeers(
 
   const hasLocal = peerPrices.length >= 3;
   const comparedWith = hasLocal ? median(peerPrices) : medianWithout(nationalPrices, entry.price);
-  const mad = hasLocal ? Math.max(0.022, spread(peerPrices, comparedWith!)) : nationalMad;
+  const mad = hasLocal ? Math.max(0.025, spread(peerPrices, comparedWith!)) : nationalMad;
   const medianOf = hasLocal ? 'local' : comparedWith === null ? null : 'national';
 
   const deviationEur = comparedWith === null ? 0 : Number((entry.price - comparedWith).toFixed(3));
@@ -362,7 +392,7 @@ function scoreAntiTrollFromPeers(
   };
 
   const reasons: string[] = [];
-  let score = 72;
+  let score = 74;
 
   const isImpossible = entry.price < LOWEST_PRICE[fuelType] || entry.price > HIGHEST_PRICE;
   if (isImpossible) {
@@ -375,16 +405,17 @@ function scoreAntiTrollFromPeers(
     );
   }
 
-  if (deviationEur <= -0.14 || zScore <= -4.2) {
+  // Real Finnish stations routinely vary 10–18 c/L across weekly cycles; only extreme drops trigger quarantine.
+  if (deviationEur <= -0.22 || (deviationEur <= -0.16 && zScore <= -5.0)) {
     score -= 52;
     reasons.push(belowMedian());
-  } else if (deviationEur <= -0.075 || zScore <= -2.5) {
-    score -= 22;
+  } else if (deviationEur <= -0.12) {
+    score -= 12;
     reasons.push(`${fi ? 'Poikkeuksellisen halpa:' : 'Unusually cheap:'} ${belowMedian()}`);
   }
 
-  if (dropVsPrevious >= 0.16 && !entry.photoVerified) {
-    score -= 20;
+  if (dropVsPrevious >= 0.22 && !entry.photoVerified) {
+    score -= 16;
     const cents = num(dropVsPrevious * 100, 0);
     reasons.push(
       fi
@@ -394,16 +425,16 @@ function scoreAntiTrollFromPeers(
   }
 
   if (entry.photoVerified) {
-    score += 20;
+    score += 18;
     reasons.push(fi ? 'Luettu kuvasta hintataulusta.' : 'Read from a photo of the sign.');
   } else {
-    score -= 6;
+    score -= 4;
   }
 
   if (entry.gpsVerified) {
     score += 8;
   } else {
-    score -= 10;
+    score -= 6;
     reasons.push(fi ? 'Ei ilmoitettu asemalla (sijaintia ei varmistettu).' : 'Not confirmed to be reported at the station.');
   }
 
@@ -416,7 +447,7 @@ function scoreAntiTrollFromPeers(
   }
 
   const isSuspected =
-    score < 42 || isImpossible || (deviationEur <= -0.14 && !entry.photoVerified);
+    score < 40 || isImpossible || (deviationEur <= -0.22 && !entry.photoVerified);
 
   // An old price may have changed, which makes it uncertain but not fake
   const ageHours = (Date.now() - new Date(entry.checkedAt ?? entry.updatedAt).getTime()) / 3_600_000;
@@ -457,21 +488,7 @@ export function evaluateAntiTroll(
   lang: Language = 'en'
 ): AntiTrollAssessment {
   const index = buildSpatialPriceIndex(allStations, fuelType);
-  const baseLat = Math.floor(station.lat / GRID_CELL_DEG);
-  const baseLng = Math.floor(station.lng / GRID_CELL_DEG);
-  const peers: number[] = [];
-
-  for (let dLat = -1; dLat <= 1; dLat++) {
-    for (let dLng = -1; dLng <= 1; dLng++) {
-      const bucket = index.grid.get(`${baseLat + dLat}:${baseLng + dLng}`);
-      if (!bucket) continue;
-      for (const item of bucket) {
-        if (item.id !== station.id) peers.push(item.price);
-      }
-    }
-  }
-
-  return scoreAntiTrollFromPeers(station, fuelType, peers, index, lang);
+  return scoreAntiTrollFromPeers(station, fuelType, collectLocalPeers(index, station), index, lang);
 }
 
 export interface BeatenCheaperStation {
@@ -650,22 +667,14 @@ export function evaluateStations(params: {
       Number((pumpPrice - loyalty.totalDiscountEurPerLiter).toFixed(4))
     );
 
-    // Gather local peers from 3x3 spatial grid
-    const baseLat = Math.floor(station.lat / GRID_CELL_DEG);
-    const baseLng = Math.floor(station.lng / GRID_CELL_DEG);
-    const peers: number[] = [];
-    for (let dLat = -1; dLat <= 1; dLat++) {
-      for (let dLng = -1; dLng <= 1; dLng++) {
-        const bucket = spatialIndex.grid.get(`${baseLat + dLat}:${baseLng + dLng}`);
-        if (!bucket) continue;
-        for (const peer of bucket) {
-          if (peer.id !== station.id) peers.push(peer.price);
-        }
-      }
-    }
-
     // A suspicious price never hides the station itself: it only keeps the station out of the top picks.
-    const antiTroll = scoreAntiTrollFromPeers(station, fuelType, peers, spatialIndex, lang);
+    const antiTroll = scoreAntiTrollFromPeers(
+      station,
+      fuelType,
+      collectLocalPeers(spatialIndex, station),
+      spatialIndex,
+      lang
+    );
 
     const effectiveConsumption = getEffectiveConsumption(car);
     const fillCostEur = Number((effectivePrice * car.typicalFillLiters).toFixed(2));
