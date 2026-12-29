@@ -21,3 +21,9 @@ GEMINI.md
 CLAUDE.md
 AGENTS.md
 docs/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.jks
+*.keystore

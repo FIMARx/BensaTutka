@@ -25,4 +25,5 @@ export const PAGES = {
   celebration: page(() => import('./ConfettiBurst').then((m) => m.ConfettiBurst)),
   whatsNew: page(() => import('./WhatsNewBanner').then((m) => m.WhatsNewBanner)),
   shortcuts: page(() => import('./ShortcutsDialog').then((m) => m.ShortcutsDialog)),
+  drive: page(() => import('./DriveModeView').then((m) => m.DriveModeView)),
 };

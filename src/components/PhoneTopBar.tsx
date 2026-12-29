@@ -112,14 +112,18 @@ export const FuelTabs: React.FC<FuelTabsProps> = ({
               onClick={() => onChange(fuel)}
               aria-pressed={isActive}
               className={`relative h-11 inline-flex items-center justify-center gap-1 text-[13px] whitespace-nowrap cursor-pointer ${
-                many ? 'px-3 shrink-0' : 'px-1'
+                many ? 'px-3 shrink-0' : 'px-1 sideways:px-0.5'
               } ${
                 isActive
                   ? 'font-bold text-[var(--text-primary)]'
                   : 'font-medium text-[var(--text-secondary)]'
               }`}
             >
-              <FuelIcon fuel={fuel} active={isActive} className="hidden min-[360px]:inline-block w-3 h-3 shrink-0" />
+              <FuelIcon
+                fuel={fuel}
+                active={isActive}
+                className="hidden min-[360px]:inline-block sideways:hidden w-3 h-3 shrink-0"
+              />
               <span>{fuelShortLabel(fuel, lang)}</span>
               {isActive && (
                 <span
@@ -136,7 +140,7 @@ export const FuelTabs: React.FC<FuelTabsProps> = ({
             onClick={onShowExtraFuels}
             aria-label={lang === 'fi' ? 'Näytä HVO, kaasu ja MPÖ' : 'Show HVO, biogas and red diesel'}
             title={lang === 'fi' ? 'HVO, Kaasu, MPÖ' : 'HVO, Biogas, Red diesel'}
-            className="h-11 w-9 inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] border-l border-[var(--border-subtle)] cursor-pointer shrink-0"
+            className="h-11 w-11 inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] border-l border-[var(--border-subtle)] cursor-pointer shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
           </button>

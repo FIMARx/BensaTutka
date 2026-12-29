@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BensaTutka</string>
+    <string name="offline_title">Ei verkkoyhteyttä</string>
+    <string name="offline_body">Yhdistä verkkoon nähdäksesi ajantasaiset polttoaine- ja lataushinnat.</string>
+    <string name="offline_retry">Yritä uudelleen</string>
+    <string name="widget_name">Halvin hinta lähellä</string>
+    <string name="widget_description">Näyttää halvimman polttoaine- tai lataushinnan 10 km säteellä.</string>
+    <string name="widget_loading">Päivitetään hintoja…</string>
+    <string name="widget_empty">Ei tuoreita hintoja lähellä</string>
+    <string name="widget_tap_open">Avaa BensaTutka napauttamalla</string>
+    <string name="car_title_format">BensaTutka · %1$s</string>
+    <string name="car_refresh">Päivitä</string>
+    <string name="car_navigate">Navigoi</string>
+    <string name="car_empty">Ei tuoreita hintoja 35 km säteellä</string>
+    <string name="car_loading">Haetaan hintoja…</string>
+    <string name="car_address_label">Osoite</string>
+    <string name="car_price_label">Hinta</string>
+    <string name="car_distance_label">Etäisyys</string>
+    <string name="car_updated_label">Päivitetty</string>
+    <string name="car_fuel_ev_dc">Sähkö DC</string>
+    <string name="car_fuel_ev_ac">Sähkö AC</string>
+    <string name="car_open_phone">Avaa puhelimessa</string>
+</resources>

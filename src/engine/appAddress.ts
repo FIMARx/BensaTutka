@@ -23,6 +23,7 @@ const PATHS: Record<ActiveTab, string> = {
   privacy: '/tietosuoja',
   terms: '/ehdot',
   town: '/hinnat',
+  drive: '/ajo',
 };
 
 const STATION_ID = /^[\w-]+$/;

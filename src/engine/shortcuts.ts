@@ -6,6 +6,7 @@ export const SHORTCUT_CHORD_MS = 1500;
 export const GO_SHORTCUTS: Record<string, ActiveTab> = {
   e: 'map',
   r: 'route',
+  a: 'drive',
   t: 'radar',
   k: 'ranks',
   l: 'lounge',

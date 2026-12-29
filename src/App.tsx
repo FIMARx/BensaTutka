@@ -2108,6 +2108,7 @@ export function App() {
   const navItems: Array<{ id: ActiveTab; label: string; Icon: PhosphorIcon; dot?: boolean }> = [
     { id: 'map', label: t.navExplore, Icon: GasPump },
     { id: 'route', label: t.navRoute, Icon: RoadHorizon, dot: Boolean(activeRoute) },
+    { id: 'drive', label: lang === 'fi' ? 'Ajotila' : 'Drive', Icon: Lightning },
     { id: 'radar', label: t.navRadar, Icon: Gauge, dot: radarAnalysis.verdict === 'fill_now' },
     { id: 'ranks', label: t.navRanks, Icon: Trophy },
     { id: 'lounge', label: t.navLounge, Icon: ChatCircleDots, dot: loungeUnread },
@@ -3947,6 +3948,26 @@ export function App() {
           t={t}
           onOpen={handlePhoneTab}
           onReport={() => openReportFlow(selectedStationId)}
+        />
+      )}
+
+      {activeTab === 'drive' && (
+        <LazyTab
+          page={PAGES.drive}
+          lang={lang}
+          props={{
+            stations: evaluatedStations,
+            origin: activeOrigin,
+            fuelType,
+            evChargeMode,
+            navApp,
+            lang,
+            onSelectFuelType: handleSelectFuelType,
+            onSelectEvChargeMode: handleSelectEvChargeMode,
+            onSelectStation: handleSelectStation,
+            onOpenReport: openReportFlow,
+            onExit: () => go({ tab: 'map', stationId: null }),
+          }}
         />
       )}
 

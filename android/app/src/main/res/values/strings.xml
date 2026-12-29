@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BensaTutka</string>
+    <string name="offline_title">No internet connection</string>
+    <string name="offline_body">Connect to the internet to load live fuel and EV charging prices.</string>
+    <string name="offline_retry">Try again</string>
+    <string name="widget_name">Cheapest fuel nearby</string>
+    <string name="widget_description">Shows the cheapest fuel or EV charging price within 10 km.</string>
+    <string name="widget_loading">Updating prices…</string>
+    <string name="widget_empty">No live prices nearby</string>
+    <string name="widget_tap_open">Tap to open BensaTutka</string>
+    <string name="car_title_format">BensaTutka · %1$s</string>
+    <string name="car_refresh">Refresh</string>
+    <string name="car_navigate">Navigate</string>
+    <string name="car_empty">No live prices within 35 km</string>
+    <string name="car_loading">Loading prices…</string>
+    <string name="car_address_label">Address</string>
+    <string name="car_price_label">Price</string>
+    <string name="car_distance_label">Distance</string>
+    <string name="car_updated_label">Updated</string>
+    <string name="car_fuel_ev_dc">EV DC</string>
+    <string name="car_fuel_ev_ac">EV AC</string>
+    <string name="car_open_phone">Open on phone</string>
+</resources>

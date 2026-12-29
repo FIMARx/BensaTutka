@@ -34,7 +34,8 @@ export type ActiveTab =
   | 'driver'
   | 'privacy'
   | 'terms'
-  | 'town';
+  | 'town'
+  | 'drive';
 
 export type RankTierId =
   | 'bronze'
