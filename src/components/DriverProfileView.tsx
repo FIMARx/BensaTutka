@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowSquareOut,
@@ -112,10 +112,21 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
   const [reportDetails, setReportDetails] = useState('');
   const [reportBusy, setReportBusy] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
+  const loadSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setStatus('loading');
     const res = await fetchDriverProfile(handle);
+    if (!mountedRef.current || seq !== loadSeqRef.current) return;
     if (res.ok) {
       setProfile(res.profile);
       setStatus('ready');
@@ -163,6 +174,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
     setSaving(true);
     setSaveError(null);
     const res = await saveDriverProfile(checked.clean);
+    if (!mountedRef.current) return;
     setSaving(false);
     if (!res.ok) {
       setSaveError(
@@ -211,6 +223,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
     if (!profile || reportBusy) return;
     setReportBusy(true);
     const res = await reportDriverProfile(profile.handle, reportReason, reportDetails);
+    if (!mountedRef.current) return;
     setReportBusy(false);
     if (res.ok) {
       setReporting(false);
@@ -230,12 +243,13 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
     const nextBlock = !profile.isBlocked;
     setBlockBusy(true);
     const res = await blockDriverProfile(profile.handle, nextBlock);
+    if (!mountedRef.current) return;
     setBlockBusy(false);
     if (res.ok) {
       setProfile((prev) => (prev ? { ...prev, isBlocked: res.blocked } : prev));
       onBlockChanged?.(profile.handle, res.blocked);
       onNotify(
-        res.blocked ? `${profile.handle} estetty` : `${profile.handle} esto poistettu`,
+        res.blocked ? `${profile.handle} estetty` : `Esto poistettu: ${profile.handle}`,
         res.blocked ? `Blocked ${profile.handle}` : `Unblocked ${profile.handle}`
       );
     }
@@ -326,7 +340,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
           </div>
           <p className="text-xs text-[var(--text-secondary)]">
             {fi
-              ? `Nimimerkkiä "${handle}" ei löytynyt BensaTutkasta.`
+              ? `Nimimerkkiä ”${handle}” ei löytynyt BensaTutkasta.`
               : `No driver named "${handle}" was found on BensaTutka.`}
           </p>
         </section>
@@ -569,7 +583,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[var(--text-secondary)]">
-                      {fi ? 'Some-tunnukset (enint. 5)' : 'Social accounts (max 5)'}
+                      {fi ? 'Sometunnukset (enint. 5)' : 'Social accounts (max 5)'}
                     </span>
                     <span className="font-telemetry text-[12px] text-[var(--text-muted)]">
                       {filledDraftSocialsCount}/{MAX_SOCIALS}
@@ -721,7 +735,14 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                   {profile.streakDays} {fi ? 'pv' : 'd'}
                 </div>
                 <div className="text-[12px] text-[var(--text-muted)]">
-                  {profile.citiesCount} {fi ? 'kuntaa' : profile.citiesCount === 1 ? 'town' : 'towns'}
+                  {profile.citiesCount}{' '}
+                  {fi
+                    ? profile.citiesCount === 1
+                      ? 'kunta'
+                      : 'kuntaa'
+                    : profile.citiesCount === 1
+                    ? 'town'
+                    : 'towns'}
                 </div>
               </div>
             </div>
@@ -731,13 +752,13 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
           {!profile.isBlocked && (activeSocialEntries.length > 0 || profile.isSelf) && (
             <section className="px-4 py-4 space-y-2.5">
               <h3 className="text-xs font-bold text-[var(--text-secondary)]">
-                {fi ? 'Some-linkit' : 'Social links'}
+                {fi ? 'Somelinkit' : 'Social links'}
               </h3>
 
               {profile.isSelf && !profile.socialsUnlocked && (
                 <p className="text-xs text-[var(--text-muted)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-xl px-3 py-2 leading-snug">
                   {fi
-                    ? `Some-linkit tulevat muiden näkyviin, kun sähköpostisi on vahvistettu ja vielä ${profile.confirmedChecksNeeded} ${
+                    ? `Somelinkit tulevat muiden näkyviin, kun sähköpostisi on vahvistettu ja vielä ${profile.confirmedChecksNeeded} ${
                         profile.confirmedChecksNeeded === 1 ? 'hintatarkistuksesi' : 'hintatarkistustasi'
                       } on vahvistettu.`
                     : `Social links become visible to others once your email is verified and ${profile.confirmedChecksNeeded} more of your checks are confirmed.`}
@@ -803,7 +824,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                 profile.isSelf && (
                   <p className="text-xs text-[var(--text-muted)]">
                     {fi
-                      ? 'Some-tunnuksia ei ole vielä lisätty.'
+                      ? 'Sometunnuksia ei ole vielä lisätty.'
                       : 'No social accounts added yet.'}
                   </p>
                 )
@@ -847,7 +868,7 @@ export const DriverProfileView: React.FC<DriverProfileViewProps> = ({
                       className="flex-1 min-h-[44px] px-3 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--signal-warn)] cursor-pointer transition-colors"
                     >
                       <Flag size={14} />
-                      <span>{fi ? 'Ilmoita profiili' : 'Report profile'}</span>
+                      <span>{fi ? 'Ilmianna profiili' : 'Report profile'}</span>
                     </button>
                     <button
                       type="button"

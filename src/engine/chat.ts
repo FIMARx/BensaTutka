@@ -141,7 +141,7 @@ export function describeChatError(code: string, lang: Language, mutedUntil?: str
     case 'no_politics':
       return fi
         ? 'Pidetään Bensabaari autoissa ja hinnoissa — ei politiikkaa.'
-        : 'Let’s keep the Lounge about fuel & cars — no politics.';
+        : 'Let’s keep the Lounge about cars and prices — no politics.';
     case 'harassment':
       return fi
         ? 'Häirintä- tai uhkailusuodatin esti viestin.'
@@ -157,7 +157,7 @@ export function describeChatError(code: string, lang: Language, mutedUntil?: str
     case 'needs_first_report':
       return fi
         ? 'Ilmoita vähintään 1 hinta avataksesi Bensabaarin (estää trollibotit).'
-        : 'Report at least 1 fuel price to unlock the Lounge (prevents troll bots).';
+        : 'Report at least 1 price to unlock the Lounge (prevents troll bots).';
     case 'email_not_verified':
       return fi
         ? 'Vahvista sähköpostisi ensin Asetuksista.'

@@ -67,7 +67,7 @@ export function describeFillUpProblem(
     case 'odometer':
       return fi
         ? 'Kirjoita mittarilukema kilometreinä tai jätä kenttä tyhjäksi.'
-        : 'Enter the odometer reading in kilometres, or leave the field empty.';
+        : 'Enter the odometer reading in kilometers, or leave the field empty.';
     case 'odometer-too-low': {
       const last = (lastOdometerKm ?? 0).toLocaleString(fi ? 'fi-FI' : 'en-US');
       return fi

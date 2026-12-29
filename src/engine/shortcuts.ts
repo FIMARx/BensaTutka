@@ -33,7 +33,7 @@ export interface ShortcutHelpItem {
 
 export const SHORTCUT_HELP_ITEMS: readonly ShortcutHelpItem[] = [
   { keys: '/', fi: 'Hae asemaa tai kaupunkia', en: 'Focus station search' },
-  { keys: 'r', fi: 'Ilmoita hinta', en: 'Report a fuel price' },
+  { keys: 'r', fi: 'Ilmoita hinta', en: 'Report a price' },
   { keys: '1 – 7', fi: 'Vaihda näkymää (Asemat → Autotalli)', en: 'Switch tabs (Explore → Garage)' },
   { keys: 'g l', fi: 'Avaa Bensabaari', en: 'Open Driver Lounge' },
   { keys: 'g s', fi: 'Avaa Asetukset', en: 'Open Settings' },

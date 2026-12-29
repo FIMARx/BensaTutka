@@ -239,12 +239,13 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
 
   const handleExportCsv = () => {
     if (carLogs.length === 0) return;
-    const csv = exportFillUpsToCsv(carLogs);
+    const csv = exportFillUpsToCsv(carLogs, lang);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `bensatutka-tankkaukset-${car.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'auto'}.csv`;
+    const prefix = isEv ? (fi ? 'lataukset' : 'charges') : fi ? 'tankkaukset' : 'fillups';
+    a.download = `bensatutka-${prefix}-${car.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'auto'}.csv`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 5000);
   };
@@ -255,10 +256,14 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
     if (!file) return;
     try {
       const text = await file.text();
-      const parsed = parseImportedFillUps(text, car.id, car.fuelType);
+      const parsed = parseImportedFillUps(text, car.id, car.fuelType, lang);
       if (parsed.length === 0) {
         setImportNotice(
-          fi
+          isEv
+            ? fi
+              ? 'Tiedostosta ei löytynyt luettavia latauksia. Tarkista CSV-sarakkeet.'
+              : 'No valid charges found in that file. Check the CSV columns.'
+            : fi
             ? 'Tiedostosta ei löytynyt luettavia tankkauksia. Tarkista CSV-sarakkeet.'
             : 'No valid fill-ups found in that file. Check the CSV columns.'
         );
@@ -269,10 +274,11 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
         void _loggedAt;
         onAdd(rest);
       }
+      const n = parsed.length;
       setImportNotice(
         fi
-          ? `Tuotu ${parsed.length} tankkausta autolle ${carTitle(car, lang)}.`
-          : `Imported ${parsed.length} fill-ups for ${carTitle(car, lang)}.`
+          ? `Tuotu ${n} ${isEv ? (n === 1 ? 'lataus' : 'latausta') : n === 1 ? 'tankkaus' : 'tankkausta'} autolle ${carTitle(car, lang)}.`
+          : `Imported ${n} ${isEv ? (n === 1 ? 'charge' : 'charges') : n === 1 ? 'fill-up' : 'fill-ups'} for ${carTitle(car, lang)}.`
       );
     } catch {
       setImportNotice(fi ? 'CSV-tiedoston luku epäonnistui.' : 'Could not read CSV file.');
@@ -330,8 +336,24 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
           <button
             type="button"
             onClick={() => importRef.current?.click()}
-            title={fi ? 'Tuo CSV (esim. Tankkaus.com)' : 'Import fill-up CSV'}
-            aria-label={fi ? 'Tuo tankkaukset CSV-tiedostosta' : 'Import fill-ups from CSV'}
+            title={
+              isEv
+                ? fi
+                  ? 'Tuo lataukset CSV-tiedostosta'
+                  : 'Import charging CSV'
+                : fi
+                ? 'Tuo CSV (esim. Tankkaus.com)'
+                : 'Import fill-up CSV'
+            }
+            aria-label={
+              isEv
+                ? fi
+                  ? 'Tuo lataukset CSV-tiedostosta'
+                  : 'Import charges from CSV'
+                : fi
+                ? 'Tuo tankkaukset CSV-tiedostosta'
+                : 'Import fill-ups from CSV'
+            }
             className="inline-flex items-center justify-center w-11 h-11 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer"
           >
             <Upload className="w-4 h-4" />
@@ -341,7 +363,15 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
               type="button"
               onClick={handleExportCsv}
               title={fi ? 'Vie CSV-tiedostoon' : 'Export to CSV'}
-              aria-label={fi ? 'Vie tankkaukset CSV-tiedostoon' : 'Export fill-ups to CSV'}
+              aria-label={
+                isEv
+                  ? fi
+                    ? 'Vie lataukset CSV-tiedostoon'
+                    : 'Export charges to CSV'
+                  : fi
+                  ? 'Vie tankkaukset CSV-tiedostoon'
+                  : 'Export fill-ups to CSV'
+              }
               className="inline-flex items-center justify-center w-11 h-11 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] cursor-pointer"
             >
               <Download className="w-4 h-4" />
@@ -434,7 +464,11 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
           {analytics.monthly.length >= 2 && (
             <div className="space-y-1">
               <div className="text-[12px] text-[var(--text-muted)]">
-                {fi ? 'Kuukausikulutus (€)' : 'Monthly fuel spend (€)'}
+                {fi
+                  ? 'Kuukausikulut (€)'
+                  : isEv
+                  ? 'Monthly charging spend (€)'
+                  : 'Monthly fuel spend (€)'}
               </div>
               {(() => {
                 const maxEur = Math.max(1, ...analytics.monthly.map((m) => m.totalEur));
@@ -525,7 +559,7 @@ export const FillUpSection: React.FC<FillUpSectionProps> = ({
                         : 'Confirm deleting'
                       : fi
                       ? `Poista merkintä: ${log.stationName}`
-                      : `Delete fill-up: ${log.stationName}`
+                      : `${log.fuelType === 'EV' ? 'Delete charge' : 'Delete fill-up'}: ${log.stationName}`
                   }
                   className={`inline-flex items-center justify-center h-7 rounded-lg cursor-pointer ${
                     tappedId === log.id

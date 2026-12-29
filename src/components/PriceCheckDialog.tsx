@@ -41,7 +41,7 @@ import {
   type Language,
 } from '../i18n/translations';
 import {
-  FUEL_LABELS,
+  fuelFullLabel,
   fuelShortLabel,
   isCngOnlyStation,
   type FuelType,
@@ -193,6 +193,8 @@ const PriceCheckFlow: React.FC<
   const [changedHighlight, setChangedHighlight] = useState<FuelType[]>([]);
 
   const inputRefs = useRef<Partial<Record<FuelType, HTMLInputElement | null>>>({});
+  const stationsRef = useRef(stations);
+  stationsRef.current = stations;
 
   const clearVoiceTimer = () => {
     if (voiceTimerRef.current !== null) {
@@ -521,12 +523,15 @@ const PriceCheckFlow: React.FC<
     setProblems({});
     if (prices.RE85 !== undefined) setShowRe85(true);
     if (prices.HVO !== undefined) setShowHvo(true);
+    if (prices.LPO !== undefined) setShowLpo(true);
     if (
       prices['95E10'] !== undefined ||
       prices['98E5'] !== undefined ||
       prices.diesel !== undefined ||
       prices.RE85 !== undefined ||
-      prices.HVO !== undefined
+      prices.HVO !== undefined ||
+      prices.LPO !== undefined ||
+      prices.CNG !== undefined
     ) {
       setShowFuelGradesInEv(true);
     }
@@ -659,8 +664,12 @@ const PriceCheckFlow: React.FC<
           );
         } else if (ev?.error !== 'aborted') {
           setVoiceFeedback(
-            fi
-              ? 'Puhetta ei tunnistettu. Sano esim. «diesel 2 euroa 15 senttiä» tai «ysiviis 1,899».'
+            evOnlyView
+              ? fi
+                ? 'Puhetta ei tunnistettu. Sano esim. ”sähkö 0,35” tai ”lataus 35 senttiä”.'
+                : 'Could not recognize speech. Try saying e.g. “EV 0.35”.'
+              : fi
+              ? 'Puhetta ei tunnistettu. Sano esim. ”diesel 2 euroa 15 senttiä” tai ”ysiviis 1,899”.'
               : 'Could not recognize speech. Try saying e.g. “diesel 2.15” or “95 1.899”.'
           );
         }
@@ -676,9 +685,13 @@ const PriceCheckFlow: React.FC<
             (latestHeard
               ? fi
                 ? 'Hintaa ei tunnistettu kuullusta tekstistä. Puhu rauhallisesti tai vaihda FI/EN.'
-                : 'No fuel price matched what was heard. Speak slowly, or switch FI/EN.'
+                : 'No price matched what was heard. Speak slowly, or switch FI/EN.'
+              : evOnlyView
+              ? fi
+                ? 'Hintaa ei tunnistettu puheesta. Kokeile uudelleen, esim. ”sähkö 0,35”.'
+                : 'No price recognized. Try again, e.g. “EV 0.35”.'
               : fi
-              ? 'Hintoja ei tunnistettu puheesta. Kokeile uudelleen, esim. «diesel 2 euroa 15 senttiä».'
+              ? 'Hintoja ei tunnistettu puheesta. Kokeile uudelleen, esim. ”diesel 2 euroa 15 senttiä”.'
               : 'No prices recognized. Try again, e.g. “diesel 2.15”.')
           );
         }
@@ -762,7 +775,7 @@ const PriceCheckFlow: React.FC<
         { primaryFuelType, station }
       );
       if (outcome.changedFuels && outcome.changedFuels.length > 0) {
-        const refreshed = stations.find((s) => s.id === station.id) ?? station;
+        const refreshed = stationsRef.current.find((s) => s.id === station.id) ?? station;
         setSnapshot(takeSnapshot(refreshed));
         setChangedHighlight(outcome.changedFuels);
         setView('sign');
@@ -881,6 +894,10 @@ const PriceCheckFlow: React.FC<
     ? fi
       ? 'Kaikki oikein'
       : 'All are right'
+    : evOnlyView
+    ? fi
+      ? 'Syötä lataushinta'
+      : 'Enter charging price'
     : fi
     ? 'Syötä hinta tai kuvaa taulu'
     : 'Enter a price or scan the sign';
@@ -1070,10 +1087,10 @@ const PriceCheckFlow: React.FC<
                               sekPerEur
                             );
                             return eur > 0
-                              ? `${formatPriceNum(eur, lang)} € → ${FUEL_LABELS[activeStepFuel].short}`
+                              ? `${formatPriceNum(eur, lang)} € → ${fuelShortLabel(activeStepFuel, lang)}`
                               : fi
-                              ? `Syötä (${FUEL_LABELS[activeStepFuel].short})`
-                              : `Apply (${FUEL_LABELS[activeStepFuel].short})`;
+                              ? `Syötä (${fuelShortLabel(activeStepFuel, lang)})`
+                              : `Apply (${fuelShortLabel(activeStepFuel, lang)})`;
                           })()}
                         </button>
                       </div>
@@ -1163,8 +1180,8 @@ const PriceCheckFlow: React.FC<
                                     onClick={() => clearFuelEdit(fuel)}
                                     aria-label={
                                       fi
-                                        ? `Kumoa ${FUEL_LABELS[fuel].short}`
-                                        : `Undo ${FUEL_LABELS[fuel].short}`
+                                        ? `Kumoa ${fuelShortLabel(fuel, lang)}`
+                                        : `Undo ${fuelShortLabel(fuel, lang)}`
                                     }
                                     title={fi ? 'Kumoa' : 'Undo'}
                                     className="inline-flex items-center justify-center p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
@@ -1427,10 +1444,14 @@ const PriceCheckFlow: React.FC<
                       </div>
                       {listening && (
                         <p className="text-[var(--text-secondary)]">
-                          {fi
+                          {evOnlyView
+                            ? fi
+                              ? 'Sano esim. ”sähkö 0,35” tai ”lataus 35 senttiä”.'
+                              : 'Say e.g. “EV 0.35” or “charging 35 cents”.'
+                            : fi
                             ? voiceLang === 'fi-FI'
-                              ? 'Sano esim. «diesel kaksi euroa viisitoista senttiä» tai «ysiviis 1,899».'
-                              : 'Sano esim. «diesel 2.15» tai «95 1.899».'
+                              ? 'Sano esim. ”diesel kaksi euroa viisitoista senttiä” tai ”ysiviis 1,899”.'
+                              : 'Sano esim. ”diesel 2.15” tai ”95 1.899”.'
                             : voiceLang === 'fi-FI'
                             ? 'Say e.g. “diesel 2,15 €” or “95 1,899”.'
                             : 'Say e.g. “diesel two euros fifteen cents” or “95 1.899”.'}
@@ -1491,8 +1512,8 @@ const PriceCheckFlow: React.FC<
             <div className="space-y-3">
               <p className="text-sm text-[var(--text-secondary)]">
                 {fi
-                  ? 'Valitse polttoaine, jonka hinta ei pidä paikkaansa:'
-                  : 'Tap the fuel whose price does not match the sign:'}
+                  ? 'Valitse hinta, joka ei pidä paikkaansa:'
+                  : 'Tap the price that is wrong:'}
               </p>
               <div className="space-y-2">
                 {wrongCandidates.map((fuel) => {
@@ -1506,10 +1527,10 @@ const PriceCheckFlow: React.FC<
                       className="w-full min-h-[48px] px-3.5 rounded-xl flex items-center justify-between gap-2 bg-[var(--bg-elevated)] hover:bg-[var(--signal-danger-bg)] border border-[var(--border-strong)] text-left cursor-pointer transition-colors disabled:opacity-50"
                     >
                       <span className="text-sm font-bold text-[var(--text-primary)]">
-                        {FUEL_LABELS[fuel].full}
+                        {fuelFullLabel(fuel, lang)}
                       </span>
                       <span className="font-telemetry text-base font-bold text-[var(--signal-danger)]">
-                        {formatPriceNum(snap.price, lang)} €
+                        {formatPriceNum(snap.price, lang)} {fuel === 'EV' ? '€/kWh' : '€'}
                       </span>
                     </button>
                   );

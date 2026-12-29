@@ -167,7 +167,13 @@ export const StationCard: React.FC<StationCardProps> = ({
               {isDisputed && (
                 <>
                   <span className="font-semibold text-[var(--text-muted)]">
-                    {lang === 'fi' ? 'Tarkista taulusta' : 'Check the sign'}
+                    {item.fuelType === 'EV'
+                      ? lang === 'fi'
+                        ? 'Tarkista laturilta'
+                        : 'Check at charger'
+                      : lang === 'fi'
+                      ? 'Tarkista taulusta'
+                      : 'Check the sign'}
                   </span>
                   <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
                 </>

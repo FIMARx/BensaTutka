@@ -1,14 +1,17 @@
 import React, { useMemo } from 'react';
 import { ArrowLeft, ShareNetwork } from '@phosphor-icons/react';
-import { FUEL_LABELS, type EvaluatedStation, type FuelType } from '../types/fuel';
+import { FUEL_LABELS, fuelShortLabel, type EvaluatedStation, type EvChargeType, type FuelType } from '../types/fuel';
 import { computeTownFreshness, slugifyTown } from '../engine/townFreshness';
 import { getCleanStationTitle } from '../engine/stationDisplay';
 import { formatPriceNum, getPriceFreshness, type Language } from '../i18n/translations';
 import { ChainBadge } from './BrandIcons';
+import { EvChargeModeBar } from './PhoneTopBar';
 
 interface TownPricesViewProps {
   townSlug: string;
   fuelType: FuelType;
+  evChargeMode?: EvChargeType;
+  onChangeEvChargeMode?: (mode: EvChargeType) => void;
   allEvaluated: EvaluatedStation[];
   lang: Language;
   onChangeFuelType: (fuel: FuelType) => void;
@@ -21,6 +24,8 @@ interface TownPricesViewProps {
 export const TownPricesView: React.FC<TownPricesViewProps> = ({
   townSlug,
   fuelType,
+  evChargeMode = 'DC',
+  onChangeEvChargeMode,
   allEvaluated,
   lang,
   onChangeFuelType,
@@ -37,18 +42,24 @@ export const TownPricesView: React.FC<TownPricesViewProps> = ({
     [allEvaluated, townSlug]
   );
 
+  const isTrustworthy = (e: EvaluatedStation) =>
+    e.hasPrice && e.priceEntry?.status !== 'disputed' && e.antiTroll.status !== 'suspected_troll';
+
   const townStations = useMemo(() => {
     const slug = slugifyTown(townSlug);
     return allEvaluated
       .filter((e) => slugifyTown(e.station.city) === slug)
       .sort((a, b) => {
+        const aOk = isTrustworthy(a);
+        const bOk = isTrustworthy(b);
+        if (aOk !== bOk) return aOk ? -1 : 1;
         if (a.hasPrice !== b.hasPrice) return a.hasPrice ? -1 : 1;
         if (a.hasPrice && b.hasPrice) return a.effectivePrice - b.effectivePrice;
         return a.station.name.localeCompare(b.station.name, 'fi');
       });
   }, [allEvaluated, townSlug]);
 
-  const cheapest = townStations.find((s) => s.hasPrice) ?? null;
+  const cheapest = townStations.find(isTrustworthy) ?? null;
 
   const handleShare = async () => {
     const url = `${window.location.origin}/hinnat/${encodeURIComponent(freshness.slug)}`;
@@ -94,7 +105,14 @@ export const TownPricesView: React.FC<TownPricesViewProps> = ({
                 : `Fuel prices: ${freshness.town}`}
             </h1>
             <p className="text-[12px] text-[var(--text-muted)]">
-              {freshness.totalStations} {fi ? 'asemaa' : 'stations'}
+              {freshness.totalStations}{' '}
+              {fi
+                ? freshness.totalStations === 1
+                  ? 'asema'
+                  : 'asemaa'
+                : freshness.totalStations === 1
+                ? 'station'
+                : 'stations'}
             </p>
           </div>
         </div>
@@ -132,7 +150,7 @@ export const TownPricesView: React.FC<TownPricesViewProps> = ({
             {freshness.percent >= 80
               ? fi
                 ? 'Hienoa! Paikkakunnan hintatilanne on erittäin tuore.'
-                : 'Great! This town’s fuel prices are super fresh.'
+                : 'Great! This town’s prices are up to date.'
               : fi
               ? 'Tavoite: 80 % asemista tuoreena. Puuttuvien asemien tarkistus tuo eniten pisteitä.'
               : 'Goal: 80% fresh. Checking missing stations earns the highest points.'}
@@ -151,10 +169,24 @@ export const TownPricesView: React.FC<TownPricesViewProps> = ({
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              {FUEL_LABELS[ft].short}
+              {fuelShortLabel(ft, lang)}
             </button>
           ))}
         </div>
+
+        {isEv && onChangeEvChargeMode && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-[var(--text-secondary)]">
+              {fi ? 'Lataustapa' : 'Charging'}
+            </span>
+            <EvChargeModeBar
+              mode={evChargeMode}
+              lang={lang}
+              onChange={onChangeEvChargeMode}
+              compact
+            />
+          </div>
+        )}
 
         {cheapest && (
           <button
@@ -164,7 +196,9 @@ export const TownPricesView: React.FC<TownPricesViewProps> = ({
           >
             <div className="min-w-0">
               <div className="text-[12px] font-bold text-[var(--signal-best)]">
-                {fi ? `Halvin ${FUEL_LABELS[fuelType].short} juuri nyt` : `Cheapest ${FUEL_LABELS[fuelType].short} now`}
+                {fi
+                  ? `Halvin ${fuelShortLabel(fuelType, lang)} juuri nyt`
+                  : `Cheapest ${fuelShortLabel(fuelType, lang)} now`}
               </div>
               <div className="text-sm font-bold text-[var(--text-primary)] truncate">
                 {getCleanStationTitle(cheapest.station)}

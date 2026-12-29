@@ -91,7 +91,8 @@ function compactDiscountLabels(labels: string[], lang: Language): string {
   return labels
     .map((raw) => {
       let s = raw
-        .replace(/\s*c\/L/gi, unit)
+        .replace(/\s*(?:c|snt)\/L/gi, unit)
+        .replace(/\s*c\/kWh/gi, lang === 'fi' ? ' snt/kWh' : ' c/kWh')
         .replace(/\s*-(?=\d)/g, ' -')
         .replace(/\(\s*-/g, '(-')
         .trim();
@@ -139,6 +140,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoNotice, setPhotoNotice] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const currentStationIdRef = useRef(station.id);
+  currentStationIdRef.current = station.id;
 
   useEffect(() => {
     let cancelled = false;
@@ -157,9 +160,11 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    const targetId = station.id;
     setPhotoBusy(true);
     setPhotoNotice(null);
-    const res = await uploadStationPhoto(station.id, file);
+    const res = await uploadStationPhoto(targetId, file);
+    if (currentStationIdRef.current !== targetId) return;
     setPhotoBusy(false);
     if (res.ok) {
       setStationPhoto(res.photo);
@@ -174,8 +179,10 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
   };
 
   const handleRemovePhoto = async () => {
+    const targetId = station.id;
     setPhotoBusy(true);
-    const ok = await removeStationPhoto(station.id);
+    const ok = await removeStationPhoto(targetId);
+    if (currentStationIdRef.current !== targetId) return;
     setPhotoBusy(false);
     if (ok) {
       setStationPhoto(null);
@@ -229,11 +236,13 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
     1,
     lang
   )}`;
+  const medianCentUnit =
+    item.fuelType === 'EV' ? (lang === 'fi' ? 'snt/kWh' : 'c/kWh') : lang === 'fi' ? 'snt/L' : 'c/L';
   const comparison =
     antiTroll.medianOf === 'local'
-      ? t.vsNearbyMedian(signedMedianCents)
+      ? t.vsNearbyMedian(signedMedianCents, medianCentUnit)
       : antiTroll.medianOf === 'national'
-      ? t.vsNationalMedian(signedMedianCents)
+      ? t.vsNationalMedian(signedMedianCents, medianCentUnit)
       : null;
   const priceOrigin = isOwnPrice
     ? lang === 'fi'
@@ -317,8 +326,8 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
           <button
             type="button"
             onClick={() => onShareDeal(item)}
-            aria-label={lang === 'fi' ? 'Jaa tarjous' : 'Share deal'}
-            title={lang === 'fi' ? 'Jaa linkki kavereille' : 'Share deal link'}
+            aria-label={lang === 'fi' ? 'Jaa hinta' : 'Share price'}
+            title={lang === 'fi' ? 'Jaa aseman hintalinkki' : 'Share station price link'}
             className={`${headerBtnCls} text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]`}
           >
             <ShareNetwork size={16} weight="regular" />
@@ -376,6 +385,10 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                               : station.evConnectors ?? 1;
                           return lang === 'fi' ? `Teho · ${pts} pist.` : `Power · ${pts} pts`;
                         })()
+                      : item.fuelType === 'EV'
+                      ? lang === 'fi'
+                        ? 'Lataushinta'
+                        : 'Charging price'
                       : t.pumpSignLabel}
                   </div>
                   <div className="font-telemetry text-[15px] font-semibold text-[var(--text-secondary)] whitespace-nowrap mt-0.5">
@@ -438,10 +451,20 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
               {isDisputed && (
                 <div className="px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs space-y-0.5">
                   <div className="font-bold text-[var(--text-secondary)]">
-                    {lang === 'fi' ? 'Tarkista taulusta' : 'Check the sign'}
+                    {item.fuelType === 'EV'
+                      ? lang === 'fi'
+                        ? 'Tarkista laturilta'
+                        : 'Check at charger'
+                      : lang === 'fi'
+                      ? 'Tarkista taulusta'
+                      : 'Check the sign'}
                   </div>
                   <p className="text-[var(--text-muted)] leading-snug">
-                    {lang === 'fi'
+                    {item.fuelType === 'EV'
+                      ? lang === 'fi'
+                        ? 'Useampi kuski epäilee tätä hintaa. Hinta on voinut muuttua.'
+                        : 'Drivers flagged this price as doubtful. The tariff may have changed.'
+                      : lang === 'fi'
                       ? 'Useampi kuski epäilee tätä hintaa. Hinta voi olla muuttunut.'
                       : 'Drivers flagged this price as doubtful. The sign may have changed.'}
                   </p>
@@ -734,10 +757,10 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                   {item.fuelType === 'EV'
                     ? routeMode
                       ? lang === 'fi'
-                        ? `Kiertotie (${formatKm(item.detourDistanceKm, lang)} @ ${formatDecimal(getEffectiveConsumption(car), 1, lang)} kWh/100)`
+                        ? `Kiertotie (${formatKm(item.detourDistanceKm, lang)} · ${formatDecimal(getEffectiveConsumption(car), 1, lang)} kWh/100 km)`
                         : `Detour (${formatKm(item.detourDistanceKm, lang)} @ ${formatDecimal(getEffectiveConsumption(car), 1, lang)} kWh/100)`
                       : lang === 'fi'
-                      ? `Edestakainen ajo (${formatKm(item.detourDistanceKm, lang)} @ ${formatDecimal(getEffectiveConsumption(car), 1, lang)} kWh/100)`
+                      ? `Edestakaisin (${formatKm(item.detourDistanceKm, lang)} · ${formatDecimal(getEffectiveConsumption(car), 1, lang)} kWh/100 km)`
                       : `Round trip (${formatKm(item.detourDistanceKm, lang)} @ ${formatDecimal(getEffectiveConsumption(car), 1, lang)} kWh/100)`
                     : routeMode
                     ? t.detourFuelRow(
@@ -1001,7 +1024,7 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                       </div>
                     </div>
 
-                    {!mayor.isUserMayor && (
+                    {!mayor.isUserMayor && !(station.isEvFeed && priceEntry?.source === 'station_feed') && (
                       <button
                         type="button"
                         onClick={() => onOpenReport(station.id)}
@@ -1209,7 +1232,13 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
           className="flex-1 inline-flex items-center justify-center gap-2 h-11 px-3.5 rounded-xl text-xs font-bold bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-strong)] transition-colors cursor-pointer truncate"
         >
           <PencilLine className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">{t.updatePriceCta}</span>
+          <span className="truncate">
+            {item.fuelType === 'EV'
+              ? lang === 'fi'
+                ? 'Päivitä lataushinta'
+                : 'Update charging price'
+              : t.updatePriceCta}
+          </span>
         </button>
         )}
       </div>

@@ -36,7 +36,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
       : reason === 'report'
       ? fi
         ? 'Kirjaudu ilmoittaaksesi hintoja'
-        : 'Sign in to report pump prices'
+        : 'Sign in to report prices'
       : reason === 'vote'
       ? fi
         ? 'Kirjaudu vahvistaaksesi hintoja'

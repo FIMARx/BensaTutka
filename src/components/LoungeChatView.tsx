@@ -28,7 +28,7 @@ import {
   WifiSlash,
   X,
 } from '@phosphor-icons/react';
-import { FUEL_LABELS, type DriverAccount, type EvaluatedStation, type FuelType } from '../types/fuel';
+import { fuelShortLabel, type DriverAccount, type EvaluatedStation, type FuelType } from '../types/fuel';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { leagueTier } from '../engine/gamification';
 import { getCleanStationTitle } from '../engine/stationDisplay';
@@ -296,7 +296,8 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
         void loadFeed(true);
       }
       // Continue flushing remaining queued items
-      window.setTimeout(() => void flushOutbox(), 150);
+      if (outboxTimerRef.current) window.clearTimeout(outboxTimerRef.current);
+      outboxTimerRef.current = window.setTimeout(() => void flushOutbox(), 150);
       return;
     }
 
@@ -392,6 +393,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
       if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
       if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
       if (outboxTimerRef.current) window.clearTimeout(outboxTimerRef.current);
+      if (reactHoldRef.current?.timer) window.clearTimeout(reactHoldRef.current.timer);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('pagehide', onPageHide);
@@ -818,7 +820,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
       );
       onNotify?.(`${handle} jäähyllä ${hrs} t.`, `${handle} muted for ${hrs}h.`);
     } else if (action === 'unmute_user') {
-      onNotify?.(`${handle} jäähy poistettu.`, `${handle} unmuted.`);
+      onNotify?.(`Jäähy poistettu: ${handle}.`, `${handle} unmuted.`);
     } else if (action === 'ban_user') {
       setFeed((prev) =>
         prev
@@ -827,7 +829,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
       );
       onNotify?.(`${handle} estetty Bensabaarista.`, `${handle} banned from Lounge.`);
     } else if (action === 'unban_user') {
-      onNotify?.(`${handle} esto poistettu.`, `${handle} unbanned.`);
+      onNotify?.(`Esto poistettu: ${handle}.`, `${handle} unbanned.`);
     } else if (action === 'promote_mod') {
       setFeed((prev) =>
         prev
@@ -855,7 +857,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
             }
           : prev
       );
-      onNotify?.(`${handle} MOD-oikeudet poistettu.`, `${handle} removed from Moderators.`);
+      onNotify?.(`MOD-oikeudet poistettu: ${handle}.`, `${handle} removed from Moderators.`);
     } else if (action === 'pause_chat') {
       setFeed((prev) => (prev ? { ...prev, chatEnabled: false } : prev));
       onNotify?.('Bensabaari pysäytetty.', 'Driver Lounge paused.');
@@ -1571,7 +1573,8 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                                 <span className="truncate">{opt}</span>
                               </span>
                               <span className="font-telemetry font-bold text-[var(--text-secondary)] shrink-0">
-                                {pct}%
+                                {pct}
+                                {fi ? ' %' : '%'}
                               </span>
                             </span>
                           </button>
@@ -1596,7 +1599,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                       </span>
                       {msg.fuelType && (
                         <span className="text-[var(--text-muted)] shrink-0">
-                          {FUEL_LABELS[msg.fuelType].short}
+                          {fuelShortLabel(msg.fuelType, lang)}
                         </span>
                       )}
                     </div>
@@ -2154,7 +2157,7 @@ export const LoungeChatView: React.FC<LoungeChatViewProps> = ({
                         {attached.stationName}
                       </span>
                       <span className="font-telemetry font-bold text-[var(--accent-text)] shrink-0">
-                        {FUEL_LABELS[attached.fuelType].short}{' '}
+                        {fuelShortLabel(attached.fuelType, lang)}{' '}
                         {formatPriceNum(attached.stationPrice, lang)}{' '}
                         {attached.fuelType === 'EV' ? '€/kWh' : '€/L'}
                       </span>

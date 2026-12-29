@@ -49,7 +49,7 @@ describe('Driver Lounge chat helpers', () => {
     expect(describeChatError('no_politics', 'fi')).toContain('politiikkaa');
     expect(describeChatError('hate_or_slur', 'en')).toContain('hate speech');
     expect(describeChatError('no_links', 'fi')).toContain('Linkit');
-    expect(describeChatError('needs_first_report', 'en')).toContain('1 fuel price');
+    expect(describeChatError('needs_first_report', 'en')).toContain('1 price');
     expect(describeChatError('chat_paused', 'fi')).toContain('tauolla');
   });
 

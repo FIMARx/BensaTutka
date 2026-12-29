@@ -36,7 +36,9 @@ const ROUTE_QUICK_PERKS: StationPerk[] = [
 
 const POPULAR_CORRIDORS: Array<{
   highway: string;
+  highwayEn?: string;
   roadCode: string;
+  roadCodeEn?: string;
   fromId: string;
   toId: string;
   approxKm: number;
@@ -73,6 +75,7 @@ const POPULAR_CORRIDORS: Array<{
   {
     highway: 'Vt 4 · E75',
     roadCode: 'Vt 4 pohj.',
+    roadCodeEn: 'Vt 4 north',
     fromId: 'tampere',
     toId: 'oulu',
     approxKm: 476,
@@ -135,7 +138,9 @@ const POPULAR_CORRIDORS: Array<{
   },
   {
     highway: 'Vt 4 · Lappi',
+    highwayEn: 'Vt 4 · Lapland',
     roadCode: 'Lappi',
+    roadCodeEn: 'Lapland',
     fromId: 'oulu',
     toId: 'rovaniemi',
     approxKm: 222,
@@ -539,7 +544,7 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
               {isEv
                 ? lang === 'fi'
                   ? 'Reitin latauspaikat'
-                  : 'Route EV Charger Finder'
+                  : 'Route charging stops'
                 : t.routeTitle}
             </h2>
             {activeRoute && (
@@ -708,7 +713,7 @@ export const RouteFinderBar: React.FC<RouteFinderBarProps> = ({
                     onClick={() => onBuildRoute(from, to, maxDetourKm)}
                     className="min-h-[44px] min-w-[44px] px-3 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-subtle)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] font-telemetry text-xs font-bold text-[var(--text-primary)] cursor-pointer transition-colors"
                   >
-                    {corridor.roadCode}
+                    {lang === 'en' && corridor.roadCodeEn ? corridor.roadCodeEn : corridor.roadCode}
                   </button>
                 );
               })}

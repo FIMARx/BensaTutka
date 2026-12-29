@@ -160,7 +160,7 @@ export function validateDriverPageDraft(
     return {
       ok: false,
       error: fi
-        ? 'Esittelytekstissä ei voi olla linkkejä. Lisää some-tunnukset alle.'
+        ? 'Esittelytekstissä ei voi olla linkkejä. Lisää sometunnukset alle.'
         : 'Links are not allowed in the bio. Add social handles below instead.',
     };
   }
@@ -185,7 +185,7 @@ export function validateDriverPageDraft(
       return {
         ok: false,
         error: fi
-          ? `Voit lisätä enintään ${MAX_SOCIALS} some-tiliä.`
+          ? `Voit lisätä enintään ${MAX_SOCIALS} sometiliä.`
           : `You can add at most ${MAX_SOCIALS} social accounts.`,
       };
     }

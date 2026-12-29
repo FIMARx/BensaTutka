@@ -23,18 +23,24 @@ export interface LogbookAnalytics {
 const WINTER_MONTHS = new Set([0, 1, 2, 10, 11]); // Jan, Feb, Mar, Nov, Dec
 
 function csvEscape(value: string): string {
-  if (/[;"\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  if (/[;"\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return value;
+  return safe;
 }
 
-/** Exports fill-ups as Finnish Excel-friendly semicolon CSV with UTF-8 BOM. */
-export function exportFillUpsToCsv(logs: FillUpLog[]): string {
+/** Exports fill-ups as Excel-friendly semicolon CSV with UTF-8 BOM. */
+export function exportFillUpsToCsv(logs: FillUpLog[], lang: 'fi' | 'en' = 'fi'): string {
   const allEv = logs.length > 0 && logs.every((l) => l.fuelType === 'EV');
-  const header = allEv
-    ? 'Päivämäärä;Asema;Polttoaine;kWh;Hinta €/kWh;Summa €;Mittari km'
-    : 'Päivämäärä;Asema;Polttoaine;Litrat;Hinta €/L;Summa €;Mittari km';
+  const header =
+    lang === 'en'
+      ? allEv
+        ? 'Date;Station;Energy;kWh;Price €/kWh;Total €;Odometer km'
+        : 'Date;Station;Fuel;Liters;Price €/L;Total €;Odometer km'
+      : allEv
+      ? 'Päivämäärä;Asema;Käyttövoima;kWh;Hinta €/kWh;Summa €;Mittari km'
+      : 'Päivämäärä;Asema;Polttoaine;Litrat;Hinta €/L;Summa €;Mittari km';
   const rows = [...logs]
     .sort((a, b) => Date.parse(b.loggedAt) - Date.parse(a.loggedAt))
     .map((l) => {
@@ -130,7 +136,8 @@ export type ImportedFillUp = Omit<FillUpLog, 'id'>;
 export function parseImportedFillUps(
   csvText: string,
   carId: string,
-  defaultFuel: FuelType
+  defaultFuel: FuelType,
+  lang: 'fi' | 'en' = 'fi'
 ): ImportedFillUp[] {
   const cleaned = csvText.replace(/^\uFEFF/, '').trim();
   if (!cleaned) return [];
@@ -175,7 +182,13 @@ export function parseImportedFillUps(
     const fuelType = parseFuelColumn(colFuel >= 0 ? cells[colFuel] : undefined, defaultFuel);
     const stationName =
       (colStation >= 0 ? cells[colStation] : '')?.replace(/^"|"$/g, '').trim().slice(0, 60) ||
-      (fuelType === 'EV' ? 'Tuotu lataus' : 'Tuotu tankkaus');
+      (fuelType === 'EV'
+        ? lang === 'en'
+          ? 'Imported charge'
+          : 'Tuotu lataus'
+        : lang === 'en'
+        ? 'Imported fill-up'
+        : 'Tuotu tankkaus');
 
     results.push({
       carId,

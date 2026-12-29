@@ -176,12 +176,12 @@ export const GarageView: React.FC<GarageViewProps> = ({
         <div className="px-4 pb-3 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-[17px] font-bold tracking-tight">
-              {fi ? 'Oma autotalli' : 'My Garage'}
+              {fi ? 'Oma autotalli' : 'My garage'}
             </h2>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
               {fi
-                ? 'Asettaa polttoaineen ja todellisen kiertotiekulutuksen.'
-                : 'Sets octane grade and real detour fuel burn.'}
+                ? 'Asettaa käyttövoiman ja todellisen kiertotiekulutuksen.'
+                : 'Sets your fuel or EV type and real detour energy use.'}
             </p>
           </div>
           <button
@@ -295,13 +295,19 @@ export const GarageView: React.FC<GarageViewProps> = ({
       <section className="px-4 py-4 space-y-4">
         <div className="space-y-2">
           <h3 className="text-xs font-bold text-[var(--text-secondary)]">
-            {fi ? 'Polttoaine ja kulutus' : 'Fuel & calibration'}
+            {isEv
+              ? fi
+                ? 'Käyttövoima ja kulutus'
+                : 'Energy & calibration'
+              : fi
+              ? 'Polttoaine ja kulutus'
+              : 'Fuel & calibration'}
           </h3>
 
           {/* 1-Tap Editable Fuel Grade */}
           <div
             role="group"
-            aria-label={fi ? 'Polttoaine' : 'Fuel grade'}
+            aria-label={fi ? 'Käyttövoima' : 'Fuel or EV type'}
             className="grid grid-cols-3 gap-0.5 p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
           >
             {(Object.keys(FUEL_LABELS) as FuelType[]).map((f) => (
@@ -425,7 +431,9 @@ export const GarageView: React.FC<GarageViewProps> = ({
                   <span>
                     {formatDecimal(effectiveCons, 1, lang)} {unit}/100 km
                   </span>
-                  <span className="text-[12px] font-semibold text-[var(--signal-sky)]">(+12%)</span>
+                  <span className="text-[12px] font-semibold text-[var(--signal-sky)]">
+                    {fi ? '(+12 %)' : '(+12%)'}
+                  </span>
                 </>
               ) : (
                 <span>
@@ -497,6 +505,10 @@ export const GarageView: React.FC<GarageViewProps> = ({
                   ? fi
                     ? 'Lisää kiertotien ajoajan hinnan asemien vertailuun'
                     : 'Adds your detour driving time cost when ranking stations'
+                  : isEv
+                  ? fi
+                    ? 'Pois päältä — vertaillaan vain latauksen ja ajon euroja'
+                    : 'Off — compares only charging cost + detour energy'
                   : fi
                   ? 'Pois päältä — vertaillaan vain tankkauksen ja ajon euroja'
                   : 'Off — compares only fuel bill + detour fuel burn'}
@@ -531,7 +543,7 @@ export const GarageView: React.FC<GarageViewProps> = ({
       <section className="px-4 py-4 space-y-3">
         <div className="flex items-baseline justify-between">
           <h3 className="text-xs font-bold text-[var(--text-secondary)]">
-            {fi ? 'Autosi ajolaskuri nyt' : 'Live car economics'}
+            {fi ? 'Ajolaskuri nyt' : 'Live car economics'}
           </h3>
           <span className="text-[12px] font-telemetry text-[var(--text-muted)]">
             {fuelShortLabel(activeCar.fuelType, lang)}

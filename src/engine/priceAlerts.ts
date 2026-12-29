@@ -1,7 +1,7 @@
 import { DEFAULT_ALERT_SETTINGS } from '../data/finlandStations';
 import { formatDecimal, formatKm, formatPriceNum, type Language } from '../i18n/translations';
 import {
-  FUEL_LABELS,
+  fuelShortLabel,
   type AlertSettings,
   type CycleDayPoint,
   type EvaluatedStation,
@@ -54,7 +54,7 @@ export function findPriceAlerts({
   now?: Date;
 }): PriceAlert[] {
   const fi = lang === 'fi';
-  const fuel = FUEL_LABELS[fuelType].short;
+  const fuel = fuelShortLabel(fuelType, lang);
   const today = finnishDateKey(now);
   const alerts: PriceAlert[] = [];
 
@@ -94,8 +94,8 @@ export function findPriceAlerts({
       id: ['target', fuelType, underTarget.station.id, underTarget.effectivePrice].join('|'),
       isGoodNews: true,
       title: fi
-        ? `${fuel} alle tavoitteesi (${formatPriceNum(target, lang)} €)`
-        : `${fuel} is under your target (€${formatPriceNum(target, lang)})`,
+        ? `${fuel} alle tavoitteesi (${formatPriceNum(target, lang)} ${unit})`
+        : `${fuel} is under your target (${formatPriceNum(target, lang)} ${unit})`,
       message: describe(underTarget, underTarget.effectivePrice),
       stationId: underTarget.station.id,
     });

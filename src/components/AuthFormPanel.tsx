@@ -636,7 +636,7 @@ export const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
           <span>
             {fi
               ? 'Lähetämme sähköpostiisi vahvistuslinkin trollitilien estämiseksi. Vahvistetulla tilillä voit ilmoittaa hintoja ja kerätä XP:tä.'
-              : 'We send a verification email to block fake troll accounts. Once verified, you can report pump prices and earn XP.'}
+              : 'We send a verification email to block fake troll accounts. Once verified, you can report prices and earn XP.'}
           </span>
         </div>
       )}

@@ -27,6 +27,7 @@ import {
 } from '../i18n/translations';
 import { getCleanStationTitle } from '../engine/stationDisplay';
 import { getEffectiveConsumption } from '../engine/fuelMath';
+import { carTitle } from '../engine/garageForms';
 import { finnishWeekday } from '../engine/finnishTime';
 import { targetPrice } from '../engine/priceAlerts';
 import { computeWeeklyRhythm, labelledDays, type PriceHistory } from '../engine/priceHistory';
@@ -111,9 +112,15 @@ export const RadarView: React.FC<RadarViewProps> = ({
 
   useEffect(() => {
     if (!pushSupported) return;
+    let active = true;
     void getActivePushSubscription()
-      .then((sub) => setPushActive(Boolean(sub)))
+      .then((sub) => {
+        if (active) setPushActive(Boolean(sub));
+      })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [pushSupported]);
 
   const handleToggleBackgroundPush = async () => {
@@ -362,7 +369,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
         </div>
         <div>
           <div className="text-xs text-[var(--text-muted)]">
-            {isFi ? 'EV 100 km*' : 'EV 100 km*'}
+            {isFi ? 'Sähkö 100 km*' : 'EV 100 km*'}
           </div>
           <div className="font-telemetry text-sm font-bold text-[var(--signal-best)]">
             {formatDecimal(
@@ -614,7 +621,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span className="font-telemetry text-sm font-bold text-[var(--signal-best)] whitespace-nowrap">
-                      {formatPriceNum(item.effectivePrice, lang)} €
+                      {formatPriceNum(item.effectivePrice, lang)} {isEv ? '€/kWh' : '€'}
                     </span>
                     <CaretRight size={14} className="text-[var(--text-muted)]" />
                   </div>
@@ -861,7 +868,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
               {isFi ? '14 vrk alin' : '14d low'}
             </div>
             <div className="font-telemetry text-sm font-bold text-[var(--signal-best)] mt-0.5 whitespace-nowrap">
-              {lowest !== null ? `${formatPriceNum(lowest, lang)} €` : '—'}
+              {lowest !== null ? `${formatPriceNum(lowest, lang)} ${isEv ? '€/kWh' : '€'}` : '—'}
             </div>
           </div>
           <div className="px-3">
@@ -869,7 +876,9 @@ export const RadarView: React.FC<RadarViewProps> = ({
               {isFi ? 'Lähimediaani' : 'Local median'}
             </div>
             <div className="font-telemetry text-sm font-bold mt-0.5 whitespace-nowrap">
-              {radar.localMedianNow > 0 ? `${formatPriceNum(radar.localMedianNow, lang)} €` : '—'}
+              {radar.localMedianNow > 0
+                ? `${formatPriceNum(radar.localMedianNow, lang)} ${isEv ? '€/kWh' : '€'}`
+                : '—'}
             </div>
           </div>
           <div className="pl-3">
@@ -877,7 +886,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
               {isFi ? '14 vrk ylin' : '14d peak'}
             </div>
             <div className="font-telemetry text-sm font-bold text-[var(--signal-danger)] mt-0.5 whitespace-nowrap">
-              {highest !== null ? `${formatPriceNum(highest, lang)} €` : '—'}
+              {highest !== null ? `${formatPriceNum(highest, lang)} ${isEv ? '€/kWh' : '€'}` : '—'}
             </div>
           </div>
         </div>
@@ -1049,9 +1058,13 @@ export const RadarView: React.FC<RadarViewProps> = ({
                   {isFi ? `Tavoitehinta · ${fuelLabel}` : `Target ${fuelLabel} net price`}
                 </div>
                 <div className="text-[12px] text-[var(--text-muted)]">
-                  {isFi
-                    ? 'Ilmoita kun oma alennushinta alittaa rajan'
-                    : 'Notify when discounted price drops below target'}
+                  {isEv
+                    ? isFi
+                      ? 'Ilmoita, kun hinta alittaa tavoiterajan'
+                      : 'Notify when price drops below target'
+                    : isFi
+                    ? 'Ilmoita, kun oma hinta alittaa rajan'
+                    : 'Notify when net price drops below target'}
                 </div>
               </div>
               <ToggleSwitch
@@ -1083,8 +1096,8 @@ export const RadarView: React.FC<RadarViewProps> = ({
                         className="text-[12px] font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
                       >
                         {isFi
-                          ? `Aseta 14 vrk alin (${formatPriceNum(lowest, lang)} €)`
-                          : `Use 14d low (${formatPriceNum(lowest, lang)} €)`}
+                          ? `Aseta 14 vrk alin (${formatPriceNum(lowest, lang)} ${isEv ? '€/kWh' : '€'})`
+                          : `Use 14d low (${formatPriceNum(lowest, lang)} ${isEv ? '€/kWh' : '€'})`}
                       </button>
                     )}
                   </div>
@@ -1092,7 +1105,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      aria-label={isFi ? 'Laske tavoitetta 1 sentti' : 'Decrease target by 1 cent'}
+                      aria-label={isFi ? 'Laske tavoitetta 1 sentillä' : 'Decrease target by 1 cent'}
                       onClick={() => {
                         setIsEditingTarget(false);
                         setFuelTarget(currentFuelTarget - 0.01);
@@ -1126,7 +1139,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
 
                     <button
                       type="button"
-                      aria-label={isFi ? 'Nosta tavoitetta 1 sentti' : 'Increase target by 1 cent'}
+                      aria-label={isFi ? 'Nosta tavoitetta 1 sentillä' : 'Increase target by 1 cent'}
                       onClick={() => {
                         setIsEditingTarget(false);
                         setFuelTarget(currentFuelTarget + 0.01);
@@ -1184,16 +1197,17 @@ export const RadarView: React.FC<RadarViewProps> = ({
                           {isFi
                             ? `${targetStatus.matching.length} ${
                                 targetStatus.matching.length === 1 ? 'asema' : 'asemaa'
-                              } alle ${formatPriceNum(currentFuelTarget, lang)} € (${
+                              } alle ${formatPriceNum(currentFuelTarget, lang)} ${isEv ? '€/kWh' : '€'} (${
                                 alertSettings.targetRadiusKm
                               } km)`
                             : `${targetStatus.matching.length} ${
                                 targetStatus.matching.length === 1 ? 'station' : 'stations'
-                              } under ${formatPriceNum(currentFuelTarget, lang)} € right now`}
+                              } under ${formatPriceNum(currentFuelTarget, lang)} ${isEv ? '€/kWh' : '€'} right now`}
                         </div>
                         <div className="text-[12px] text-[var(--text-secondary)] truncate">
                           {getCleanStationTitle(targetStatus.matching[0].station)} ·{' '}
-                          {formatPriceNum(targetStatus.matching[0].effectivePrice, lang)} € ·{' '}
+                          {formatPriceNum(targetStatus.matching[0].effectivePrice, lang)}{' '}
+                          {isEv ? '€/kWh' : '€'} ·{' '}
                           {formatKm(targetStatus.matching[0].distanceKm, lang)}
                         </div>
                       </div>
@@ -1209,17 +1223,18 @@ export const RadarView: React.FC<RadarViewProps> = ({
                     <div className="min-w-0">
                       <div className="text-[12px] text-[var(--text-secondary)]">
                         {isFi
-                          ? `Ei vielä alle ${formatPriceNum(currentFuelTarget, lang)} € (${
+                          ? `Ei vielä alle ${formatPriceNum(currentFuelTarget, lang)} ${isEv ? '€/kWh' : '€'} (${
                               alertSettings.targetRadiusKm
                             } km)`
-                          : `None under ${formatPriceNum(currentFuelTarget, lang)} € within ${
+                          : `None under ${formatPriceNum(currentFuelTarget, lang)} ${isEv ? '€/kWh' : '€'} within ${
                               alertSettings.targetRadiusKm
                             } km yet`}
                       </div>
                       <div className="text-[12px] text-[var(--text-muted)] truncate mt-0.5">
                         {isFi ? 'Lähin nyt' : 'Closest now'}:{' '}
                         <span className="font-telemetry font-semibold text-[var(--text-primary)]">
-                          {formatPriceNum(targetStatus.cheapestInRadius.effectivePrice, lang)} €
+                          {formatPriceNum(targetStatus.cheapestInRadius.effectivePrice, lang)}{' '}
+                          {isEv ? '€/kWh' : '€'}
                         </span>{' '}
                         (+
                         {formatDecimal(
@@ -1326,10 +1341,10 @@ export const RadarView: React.FC<RadarViewProps> = ({
             </h2>
             <p className="text-[12px] text-[var(--text-secondary)]">
               {isFi
-                ? `${car.name} · ${formatDecimal(getEffectiveConsumption(car), 1, lang)} ${isEv ? 'kWh' : 'L'}/100 km${
+                ? `${carTitle(car, lang)} · ${formatDecimal(getEffectiveConsumption(car), 1, lang)} ${car.fuelType === 'EV' ? 'kWh' : 'L'}/100 km${
                     car.winterMode ? ' (talvikulutus)' : ''
                   }`
-                : `${car.name} · ${formatDecimal(getEffectiveConsumption(car), 1, lang)} ${isEv ? 'kWh' : 'L'}/100 km${
+                : `${carTitle(car, lang)} · ${formatDecimal(getEffectiveConsumption(car), 1, lang)} ${car.fuelType === 'EV' ? 'kWh' : 'L'}/100 km${
                     car.winterMode ? ' (winter)' : ''
                   }`}
             </p>
@@ -1393,7 +1408,7 @@ export const RadarView: React.FC<RadarViewProps> = ({
               htmlFor="bt-trip-people"
               className="block text-[12px] text-[var(--text-muted)] mb-1"
             >
-              {isFi ? 'Jakajat (hlö)' : 'Split (people)'}
+              {isFi ? 'Kulujen jako (hlö)' : 'Split (people)'}
             </label>
             <div className="grid grid-cols-5 gap-1.5">
               {[1, 2, 3, 4, 5].map((n) => (
@@ -1492,7 +1507,8 @@ export const RadarView: React.FC<RadarViewProps> = ({
                 }`}
               >
                 {market.brentChangePct30d > 0 ? '+' : ''}
-                {formatDecimal(market.brentChangePct30d, 1, lang)}% / 30 {isFi ? 'pv' : 'd'}
+                {formatDecimal(market.brentChangePct30d, 1, lang)}
+                {isFi ? ' %' : '%'} / 30 {isFi ? 'pv' : 'd'}
               </span>
             )}
           </div>
@@ -1518,8 +1534,8 @@ export const RadarView: React.FC<RadarViewProps> = ({
               </div>
               <div className="font-telemetry text-sm font-bold text-[var(--text-primary)]">
                 {radar.localMedianNow > 0
-                  ? `${Math.round((market.brentEurPerLiter / radar.localMedianNow) * 100)}%`
-                  : `${Math.round((market.brentEurPerLiter / 1.9) * 100)}%`}
+                  ? `${Math.round((market.brentEurPerLiter / radar.localMedianNow) * 100)}${isFi ? ' %' : '%'}`
+                  : `${Math.round((market.brentEurPerLiter / 1.9) * 100)}${isFi ? ' %' : '%'}`}
               </div>
             </div>
           </div>

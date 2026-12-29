@@ -89,24 +89,31 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
       ? t.radarHintWatch
       : t.radarHintWait;
 
-  // Plain-English proof of why #1 beat cheaper signs further away
+  // Plain-language proof of why #1 beat cheaper prices further away
   const isEv = item.fuelType === 'EV';
+  const unitPriceLbl = isEv ? '€/kWh' : '€/L';
   const proofText = beatenCheaper
     ? isFi
-      ? `Voittaa halvemman ${formatPriceNum(
+      ? `Voittaa halvemman ${isEv ? 'laturin' : 'aseman'} (${getCleanStationTitle(
+          beatenCheaper.station.station
+        )}, ${formatPriceNum(
           beatenCheaper.station.effectivePrice,
           lang
-        )} € aseman (${getCleanStationTitle(beatenCheaper.station.station)}, ${formatKm(
+        )} ${unitPriceLbl}, ${formatKm(
           beatenCheaper.station.distanceKm,
           lang
-        )}) — säästät ${formatEur(beatenCheaper.netSavedByWinnerEur, lang)} ajokuluissa.`
+        )}): säästät ${formatEur(beatenCheaper.netSavedByWinnerEur, lang)} ajokuluissa.`
       : `Beats cheaper ${formatPriceNum(
           beatenCheaper.station.effectivePrice,
           lang
-        )} € ${isEv ? 'charger' : 'sign'} at ${getCleanStationTitle(beatenCheaper.station.station)} (${formatKm(
+        )} ${unitPriceLbl} ${isEv ? 'charger' : 'price'} at ${getCleanStationTitle(
+          beatenCheaper.station.station
+        )} (${formatKm(
           beatenCheaper.station.distanceKm,
           lang
-        )}) — saves ${formatEur(beatenCheaper.netSavedByWinnerEur, lang)} after ${isEv ? 'driving cost' : 'fuel burned'}.`
+        )}), saving ${formatEur(beatenCheaper.netSavedByWinnerEur, lang)} after ${
+          isEv ? 'driving costs' : 'detour fuel'
+        }.`
     : isFi
     ? `Edullisin kokonaishinta lähellä, kun mukana on edestakaisen ajon ${isEv ? 'ajokulu' : 'polttoaine'} (${formatEur(
         item.detourFuelCostEur,
@@ -258,7 +265,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
                   : 'Round-trip drive'
                 : isFi
                 ? 'Ajon polttoaine'
-                : 'Round-trip gas'}
+                : 'Round-trip fuel'}
             </div>
             <div className="font-telemetry text-sm font-bold text-[var(--signal-warn)] mt-0.5 whitespace-nowrap">
               +{formatEur(item.detourFuelCostEur + item.detourTimeCostEur, lang)}
@@ -305,7 +312,15 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
           type="button"
           onClick={onToggleFavorite}
           aria-pressed={isFavorite}
-          aria-label={isFi ? 'Lisää suosikkeihin' : 'Favorite station'}
+          aria-label={
+            isFavorite
+              ? isFi
+                ? 'Poista suosikeista'
+                : 'Remove from favorites'
+              : isFi
+              ? 'Lisää suosikkeihin'
+              : 'Add to favorites'
+          }
           title={isFi ? 'Suosikkiasema' : 'Favorite station'}
           className={`inline-flex items-center justify-center w-10 h-11 rounded-xl border transition-colors cursor-pointer shrink-0 ${
             isFavorite

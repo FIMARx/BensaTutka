@@ -288,21 +288,26 @@ export interface HikeRadarAnalysis {
 
 export const FUEL_LABELS: Record<
   FuelType,
-  { short: string; shortEn?: string; full: string; color: string }
+  { short: string; shortEn?: string; full: string; fullEn?: string; color: string }
 > = {
-  '95E10': { short: '95E10', full: '95 E10 Bensiini', color: '#10B981' },
-  '98E5': { short: '98E5', full: '98 E5 High Octane', color: '#3B82F6' },
+  '95E10': { short: '95E10', full: '95E10 bensiini', fullEn: '95E10 petrol', color: '#10B981' },
+  '98E5': { short: '98E5', full: '98E5 bensiini', fullEn: '98E5 high-octane petrol', color: '#3B82F6' },
   diesel: { short: 'Diesel', full: 'Diesel / Pro Diesel', color: '#64748B' },
-  RE85: { short: 'RE85', full: 'RE85 Bioethanol', color: '#8B5CF6' },
+  RE85: { short: 'RE85', full: 'RE85-bioetanoli', fullEn: 'RE85 bioethanol', color: '#8B5CF6' },
   HVO: { short: 'HVO', full: 'Biodiesel / Neste MY (HVO)', color: '#16A34A' },
-  CNG: { short: 'Kaasu', shortEn: 'Biogas', full: 'Biokaasu / CNG', color: '#0EA5E9' },
-  LPO: { short: 'MPÖ', shortEn: 'Red diesel', full: 'Moottoripolttoöljy (MPÖ)', color: '#D97706' },
-  EV: { short: 'Sähkö', shortEn: 'EV', full: 'EV-lataus (€/kWh)', color: '#EAB308' },
+  CNG: { short: 'Kaasu', shortEn: 'Biogas', full: 'Biokaasu / CNG', fullEn: 'Biogas / CNG', color: '#0EA5E9' },
+  LPO: { short: 'MPÖ', shortEn: 'Red diesel', full: 'Moottoripolttoöljy (MPÖ)', fullEn: 'Red diesel (LPO)', color: '#D97706' },
+  EV: { short: 'Sähkö', shortEn: 'EV', full: 'Sähköauton lataus (€/kWh)', fullEn: 'EV charging (€/kWh)', color: '#EAB308' },
 };
 
 export function fuelShortLabel(fuel: FuelType, lang: 'fi' | 'en'): string {
   const entry = FUEL_LABELS[fuel];
   return lang === 'en' && entry.shortEn ? entry.shortEn : entry.short;
+}
+
+export function fuelFullLabel(fuel: FuelType, lang: 'fi' | 'en'): string {
+  const entry = FUEL_LABELS[fuel];
+  return lang === 'en' && entry.fullEn ? entry.fullEn : entry.full;
 }
 
 export function fuelPriceUnit(fuel: FuelType): string {

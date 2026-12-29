@@ -141,15 +141,18 @@ export const PointsView: React.FC<PointsViewProps> = ({
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
               {fi
-                ? 'Kun tarkistat hintoja asemalla tai kirjaat tankkauksen, jokainen piste näkyy täällä syineen.'
-                : 'When you check prices at a station or log a fill-up, every point and its reason appears here.'}
+                ? 'Kun tarkistat hintoja asemalla tai kirjaat tankkauksen tai latauksen, jokainen piste näkyy täällä syineen.'
+                : 'When you check prices at a station or log a fill-up or charge, every point and its reason appears here.'}
             </p>
           </div>
         ) : (
           <ul className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 overflow-hidden">
             {events.map((row) => {
               const status = xpEventStatus(row, nowMs);
-              const reasonLabel = describePointReason(row.reason, lang, { detail: row.detail });
+              const reasonLabel = describePointReason(row.reason, lang, {
+                detail: row.detail,
+                fuelType: row.fuelType,
+              });
               const stationName = row.stationId ? stationNames.get(row.stationId) : undefined;
               const isMuted = status !== 'counted';
               const isRevoked = status === 'revoked';

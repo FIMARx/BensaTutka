@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "BensaTutka — Smart Fuel Radar",
+  "name": "BensaTutka – Polttoaineen ja latauksen hintatutka",
   "short_name": "BensaTutka",
-  "description": "Smart fuel prices in Finland with real net-savings detour math, loyalty discounts, hike radar, Waze routing, and anti-troll verification.",
+  "description": "Löydä halvin bensa, diesel ja sähköauton lataus Suomessa kiertotiekulut ja kanta-asiakasedut huomioiden.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0B0C0E",

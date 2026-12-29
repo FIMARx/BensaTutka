@@ -51,7 +51,7 @@ export function xpEventStatus(row: XpEventRow, nowMs = Date.now()): XpEventStatu
 export function describePointReason(
   reason: string,
   lang: Language,
-  opts: { detail?: string | null; count?: number } = {}
+  opts: { detail?: string | null; count?: number; fuelType?: string | null } = {}
 ): string {
   const fi = lang === 'fi';
   const count = opts.count ?? 1;
@@ -86,7 +86,13 @@ export function describePointReason(
         ? 'Uusi kunta'
         : 'New town';
     case 'fillup':
-      return fi ? 'Tankkaus kirjattu' : 'Fill-up logged';
+      return opts.fuelType === 'EV'
+        ? fi
+          ? 'Lataus kirjattu'
+          : 'Charge logged'
+        : fi
+        ? 'Tankkaus kirjattu'
+        : 'Fill-up logged';
     case 'weeks_in_row':
       return detail
         ? fi

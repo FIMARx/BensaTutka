@@ -48,7 +48,11 @@ function pinLabel(item: EvaluatedStation, { lang, level }: PinState): string {
         ? ', epäilyttävä hinta'
         : ', suspicious price'
       : item.priceEntry?.status === 'disputed'
-      ? fi
+      ? item.fuelType === 'EV'
+        ? fi
+          ? ', tarkista hinta paikan päältä'
+          : ', check price on site'
+        : fi
         ? ', tarkista taulusta'
         : ', check the sign'
       : '';

@@ -9,10 +9,18 @@ const hoursAgo = (hours: number) => new Date(NOW - hours * 3_600_000).toISOStrin
 function station(
   id: string,
   price: number | null,
-  more: { hours?: number; checkedHours?: number; lat?: number; best?: boolean; troll?: boolean; disputed?: boolean } = {}
+  more: {
+    hours?: number;
+    checkedHours?: number;
+    lat?: number;
+    best?: boolean;
+    troll?: boolean;
+    disputed?: boolean;
+    evFeed?: boolean;
+  } = {}
 ) {
   return {
-    station: { id, lat: more.lat ?? 60.17, lng: 24.94 },
+    station: { id, lat: more.lat ?? 60.17, lng: 24.94, isEvFeed: more.evFeed ?? false },
     hasPrice: price !== null,
     effectivePrice: price ?? 0,
     priceEntry:
@@ -22,6 +30,7 @@ function station(
             updatedAt: hoursAgo(more.hours ?? 1),
             ...(more.checkedHours !== undefined ? { checkedAt: hoursAgo(more.checkedHours) } : {}),
             ...(more.disputed ? { status: 'disputed' } : {}),
+            ...(more.evFeed ? { source: 'station_feed' } : {}),
           },
     antiTroll: { status: more.troll ? 'suspected_troll' : 'verified' },
     isBestDeal: more.best ?? false,
@@ -69,6 +78,15 @@ describe('priceLevels', () => {
     expect(found.get('troll')).toBe('normal');
     expect(found.get('disputed')).toBe('old');
     expect(found.get('rechecked')).toBe('normal');
+  });
+
+  it('keeps official live EV feed tariffs fresh past 24h without marking them old', () => {
+    const hubs = [0.22, 0.25, 0.28, 0.3, 0.32, 0.35, 0.38, 0.42].map((p, i) =>
+      station(`ev-${i}`, p, { hours: 72, evFeed: true })
+    );
+    const found = priceLevels(hubs, NOW);
+    expect(found.get('ev-0')).toBe('low');
+    expect(found.get('ev-7')).toBe('high');
   });
 });
 

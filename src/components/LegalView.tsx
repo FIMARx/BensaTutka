@@ -157,8 +157,8 @@ export const LegalView: React.FC<LegalViewProps> = ({ doc, lang, onBack, onSwitc
             </h2>
             <p>
               {fi
-                ? 'BensaTutka on yhteisöllinen polttoaineiden hintatutka. Hinnat perustuvat käyttäjien ilmoituksiin, eikä niiden oikeellisuutta voida taata — tarkista aina aseman hintataulu ennen tankkausta.'
-                : 'BensaTutka is a community-driven fuel price radar. Prices are crowdsourced and provided without warranty — always verify the station price sign before refueling.'}
+                ? 'BensaTutka on yhteisöllinen polttoaineiden ja sähköauton latauksen hintatutka. Hinnat perustuvat käyttäjien ilmoituksiin ja avoimiin rajapintoihin, eikä niiden oikeellisuutta voida taata. Tarkista aina hinta asemalla tai laturilla ennen tankkausta tai latausta.'
+                : 'BensaTutka is a community-driven fuel and EV charging price radar. Prices come from user reports and open feeds without warranty. Always verify the price at the station or charger before refueling or charging.'}
             </p>
           </section>
 
@@ -197,8 +197,8 @@ export const LegalView: React.FC<LegalViewProps> = ({ doc, lang, onBack, onSwitc
             </h2>
             <p>
               {fi
-                ? 'Asemien sijainti- ja karttatiedot perustuvat OpenStreetMap- ja OpenFreeMap-aineistoihin (© OpenStreetMap contributors, ODbL).'
-                : 'Station locations and map data are based on OpenStreetMap and OpenFreeMap data (© OpenStreetMap contributors, ODbL).'}
+                ? 'Asemien sijainti- ja karttatiedot perustuvat OpenStreetMap- ja OpenFreeMap-aineistoihin (© OpenStreetMap contributors, ODbL). Sähköauton latauspisteiden live-tiedot perustuvat Fintraffic Digitraffic -aineistoon (CC BY 4.0).'
+                : 'Station locations and map data are based on OpenStreetMap and OpenFreeMap data (© OpenStreetMap contributors, ODbL). Live EV charging hub data is sourced from Fintraffic Digitraffic (CC BY 4.0).'}
             </p>
           </section>
         </article>

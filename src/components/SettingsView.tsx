@@ -865,7 +865,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Navigation, Location, Alerts & Map Defaults */}
       <section className="px-4 py-4 space-y-4">
         <h3 className="text-xs font-bold text-[var(--text-secondary)]">
-          {fi ? 'Sijainti, navigointi ja kartta' : 'Location, Navigation & Map'}
+          {fi ? 'Sijainti, navigointi ja kartta' : 'Location, navigation & map'}
         </h3>
 
         {/* Live GPS Status & Refresh Row */}
@@ -896,7 +896,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="text-[12px] text-[var(--text-muted)] mt-0.5 leading-snug">
                   {fi
                     ? 'Tarkka GPS laskee kiertotien kulutuksen tarkemmin.'
-                    : 'Exact GPS makes detour fuel savings accurate.'}
+                    : 'Exact GPS makes detour savings accurate.'}
                 </div>
               )
             )}
@@ -1061,7 +1061,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div className="text-[12px] text-[var(--text-secondary)] font-telemetry">
               {formattedStationCount}{' '}
-              {fi ? 'Neste-, ABC-, St1- ja SEO-asemaa' : 'Neste, ABC, St1 & SEO stations'}
+              {fi ? 'asemaa tietokannassa' : 'stations in database'}
             </div>
             <div className="flex items-center gap-1.5 text-[12px] mt-1">
               <span
@@ -1138,10 +1138,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {fi
                   ? `Nollaa autosi, etukorttisi, suosikkiasemasi, hälytyksesi ja näkymäasetuksesi${
                       account ? ' — myös tililtäsi' : ''
-                    }. Tankkausmerkinnät säilyvät.`
+                    }. Tankkaus- ja latausmerkinnät säilyvät.`
                   : `Resets your cars, loyalty cards, favorite stations, alerts, and display preferences${
                       account ? ' — also on your account' : ''
-                    }. Your fill-up log is kept.`}
+                    }. Your fill-up and charging log is kept.`}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -1180,7 +1180,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       ? 'Valmistellaan...'
                       : 'Preparing...'
                     : fi
-                    ? 'Lataa tietosi (JSON)'
+                    ? 'Lataa omat tiedot (JSON)'
                     : 'Download my data (JSON)'}
                 </span>
               </button>
@@ -1216,8 +1216,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
               <span>
                 {fi
-                  ? 'Poistaa tilisi, profiilikuvasi, autotallisi, tankkauslokisi ja pisteesi pysyvästi. Tätä ei voi perua.'
-                  : 'Permanently deletes your account, avatar, garage, fill-up log, and points. This cannot be undone.'}
+                  ? 'Poistaa tilisi, profiilikuvasi, autotallisi, tankkaus- ja latauslokisi sekä pisteesi pysyvästi. Tätä ei voi perua.'
+                  : 'Permanently deletes your account, avatar, garage, fill-up & charging log, and points. This cannot be undone.'}
               </span>
             </div>
             <div className="flex items-center gap-2">

@@ -83,4 +83,26 @@ describe('fillupCsv & logbook analytics', () => {
     expect(stats.eurPer100Km).toBeGreaterThan(10);
     expect(stats.monthly).toHaveLength(3);
   });
+
+  it('neutralizes spreadsheet formula prefixes in exported station names and supports English headers', () => {
+    const csv = exportFillUpsToCsv(
+      [
+        {
+          ...sampleLogs[0],
+          stationName: '=HYPERLINK("https://evil.example","Click")',
+        },
+        {
+          ...sampleLogs[1],
+          stationName: '+SUM(A1:A2)',
+        },
+      ],
+      'en'
+    );
+    expect(csv).toContain('Date;Station;Fuel;Liters;Price €/L;Total €;Odometer km');
+    expect(csv).toContain(`"'=HYPERLINK(""https://evil.example"",""Click"")"`);
+    expect(csv).toContain(`'+SUM(A1:A2)`);
+
+    const evCsv = exportFillUpsToCsv([{ ...sampleLogs[0], fuelType: 'EV' }], 'en');
+    expect(evCsv).toContain('Date;Station;Energy;kWh;Price €/kWh;Total €;Odometer km');
+  });
 });

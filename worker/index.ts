@@ -77,14 +77,35 @@ function formatPriceNumFi(price: number): string {
   return price.toFixed(3).replace('.', ',');
 }
 
-async function fetchWithTimeout(input: string, init: RequestInit): Promise<Response> {
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit,
+  timeoutMs = UPSTREAM_TIMEOUT_MS
+): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(input, { ...init, signal: controller.signal });
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function safeDecode(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
+async function serveSpaAsset(env: Env, request: Request): Promise<Response> {
+  const res = await env.ASSETS.fetch(request);
+  const ct = res.headers.get('content-type') ?? '';
+  if (!ct.includes('text/html')) return res;
+  const headers = new Headers(res.headers);
+  headers.set('Cache-Control', 'no-cache, must-revalidate');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
 async function fetchSnapshot(env: Env, request: Request, ctx: ExecutionContext): Promise<Response> {
@@ -93,24 +114,35 @@ async function fetchSnapshot(env: Env, request: Request, ctx: ExecutionContext):
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
-  const upstream = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/public_prices_snapshot`, {
-    method: 'POST',
-    headers: {
-      apikey: env.SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${env.SUPABASE_ANON_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: '{}',
-  });
-
-  if (!upstream.ok) {
+  let rows: SnapshotRow[];
+  try {
+    const upstream = await fetchWithTimeout(
+      `${env.SUPABASE_URL}/rest/v1/rpc/public_prices_snapshot`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: env.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${env.SUPABASE_ANON_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      },
+      8000
+    );
+    if (!upstream.ok) {
+      return new Response(JSON.stringify({ error: 'upstream_unavailable' }), {
+        status: 502,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    }
+    rows = (await upstream.json()) as SnapshotRow[];
+  } catch {
     return new Response(JSON.stringify({ error: 'upstream_unavailable' }), {
       status: 502,
       headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
     });
   }
 
-  const rows = (await upstream.json()) as SnapshotRow[];
   const body = JSON.stringify({
     generatedAt: new Date().toISOString(),
     rows: Array.isArray(rows) ? rows : [],
@@ -135,24 +167,35 @@ async function fetchEvChargers(env: Env, request: Request, ctx: ExecutionContext
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
-  const upstream = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/public_ev_chargers_snapshot`, {
-    method: 'POST',
-    headers: {
-      apikey: env.SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${env.SUPABASE_ANON_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: '{}',
-  });
-
-  if (!upstream.ok) {
+  let body: string;
+  try {
+    const upstream = await fetchWithTimeout(
+      `${env.SUPABASE_URL}/rest/v1/rpc/public_ev_chargers_snapshot`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: env.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${env.SUPABASE_ANON_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      },
+      10000
+    );
+    if (!upstream.ok) {
+      return new Response(JSON.stringify({ error: 'upstream_unavailable' }), {
+        status: 502,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    }
+    body = await upstream.text();
+  } catch {
     return new Response(JSON.stringify({ error: 'upstream_unavailable' }), {
       status: 502,
       headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
     });
   }
 
-  const body = await upstream.text();
   const response = new Response(body, {
     status: 200,
     headers: {
@@ -183,16 +226,30 @@ async function fetchSeoSnapshot(env: Env, citySlug: string | null): Promise<SeoC
   }
 }
 
+interface EvChargerMetaRow {
+  id: string;
+  name: string;
+  operator: string;
+  brand: string;
+  city: string;
+  address: string;
+  max_kw: number;
+  ac_max_kw: number;
+  dc_price_eur: number | null;
+  ac_price_eur: number | null;
+}
+
 async function fetchStationMeta(env: Env, stationId: string): Promise<{
   station: StationMetaRow | null;
   prices: SnapshotRow[];
+  evCharger: EvChargerMetaRow | null;
 }> {
   const headers = {
     apikey: env.SUPABASE_ANON_KEY,
     Authorization: `Bearer ${env.SUPABASE_ANON_KEY}`,
   };
   try {
-    const [stRes, prRes] = await Promise.all([
+    const reqs: Array<Promise<Response>> = [
       fetchWithTimeout(
         `${env.SUPABASE_URL}/rest/v1/stations?id=eq.${encodeURIComponent(stationId)}&select=id,name,brand,city,address&limit=1`,
         { headers }
@@ -201,12 +258,22 @@ async function fetchStationMeta(env: Env, stationId: string): Promise<{
         `${env.SUPABASE_URL}/rest/v1/station_prices?station_id=eq.${encodeURIComponent(stationId)}&select=station_id,fuel_type,price,updated_at,checked_at,status`,
         { headers }
       ),
-    ]);
+    ];
+    if (stationId.startsWith('ev-')) {
+      reqs.push(
+        fetchWithTimeout(
+          `${env.SUPABASE_URL}/rest/v1/ev_chargers?id=eq.${encodeURIComponent(stationId)}&select=id,name,operator,brand,city,address,max_kw,ac_max_kw,dc_price_eur,ac_price_eur&limit=1`,
+          { headers }
+        )
+      );
+    }
+    const [stRes, prRes, evRes] = await Promise.all(reqs);
     const stations = stRes.ok ? ((await stRes.json()) as StationMetaRow[]) : [];
     const prices = prRes.ok ? ((await prRes.json()) as SnapshotRow[]) : [];
-    return { station: stations[0] ?? null, prices };
+    const evRows = evRes && evRes.ok ? ((await evRes.json()) as EvChargerMetaRow[]) : [];
+    return { station: stations[0] ?? null, prices, evCharger: evRows[0] ?? null };
   } catch {
-    return { station: null, prices: [] };
+    return { station: null, prices: [], evCharger: null };
   }
 }
 
@@ -282,7 +349,7 @@ function buildOgSvg(params: {
   });
 }
 
-async function serveHtmlWithMeta(
+export async function serveHtmlWithMeta(
   env: Env,
   request: Request,
   meta: {
@@ -306,52 +373,54 @@ async function serveHtmlWithMeta(
   const safeImg = escapeXml(meta.ogImage ?? 'https://bensatutka.fi/icons/icon-512.png');
 
   let updated = html
-    .replace(/<title>[^<]*<\/title>/, `<title>${safeTitle}</title>`)
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${safeTitle}</title>`)
     .replace(
       /<meta\s+name="description"\s+content="[^"]*"\s*\/>/,
-      `<meta name="description" content="${safeDesc}" />`
+      () => `<meta name="description" content="${safeDesc}" />`
     )
     .replace(
       /<link\s+rel="canonical"\s+href="[^"]*"\s*\/>/,
-      `<link rel="canonical" href="${safeUrl}" />`
+      () => `<link rel="canonical" href="${safeUrl}" />`
     )
     .replace(
       /<meta\s+property="og:url"\s+content="[^"]*"\s*\/>/,
-      `<meta property="og:url" content="${safeUrl}" />`
+      () => `<meta property="og:url" content="${safeUrl}" />`
     )
     .replace(
       /<meta\s+property="og:title"\s+content="[^"]*"\s*\/>/,
-      `<meta property="og:title" content="${safeTitle}" />`
+      () => `<meta property="og:title" content="${safeTitle}" />`
     )
     .replace(
       /<meta\s+property="og:description"\s+content="[^"]*"\s*\/>/,
-      `<meta property="og:description" content="${safeDesc}" />`
+      () => `<meta property="og:description" content="${safeDesc}" />`
     )
     .replace(
       /<meta\s+property="og:image"\s+content="[^"]*"\s*\/>/,
-      `<meta property="og:image" content="${safeImg}" />`
+      () => `<meta property="og:image" content="${safeImg}" />`
     )
     .replace(
       /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/>/,
-      `<meta name="twitter:title" content="${safeTitle}" />`
+      () => `<meta name="twitter:title" content="${safeTitle}" />`
     )
     .replace(
       /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/>/,
-      `<meta name="twitter:description" content="${safeDesc}" />`
+      () => `<meta name="twitter:description" content="${safeDesc}" />`
     );
 
   if (meta.extraJsonLd) {
     const safeLd = JSON.stringify(meta.extraJsonLd).replace(/</g, '\\u003c');
     updated = updated.replace(
       '</head>',
-      `<script type="application/ld+json">${safeLd}</script>\n  </head>`
+      () => `<script type="application/ld+json">${safeLd}</script>\n  </head>`
     );
   }
 
   if (meta.noscriptHtml) {
+    const noscript = meta.noscriptHtml;
     updated = updated.replace(
       /<noscript>[\s\S]*?<\/noscript>/,
-      `<noscript><main style="max-width:720px;margin:32px auto;padding:0 16px;font-family:system-ui,sans-serif;line-height:1.55">${meta.noscriptHtml}</main></noscript>`
+      () =>
+        `<noscript><main style="max-width:720px;margin:32px auto;padding:0 16px;font-family:system-ui,sans-serif;line-height:1.55">${noscript}</main></noscript>`
     );
   }
 
@@ -728,32 +797,78 @@ export default {
     const ogStationMatch = pathname.match(/^\/api\/og\/station\/([\w-]+)$/);
     if (request.method === 'GET' && ogStationMatch) {
       const stationId = ogStationMatch[1];
-      const { station, prices } = await fetchStationMeta(env, stationId);
-      const order = ['95E10', '98E5', 'diesel', 'RE85'];
+      const { station, prices, evCharger } = await fetchStationMeta(env, stationId);
+      const validPrices = prices.filter((p) => p.status !== 'disputed');
+      if (evCharger) {
+        const chips: Array<{ label: string; value: string }> = [];
+        if (evCharger.max_kw > 0 || evCharger.dc_price_eur !== null) {
+          chips.push({
+            label: evCharger.max_kw > 0 ? `DC ${evCharger.max_kw} kW` : 'DC-lataus',
+            value:
+              evCharger.dc_price_eur !== null
+                ? `${formatPriceNumFi(Number(evCharger.dc_price_eur))} €`
+                : '—',
+          });
+        }
+        if (evCharger.ac_max_kw > 0 || evCharger.ac_price_eur !== null) {
+          chips.push({
+            label: evCharger.ac_max_kw > 0 ? `AC ${evCharger.ac_max_kw} kW` : 'AC-lataus',
+            value:
+              evCharger.ac_price_eur !== null
+                ? `${formatPriceNumFi(Number(evCharger.ac_price_eur))} €`
+                : '—',
+          });
+        }
+        if (chips.length === 0) {
+          const evP = validPrices.find((p) => p.fuel_type === 'EV');
+          chips.push({
+            label: 'Sähkö (€/kWh)',
+            value: evP ? `${formatPriceNumFi(Number(evP.price))} €` : '—',
+          });
+        }
+        return buildOgSvg({
+          eyebrow: `${evCharger.operator.toUpperCase()} · ${evCharger.city.toUpperCase()}`,
+          title: evCharger.name,
+          subtitle: `${evCharger.address} · €/kWh`,
+          chips,
+        });
+      }
+
       const labels: Record<string, string> = {
         '95E10': '95E10',
         '98E5': '98E5',
         diesel: 'Diesel',
         RE85: 'RE85',
+        HVO: 'HVO',
+        CNG: 'Kaasu',
+        LPO: 'MPÖ',
+        EV: 'Sähkö €/kWh',
       };
+      const hasStandardFuel = validPrices.some((p) =>
+        ['95E10', '98E5', 'diesel', 'RE85'].includes(p.fuel_type)
+      );
+      const order = hasStandardFuel || validPrices.length === 0
+        ? ['95E10', '98E5', 'diesel', validPrices.some((p) => p.fuel_type === 'LPO') ? 'LPO' : 'RE85']
+        : validPrices.map((p) => p.fuel_type).slice(0, 4);
       const chips = order.map((ft) => {
-        const found = prices.find((p) => p.fuel_type === ft && p.status !== 'disputed');
+        const found = validPrices.find((p) => p.fuel_type === ft);
         return {
-          label: labels[ft],
+          label: labels[ft] ?? ft,
           value: found ? `${formatPriceNumFi(Number(found.price))} €` : '—',
         };
       });
       return buildOgSvg({
         eyebrow: station ? `${station.brand.toUpperCase()} · ${station.city.toUpperCase()}` : 'BENSATUTKA',
-        title: station ? station.name : 'Huoltoasema',
-        subtitle: station ? `${station.address}, ${station.city}` : 'Katso tuoreimmat polttoainehinnat',
+        title: station ? station.name : 'Asema',
+        subtitle: station ? `${station.address}, ${station.city}` : 'Katso tuoreimmat hinnat',
         chips,
       });
     }
 
     const ogTownMatch = pathname.match(/^\/api\/og\/town\/([^/]+)$/);
     if (request.method === 'GET' && ogTownMatch) {
-      const town = decodeURIComponent(ogTownMatch[1]);
+      const town = safeDecode(ogTownMatch[1]);
+      if (!town) return new Response('Bad Request', { status: 400 });
       const snap = await fetchSeoSnapshot(env, town);
       const displayTown = snap?.city ?? town.charAt(0).toUpperCase() + town.slice(1);
       const rows = snap?.stations ?? [];
@@ -765,8 +880,8 @@ export default {
         eyebrow: 'BENSATUTKA · PAIKKAKUNNAN HINNAT',
         title: `Halvin bensa: ${displayTown}`,
         subtitle: snap?.totalStations
-          ? `${snap.totalStations} huoltoasemaa · 95E10, 98E5, Diesel ja RE85`
-          : '95E10, 98E5, Diesel ja RE85 — kiertotie & etukortit huomioiden',
+          ? `${snap.totalStations} asemaa · 95E10, 98E5, diesel ja RE85`
+          : '95E10, 98E5, diesel ja RE85 – kiertotie ja etukortit huomioiden',
         chips: [
           { label: '95E10', value: minOf((r) => r.p95) },
           { label: '98E5', value: minOf((r) => r.p98) },
@@ -780,7 +895,7 @@ export default {
     if (request.method === 'GET' && pathname === '/' && !url.search) {
       return cachedSsrHtml(env, request, ctx, async () => {
         const snap = await fetchSeoSnapshot(env, null);
-        if (!snap) return env.ASSETS.fetch(request);
+        if (!snap) return serveSpaAsset(env, request);
         const rows = snap.stations ?? [];
         const cities = snap.cities ?? [];
         const avgLine =
@@ -798,8 +913,8 @@ export default {
           )
           .join(' ');
         const noscriptHtml =
-          `<h1>BensaTutka — Halvin bensa ja diesel Suomessa</h1>` +
-          `<p>Vertaa yli 1 800 huoltoaseman ja 1 300 pikalatauspisteen 95E10-, 98E5-, Diesel-, RE85-, biokaasu- ja EV-hintoja kiertotiekulut ja kanta-asiakasedut huomioiden.</p>` +
+          `<h1>BensaTutka – Halvin bensa, diesel ja sähköauton lataus Suomessa</h1>` +
+          `<p>Vertaa yli 1 800 huoltoaseman ja 5 100 DC- ja AC-latauspisteen 95E10-, 98E5-, diesel-, RE85-, biokaasu-, MPÖ- ja lataushintoja kiertotiekulut ja kanta-asiakasedut huomioiden.</p>` +
           avgLine +
           (rows.length > 0 ? `<h2>Halvimmat ilmoitetut asemat juuri nyt</h2>${buildStationTableHtml(rows)}` : '') +
           `<p><a href="/halvimmat">Katso Suomen 20 halvinta asemaa →</a></p>` +
@@ -810,20 +925,20 @@ export default {
             ? {
                 '@context': 'https://schema.org',
                 '@type': 'ItemList',
-                name: 'Halvimmat huoltoasemat Suomessa — BensaTutka',
+                name: 'Halvimmat huoltoasemat Suomessa – BensaTutka',
                 itemListElement: rows.map((r, i) => ({
                   '@type': 'ListItem',
                   position: i + 1,
                   url: `https://bensatutka.fi/asema/${encodeURIComponent(r.id)}`,
-                  name: `${r.name} (${r.city})${r.p95 ? ` — 95E10 ${formatPriceNumFi(r.p95)} €/L` : ''}`,
+                  name: `${r.name} (${r.city})${r.p95 ? ` – 95E10 ${formatPriceNumFi(r.p95)} €/L` : ''}`,
                 })),
               }
             : undefined;
 
         return serveHtmlWithMeta(env, request, {
-          title: 'BensaTutka — Halvin bensa ja polttoaineen hintatutka Suomessa',
+          title: 'BensaTutka – Halvin bensa, diesel ja lataus Suomessa',
           description:
-            'BensaTutka — Löydä Suomen aidosti halvin bensa, diesel ja EV-pikalataus (95E10, 98E5, Diesel, RE85, CNG, Sähkö). Laskee kiertotien kulut sekä kanta-asiakasedut yli 1 800 huoltoasemalta ja 1 300 pikalatauspisteeltä.',
+            'Löydä Suomen halvin bensa, diesel ja sähköauton lataus (95E10, 98E5, diesel, RE85, CNG, MPÖ, DC/AC). Laskee kiertotiekulut ja kanta-asiakasedut yli 1 800 huoltoasemalta ja 5 100 latauspisteeltä.',
           url: 'https://bensatutka.fi/',
           noscriptHtml,
           extraJsonLd,
@@ -935,11 +1050,18 @@ export default {
     const chainMatch = pathname.match(/^\/ketju\/([a-z0-9-]+)$/);
     if (request.method === 'GET' && chainMatch) {
       const slug = chainMatch[1].toLowerCase();
-      const CHAIN_MAP: Record<string, { label: string; match: (b: string) => boolean }> = {
-        neste: { label: 'Neste ja Neste Express', match: (b) => b.toLowerCase().includes('neste') },
-        abc: { label: 'ABC-asemat', match: (b) => b.toLowerCase() === 'abc' },
-        st1: { label: 'St1-asemat', match: (b) => b.toLowerCase() === 'st1' },
-        seo: { label: 'SEO-asemat', match: (b) => b.toLowerCase() === 'seo' },
+      const CHAIN_MAP: Record<
+        string,
+        { label: string; genitive: string; match: (b: string) => boolean }
+      > = {
+        neste: {
+          label: 'Neste ja Neste Express',
+          genitive: 'Neste- ja Neste Express -asemien',
+          match: (b) => b.toLowerCase().includes('neste'),
+        },
+        abc: { label: 'ABC-asemat', genitive: 'ABC-asemien', match: (b) => b.toLowerCase() === 'abc' },
+        st1: { label: 'St1-asemat', genitive: 'St1-asemien', match: (b) => b.toLowerCase() === 'st1' },
+        seo: { label: 'SEO-asemat', genitive: 'SEO-asemien', match: (b) => b.toLowerCase() === 'seo' },
       };
       const chain = CHAIN_MAP[slug];
       if (chain) {
@@ -947,14 +1069,14 @@ export default {
           const snap = await fetchSeoSnapshot(env, null);
           const rows = (snap?.stations ?? []).filter((r) => chain.match(r.brand));
           const noscriptHtml =
-            `<h1>${escapeXml(chain.label)} — polttoaineiden hinnat Suomessa</h1>` +
-            `<p>Vertaa ketjun ${escapeXml(chain.label)} 95E10-, 98E5-, Diesel- ja RE85-hintoja BensaTutkassa etukortit huomioiden.</p>` +
+            `<h1>${escapeXml(chain.label)} – polttoaineiden hinnat Suomessa</h1>` +
+            `<p>Vertaa ${escapeXml(chain.genitive)} 95E10-, 98E5-, diesel- ja RE85-hintoja BensaTutkassa etukortit huomioiden.</p>` +
             buildStationTableHtml(rows) +
             `<p><a href="/">Avaa kartta ja laske oma etuhintasi →</a></p>`;
 
           return serveHtmlWithMeta(env, request, {
-            title: `${chain.label} — Polttoaineen hinnat · BensaTutka`,
-            description: `Katso ketjun ${chain.label} ajantasaiset 95E10-, 98E5- ja dieselhinnat Suomessa kanta-asiakasedut huomioiden.`,
+            title: `${chain.label} – polttoaineen hinnat · BensaTutka`,
+            description: `Katso ${chain.genitive} ajantasaiset 95E10-, 98E5- ja dieselhinnat Suomessa kanta-asiakasedut huomioiden.`,
             url: `https://bensatutka.fi/ketju/${slug}`,
             noscriptHtml,
             cacheControl: 'public, max-age=60, s-maxage=300',
@@ -1002,21 +1124,74 @@ export default {
       }
     }
 
-    // Station page (/asema/<id>) with edge-cached live prices + GasStation JSON-LD
+    // Station page (/asema/<id>) with edge-cached live prices + structured JSON-LD
     const stationMatch = pathname.match(/^\/asema\/([\w-]+)$/);
     if (request.method === 'GET' && stationMatch) {
       const stationId = stationMatch[1];
       return cachedSsrHtml(env, request, ctx, async () => {
-        const { station, prices } = await fetchStationMeta(env, stationId);
-        if (!station) return env.ASSETS.fetch(request);
+        const { station, prices, evCharger } = await fetchStationMeta(env, stationId);
+        if (!station && !evCharger) return serveSpaAsset(env, request);
+
+        if (evCharger) {
+          const evParts: string[] = [];
+          if (evCharger.dc_price_eur !== null) {
+            evParts.push(
+              `DC${evCharger.max_kw > 0 ? ` ${evCharger.max_kw} kW` : ''}: ${formatPriceNumFi(
+                Number(evCharger.dc_price_eur)
+              )} €/kWh`
+            );
+          }
+          if (evCharger.ac_price_eur !== null) {
+            evParts.push(
+              `AC${evCharger.ac_max_kw > 0 ? ` ${evCharger.ac_max_kw} kW` : ''}: ${formatPriceNumFi(
+                Number(evCharger.ac_price_eur)
+              )} €/kWh`
+            );
+          }
+          const noscriptHtml =
+            `<h1>${escapeXml(evCharger.name)} – ${escapeXml(evCharger.city)}</h1>` +
+            `<p>${escapeXml(evCharger.address)} · Operaattori: ${escapeXml(evCharger.operator)}</p>` +
+            (evParts.length > 0 ? `<p><strong>Lataushinnat:</strong> ${escapeXml(evParts.join(' · '))}</p>` : '') +
+            `<p><a href="/?fuel=EV">Avaa latauskartta →</a></p>`;
+
+          const extraJsonLd = {
+            '@context': 'https://schema.org',
+            '@type': 'LocalBusiness',
+            name: evCharger.name,
+            address: {
+              '@type': 'PostalAddress',
+              streetAddress: evCharger.address,
+              addressLocality: evCharger.city,
+              addressCountry: 'FI',
+            },
+            url: `https://bensatutka.fi/asema/${encodeURIComponent(stationId)}`,
+          };
+
+          return serveHtmlWithMeta(env, request, {
+            title: `${evCharger.name} (${evCharger.city}) – BensaTutka`,
+            description:
+              evParts.length > 0
+                ? `${evCharger.name}, ${evCharger.address}: ${evParts.join(' · ')}. Vertaa lataushintoja ja ajokuluja BensaTutkassa.`
+                : `${evCharger.name}, ${evCharger.address}. Katso tai päivitä sähköauton lataushinta BensaTutkassa.`,
+            url: `https://bensatutka.fi/asema/${encodeURIComponent(stationId)}`,
+            ogImage: `https://bensatutka.fi/api/og/station/${encodeURIComponent(stationId)}`,
+            noscriptHtml,
+            extraJsonLd,
+            cacheControl: 'public, max-age=60, s-maxage=300',
+          });
+        }
+
+        if (!station) return serveSpaAsset(env, request);
         const valid = prices.filter((p) => p.status !== 'disputed');
         const p95 = valid.find((p) => p.fuel_type === '95E10');
         const p98 = valid.find((p) => p.fuel_type === '98E5');
         const pD = valid.find((p) => p.fuel_type === 'diesel');
         const pR = valid.find((p) => p.fuel_type === 'RE85');
+        const pLpo = valid.find((p) => p.fuel_type === 'LPO');
         const parts: string[] = [];
         if (p95) parts.push(`95E10 ${formatPriceNumFi(Number(p95.price))} €/L`);
         if (pD) parts.push(`Diesel ${formatPriceNumFi(Number(pD.price))} €/L`);
+        if (pLpo) parts.push(`MPÖ ${formatPriceNumFi(Number(pLpo.price))} €/L`);
 
         const citySlug = station.city
           .trim()
@@ -1027,7 +1202,7 @@ export default {
           .replace(/[^a-z0-9]+/g, '-');
 
         const noscriptHtml =
-          `<h1>${escapeXml(station.name)} — ${escapeXml(station.city)}</h1>` +
+          `<h1>${escapeXml(station.name)} – ${escapeXml(station.city)}</h1>` +
           `<p>${escapeXml(station.address)}, ${escapeXml(station.city)} · Ketju: ${escapeXml(station.brand)}</p>` +
           buildStationTableHtml([
             {
@@ -1060,7 +1235,7 @@ export default {
         };
 
         return serveHtmlWithMeta(env, request, {
-          title: `${station.name} (${station.city}) — BensaTutka`,
+          title: `${station.name} (${station.city}) – BensaTutka`,
           description:
             parts.length > 0
               ? `${station.name}, ${station.address}: ${parts.join(' · ')}. Tarkista tuoreimmat hinnat ja kiertotiekulut BensaTutkassa.`
@@ -1077,9 +1252,12 @@ export default {
     // Driver profile page (/kuski/<handle>)
     const driverMatch = pathname.match(/^\/kuski\/([^/]+)$/);
     if (request.method === 'GET' && driverMatch) {
-      const handle = decodeURIComponent(driverMatch[1]);
+      const handle = safeDecode(driverMatch[1]);
+      if (!handle || !/^[a-zA-Z0-9_.-]{2,24}$/.test(handle)) {
+        return serveSpaAsset(env, request);
+      }
       return serveHtmlWithMeta(env, request, {
-        title: `${handle} — Kuskiprofiili · BensaTutka`,
+        title: `${handle} – Kuskiprofiili · BensaTutka`,
         description: `Katso kuskin ${handle} liigataso, tarkkuus, asemakruunut ja saavutukset BensaTutkassa.`,
         url: `https://bensatutka.fi/kuski/${encodeURIComponent(handle)}`,
       });
@@ -1088,15 +1266,16 @@ export default {
     // City landing pages (/hinnat/<town>) with pre-rendered HTML table of top cheapest real stations + JSON-LD
     const townMatch = pathname.match(/^\/hinnat\/([^/]+)$/);
     if (request.method === 'GET' && townMatch) {
-      const slug = decodeURIComponent(townMatch[1]);
+      const slug = safeDecode(townMatch[1]);
+      if (!slug || slug.length > 80) return serveSpaAsset(env, request);
       return cachedSsrHtml(env, request, ctx, async () => {
         const snap = await fetchSeoSnapshot(env, slug);
         const displayTown = snap?.city ?? slug.charAt(0).toUpperCase() + slug.slice(1);
         const rows = snap?.stations ?? [];
         const cheapest95 = rows.find((r) => typeof r.p95 === 'number');
         const desc = cheapest95 && cheapest95.p95 !== null
-          ? `Halvin 95E10 paikkakunnalla ${displayTown}: ${formatPriceNumFi(cheapest95.p95)} €/L (${cheapest95.name}). Vertaa ${snap?.totalStations ?? rows.length} aseman 95E10-, 98E5-, Diesel- ja RE85-hintoja BensaTutkassa.`
-          : `Katso paikkakunnan ${displayTown} ${snap?.totalStations ? `${snap.totalStations} huoltoaseman ` : ''}95E10-, 98E5-, Diesel- ja RE85-hinnat BensaTutkassa.`;
+          ? `Halvin 95E10 paikkakunnalla ${displayTown}: ${formatPriceNumFi(cheapest95.p95)} €/L (${cheapest95.name}). Vertaa ${snap?.totalStations ?? rows.length} aseman 95E10-, 98E5-, diesel- ja RE85-hintoja BensaTutkassa.`
+          : `Katso paikkakunnan ${displayTown} ${snap?.totalStations ? `${snap.totalStations} huoltoaseman ` : ''}95E10-, 98E5-, diesel- ja RE85-hinnat BensaTutkassa.`;
 
         const noscriptHtml =
           `<h1>Halvin bensa ja diesel: ${escapeXml(displayTown)}</h1>` +
@@ -1117,13 +1296,13 @@ export default {
                   '@type': 'ListItem',
                   position: i + 1,
                   url: `https://bensatutka.fi/asema/${encodeURIComponent(r.id)}`,
-                  name: `${r.name}${r.p95 ? ` — 95E10 ${formatPriceNumFi(r.p95)} €/L` : ''}`,
+                  name: `${r.name}${r.p95 ? ` – 95E10 ${formatPriceNumFi(r.p95)} €/L` : ''}`,
                 })),
               }
             : undefined;
 
         return serveHtmlWithMeta(env, request, {
-          title: `Halvin bensa ja diesel: ${displayTown} — BensaTutka`,
+          title: `Halvin bensa ja diesel: ${displayTown} – BensaTutka`,
           description: desc,
           url: `https://bensatutka.fi/hinnat/${encodeURIComponent(slug)}`,
           ogImage: `https://bensatutka.fi/api/og/town/${encodeURIComponent(slug)}`,
@@ -1134,6 +1313,6 @@ export default {
       });
     }
 
-    return env.ASSETS.fetch(request);
+    return serveSpaAsset(env, request);
   },
 } satisfies ExportedHandler<Env>;

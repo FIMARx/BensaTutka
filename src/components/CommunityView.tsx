@@ -343,7 +343,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       : `${progress.xpToNextStep.toLocaleString('en-US')} XP → ${progress.nextStepLabelEn}`
                     : fi
                     ? 'Bensalegenda saavutettu'
-                    : 'Bensa Legend achieved'}
+                    : 'BensaTutka Legend achieved'}
                 </span>
               </div>
 
@@ -458,7 +458,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         <div className="space-y-1.5 pt-0.5">
           <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
             <span className="font-semibold text-[var(--text-secondary)]">
-              {fi ? '10 liigaa (III–I → Bensalegenda)' : '10 Leagues (III–I → Bensa Legend)'}
+              {fi ? '10 liigaa (III–I → Bensalegenda)' : '10 leagues (III–I → BensaTutka Legend)'}
             </span>
             <span className="font-telemetry">65k XP</span>
           </div>
@@ -492,7 +492,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       ? tier.nameFi === 'Bensalegenda'
                         ? 'Legenda'
                         : tier.nameFi
-                      : tier.nameEn === 'Bensa Legend'
+                      : tier.nameEn === 'BensaTutka Legend'
                       ? 'Legend'
                       : tier.nameEn}
                   </span>
@@ -1012,8 +1012,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 </div>
                 <p className="text-[12px] text-[var(--text-muted)]">
                   {fi
-                    ? 'Ilmoita ensimmäinen tolppahinta ja nappaa viikon #1-sija.'
-                    : 'Report the first pump sign price to claim #1 on this week’s board.'}
+                    ? 'Ilmoita ensimmäinen hinta ja nappaa viikon #1-sija.'
+                    : 'Report the first price to claim #1 on this week’s board.'}
                 </p>
               </div>
             ) : (

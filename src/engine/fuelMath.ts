@@ -170,11 +170,16 @@ export function calculateLoyaltyDiscount(
   brand: StationBrand,
   pumpPrice: number,
   wallet: LoyaltyWallet,
-  fuelType?: FuelType
+  fuelType?: FuelType,
+  lang: Language = 'en'
 ): LoyaltyBreakdown {
   let totalCents = 0;
   const labels: string[] = [];
   const includeCashback = wallet.includeCashbackAndPoints !== false;
+  const fi = lang === 'fi';
+  const fmt = (n: number) => (fi ? n.toFixed(1).replace('.', ',') : n.toFixed(1));
+  const unitL = fi ? 'snt/L' : 'c/L';
+  const unitKwh = fi ? 'snt/kWh' : 'c/kWh';
 
   if (fuelType === 'EV') {
     if (includeCashback && brand === 'ABC' && wallet.abcMobileEnabled) {
@@ -182,7 +187,7 @@ export function calculateLoyaltyDiscount(
       const abcCents = pumpPrice * bonusPct;
       if (abcCents > 0) {
         totalCents += abcCents;
-        labels.push(`S-Bonus ${bonusPct.toFixed(1)}% (-${abcCents.toFixed(1)} c/kWh)`);
+        labels.push(`S-Bonus ${fmt(bonusPct)}${fi ? ' %' : '%'} (-${fmt(abcCents)} ${unitKwh})`);
       }
     }
     return {
@@ -193,7 +198,7 @@ export function calculateLoyaltyDiscount(
 
   if (brand === 'St1' && wallet.st1WayEnabled && wallet.st1WayCentsPerLiter > 0) {
     totalCents += wallet.st1WayCentsPerLiter;
-    labels.push(`St1 Way -${wallet.st1WayCentsPerLiter.toFixed(1)} c/L`);
+    labels.push(`St1 Way -${fmt(wallet.st1WayCentsPerLiter)} ${unitL}`);
   }
 
   if (
@@ -202,7 +207,7 @@ export function calculateLoyaltyDiscount(
     wallet.nesteCentsPerLiter > 0
   ) {
     totalCents += wallet.nesteCentsPerLiter;
-    labels.push(`Neste App -${wallet.nesteCentsPerLiter.toFixed(1)} c/L`);
+    labels.push(`${fi ? 'Neste-sovellus' : 'Neste App'} -${fmt(wallet.nesteCentsPerLiter)} ${unitL}`);
   }
 
   if (
@@ -212,7 +217,7 @@ export function calculateLoyaltyDiscount(
     wallet.kPlussaCentsPerLiter > 0
   ) {
     totalCents += wallet.kPlussaCentsPerLiter;
-    labels.push(`K-Plussa -${wallet.kPlussaCentsPerLiter.toFixed(1)} c/L`);
+    labels.push(`K-Plussa -${fmt(wallet.kPlussaCentsPerLiter)} ${unitL}`);
   }
 
   if (includeCashback && brand === 'ABC' && wallet.abcMobileEnabled) {
@@ -223,14 +228,17 @@ export function calculateLoyaltyDiscount(
     );
     if (abcCents > 0) {
       totalCents += abcCents;
-      const tierLabel = wallet.sMaksutapaetu ? `${tankkausCents}c+0.5%` : `${tankkausCents}c`;
-      labels.push(`S-Bonus ${tierLabel} (-${abcCents.toFixed(1)} c/L)`);
+      const cWord = fi ? ' snt' : 'c';
+      const tierLabel = wallet.sMaksutapaetu
+        ? `${tankkausCents}${cWord}+${fi ? '0,5 %' : '0.5%'}`
+        : `${tankkausCents}${cWord}`;
+      labels.push(`S-Bonus ${tierLabel} (-${fmt(abcCents)} ${unitL})`);
     }
   }
 
   if (brand === 'SEO' && wallet.seoCardEnabled && wallet.seoCentsPerLiter > 0) {
     totalCents += wallet.seoCentsPerLiter;
-    labels.push(`SEO Card -${wallet.seoCentsPerLiter.toFixed(1)} c/L`);
+    labels.push(`${fi ? 'SEO-kortti' : 'SEO Card'} -${fmt(wallet.seoCentsPerLiter)} ${unitL}`);
   }
 
   return {
@@ -636,7 +644,7 @@ export function evaluateStations(params: {
     }
 
     const pumpPrice = priceEntry.price;
-    const loyalty = calculateLoyaltyDiscount(station.brand, pumpPrice, wallet, fuelType);
+    const loyalty = calculateLoyaltyDiscount(station.brand, pumpPrice, wallet, fuelType, lang);
     const effectivePrice = Math.max(
       LOWEST_PRICE[fuelType],
       Number((pumpPrice - loyalty.totalDiscountEurPerLiter).toFixed(4))
@@ -1002,7 +1010,7 @@ export function analyzePriceHikeRadar(
       : 'Charging prices holding steady'
     : lang === 'fi'
     ? 'Hinnat vakaat — hyvä hetki suunnitella tankkaus'
-    : 'Prices drifting — good window to plan a fill';
+    : 'Prices holding steady — good window to plan a fill';
   let summary = isEv
     ? lang === 'fi'
       ? 'Lähialueen pikalataushinnat ovat vakaat. Vertaa myös yllä näkyvää pörssisähköä kotilataukseen.'

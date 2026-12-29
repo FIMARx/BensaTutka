@@ -47,12 +47,12 @@ export function describeDrivingWeather(
   let tip: string;
   if (temp <= -10) {
     tip = fi
-      ? 'Kova pakkanen lisää kylmäkäynnistyksen kulutusta — talvikeli (+12 %) kannattaa pitää päällä.'
-      : 'Hard freeze increases cold-start fuel use — keep Winter Mode (+12%) enabled.';
+      ? 'Kova pakkanen lisää kulutusta — talvikeli (+12 %) kannattaa pitää päällä.'
+      : 'Hard freeze increases energy use — keep Winter mode (+12%) on.';
   } else if (isSnow) {
     tip = fi
       ? 'Lumisadetta — raskaampi ajokeli nostaa kulutusta.'
-      : 'Snowing — heavier road conditions raise fuel consumption.';
+      : 'Snowing — heavier road conditions raise consumption.';
   } else if (temp <= 2) {
     tip = fi
       ? 'Nollakeli tai pakkasta — varo liukkautta ja huomioi talvikulutus.'

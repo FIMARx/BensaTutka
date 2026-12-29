@@ -33,7 +33,8 @@ function toStationBrand(raw: string): StationBrand {
 }
 
 export function evChargerRowToStation(row: EvChargerSnapshotRow): Station {
-  const perks: StationPerk[] = ['ev_fast'];
+  const perks: StationPerk[] = [];
+  if (row.maxKw >= 40) perks.push('ev_fast');
   if (row.is247) perks.push('24_7');
   const updatedAt = row.updatedAt || new Date().toISOString();
   const dcPrice =
@@ -92,23 +93,26 @@ export function supportsEvChargeMode(station: Station, mode: EvChargeType): bool
   if (mode === 'AC') {
     return Boolean(station.evAcPriceEur !== undefined || (station.evAcMaxKw ?? 0) > 0);
   }
-  return (station.evMaxKw ?? 0) >= 40;
+  return (station.evMaxKw ?? 0) >= 20;
 }
 
 /** Projects live AFIR EV hubs onto DC or AC pricing, merging community EV reports on unpriced hubs. */
 export function applyEvChargeMode(
   evChargers: Station[],
   livePrices: Record<string, Station['prices']>,
-  mode: EvChargeType
+  mode: EvChargeType,
+  livePerks?: Record<string, StationPerk[]>
 ): Station[] {
   const out: Station[] = [];
   for (const s of evChargers) {
     if (!supportsEvChargeMode(s, mode)) continue;
+    const perks = livePerks?.[s.id] ?? s.perks;
     const feedPrice = mode === 'AC' ? s.evAcPriceEur : s.evDcPriceEur;
     if (feedPrice !== undefined) {
       const ts = s.evSyncedAt ?? s.prices.EV?.updatedAt ?? new Date().toISOString();
       out.push({
         ...s,
+        perks,
         prices: {
           EV: {
             price: feedPrice,
@@ -126,8 +130,10 @@ export function applyEvChargeMode(
         },
       });
     } else {
-      const reportedEv = livePrices[s.id]?.EV;
-      out.push(reportedEv ? { ...s, prices: { EV: reportedEv } } : { ...s, prices: {} });
+      // Avoid leaking a community DC price into AC mode on a hub that already has a live DC price
+      const otherModeHasFeed = mode === 'AC' ? s.evDcPriceEur !== undefined : s.evAcPriceEur !== undefined;
+      const reportedEv = otherModeHasFeed ? undefined : livePrices[s.id]?.EV;
+      out.push(reportedEv ? { ...s, perks, prices: { EV: reportedEv } } : { ...s, perks, prices: {} });
     }
   }
   return out;

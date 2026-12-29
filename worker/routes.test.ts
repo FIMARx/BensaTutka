@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { safeDecode, serveHtmlWithMeta } from './index';
 
 function loadRunWorkerFirst(): string[] {
   const raw = readFileSync('wrangler.jsonc', 'utf8')
@@ -84,5 +85,47 @@ describe('Cloudflare Worker SSR & API route sync with wrangler.jsonc', () => {
         expect(highwayBlock, `Missing HIGHWAY_MAP entry for ${p}`).toMatch(new RegExp(`\\b${slug}\\s*:`));
       }
     }
+  });
+
+  it('safeDecode handles malformed percent-encoding without throwing', () => {
+    expect(safeDecode('Jyv%C3%A4skyl%C3%A4')).toBe('Jyväskylä');
+    expect(safeDecode('%E0%A4%A')).toBeNull();
+  });
+
+  it('serveHtmlWithMeta escapes XML and does not interpret $ replacement patterns', async () => {
+    const template =
+      '<!doctype html><html><head>' +
+      '<title>Base</title>' +
+      '<meta name="description" content="Base" />' +
+      '<link rel="canonical" href="https://bensatutka.fi/" />' +
+      '<meta property="og:url" content="https://bensatutka.fi/" />' +
+      '<meta property="og:title" content="Base" />' +
+      '<meta property="og:description" content="Base" />' +
+      '<meta property="og:image" content="https://bensatutka.fi/icons/icon-512.png" />' +
+      '<meta name="twitter:title" content="Base" />' +
+      '<meta name="twitter:description" content="Base" />' +
+      '<meta name="twitter:image" content="https://bensatutka.fi/icons/icon-512.png" />' +
+      '</head><body><div id="root"></div></body></html>';
+
+    const mockEnv = {
+      SUPABASE_URL: 'https://example.supabase.co',
+      SUPABASE_ANON_KEY: 'anon',
+      ASSETS: {
+        fetch: async () =>
+          new Response(template, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
+      },
+    } as unknown as Parameters<typeof serveHtmlWithMeta>[0];
+
+    const res = await serveHtmlWithMeta(mockEnv, new Request('https://bensatutka.fi/asema/test'), {
+      title: 'Test $& $\' <script>alert(1)</script>',
+      description: 'Price $` $1 & <tag>',
+      url: 'https://bensatutka.fi/asema/test',
+    });
+
+    const html = await res.text();
+    expect(html).not.toContain('<script>alert(1)</script>');
+    expect(html).toContain('<title>Test $&amp; $&#39; &lt;script&gt;alert(1)&lt;/script&gt;</title>');
+    expect(html).toContain('content="Price $` $1 &amp; &lt;tag&gt;"');
+    expect(html.match(/<title>/g)).toHaveLength(1);
   });
 });

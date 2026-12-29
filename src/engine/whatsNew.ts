@@ -18,7 +18,7 @@ export const APP_RELEASES: readonly AppRelease[] = [
     itemsFi: [
       'Bensabaari-livechat: keskustele hinnoista, liitä aseman hintakortti, luo kyselyitä ja pyyhkäise vastataksesi',
       'Oma ulkoasu Asetuksissa: HSV-värivalitsin, 7 taustasävyä, oma fontti ja kulmien pyöristys',
-      'Julkiset kuskiprofiilit (/kuski/nimimerkki), some-merkit ja Suomen #1–100 kunniamerkit',
+      'Julkiset kuskiprofiilit (/kuski/nimimerkki), somemerkit ja Suomen #1–100 kunniamerkit',
       'Autotallissa nyt ajantasainen ajokeli ja talvikelisuositus (+12 %)',
     ],
     itemsEn: [

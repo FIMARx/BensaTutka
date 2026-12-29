@@ -45,7 +45,10 @@ const STYLE_URLS: Record<'dark' | 'light', string> = {
   light: 'https://tiles.openfreemap.org/styles/liberty',
 };
 
-const canLoadTiles = () => document.visibilityState === 'visible' && navigator.onLine;
+const canLoadTiles = (container?: HTMLElement | null) =>
+  document.visibilityState === 'visible' &&
+  navigator.onLine &&
+  (!container || container.clientWidth > 0);
 
 function allLoad(urls: string[], timeoutMs: number): Promise<boolean> {
   const images = urls.map((url) => {
@@ -832,7 +835,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     watchdogRef.current = createBasemapWatchdog({
       patienceMs: BASEMAP_PATIENCE_MS,
       maxTileErrors: BASEMAP_MAX_TILE_ERRORS,
-      isCounting: canLoadTiles,
+      isCounting: () => canLoadTiles(containerRef.current),
       onFail: () => onUnavailableRef.current('tiles-blocked'),
     });
   }, []);
@@ -878,7 +881,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
 
     const gapWatch = createGapWatch({
       patienceMs: BASEMAP_PATIENCE_MS,
-      isWaiting: () => canLoadTiles() && hasGaps(),
+      isWaiting: () => canLoadTiles(container) && hasGaps(),
       // Half a map is better than an empty one: in a tunnel, or when the other server stalls too,
       // this one stays. The lightweight map takes over once every image it needs has arrived.
       onStuck: async () => {
@@ -914,7 +917,14 @@ export const VectorMap: React.FC<VectorMapProps> = ({
     const canvas = map.getCanvas();
     const handleContextLost = () => {
       window.clearTimeout(contextLostTimer);
-      contextLostTimer = window.setTimeout(() => onUnavailableRef.current('init-failed'), 2000);
+      // Mobile browsers often evict WebGL contexts while the map is hidden on another tab;
+      // wait until the map is visible again instead of tearing down VectorMap prematurely.
+      if (container.clientWidth === 0 || document.visibilityState !== 'visible') return;
+      contextLostTimer = window.setTimeout(() => {
+        if (alive && container.clientWidth > 0 && document.visibilityState === 'visible') {
+          onUnavailableRef.current('init-failed');
+        }
+      }, 2500);
     };
     const handleContextRestored = () => window.clearTimeout(contextLostTimer);
     canvas.addEventListener('webglcontextlost', handleContextLost);
@@ -1029,6 +1039,41 @@ export const VectorMap: React.FC<VectorMapProps> = ({
       userMarkerRef.current?.remove();
       userMarkerRef.current = null;
       styleReadyRef.current = false;
+      // Work around MapLibre v6 GeoJSONSource.onRemove() unhandled rejection when worker actor
+      // resolves to undefined during teardown (e.g. after WebGL context loss or tab switches).
+      try {
+        const caches = (
+          map as unknown as {
+            style?: {
+              sourceCaches?: Record<
+                string,
+                { _source?: { actorPromise?: Promise<unknown>; onRemove?: () => void } }
+              >;
+            };
+          }
+        ).style?.sourceCaches;
+        if (caches) {
+          for (const cache of Object.values(caches)) {
+            const src = cache?._source;
+            if (src && src.actorPromise && typeof src.onRemove === 'function') {
+              const origRemove = src.onRemove.bind(src);
+              src.onRemove = () => {
+                try {
+                  src.actorPromise = Promise.resolve(src.actorPromise).then(
+                    (actor) => actor ?? { sendAsync: () => Promise.resolve() },
+                    () => ({ sendAsync: () => Promise.resolve() })
+                  );
+                  origRemove();
+                } catch {
+                  // Ignore source teardown errors
+                }
+              };
+            }
+          }
+        }
+      } catch {
+        // Ignore internal MapLibre structure differences
+      }
       try {
         map.remove();
       } catch {

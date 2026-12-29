@@ -34,7 +34,6 @@ import { FINLAND_HUBS } from './data/finlandStations';
 import { stationList } from './data/stationStore';
 import {
   EXTRA_FUELS,
-  FUEL_LABELS,
   fuelShortLabel,
   PERK_META,
   PRIMARY_FUELS,
@@ -92,7 +91,7 @@ import {
   enqueueCheck,
   readQueuedChecks,
 } from './engine/checkQueue';
-import { summarizeEarned, type WeeklyTask, type XpEventRow } from './engine/points';
+import type { WeeklyTask, XpEventRow } from './engine/points';
 import type { GpsFix } from './engine/priceReport';
 import { describeServerError } from './engine/serverMessages';
 import { withTimeout } from './engine/withTimeout';
@@ -360,6 +359,7 @@ export function App() {
   const manualFuelRef = useRef(
     Boolean(linkedFuel || placeStore.getPlace().stationId?.startsWith('ev-'))
   );
+  const manualEvChargeRef = useRef(false);
   const [showExtraFuels, setShowExtraFuels] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('bt:extraFuels') === '1';
@@ -383,9 +383,9 @@ export function App() {
     if (!manualFuelRef.current) setFuelType(activeCar.fuelType);
   }, [activeCar.id, activeCar.fuelType]);
 
-  // Follow the active car's preferred EV charging type (DC vs AC)
+  // Follow the active car's preferred EV charging type unless switched manually or via AC link
   useEffect(() => {
-    setEvChargeMode(activeCar.evChargeType ?? 'DC');
+    if (!manualEvChargeRef.current) setEvChargeMode(activeCar.evChargeType ?? 'DC');
   }, [activeCar.id, activeCar.evChargeType]);
 
   // Auto-switch to EV when opening a shared /asema/ev-... link or Lounge EV attachment
@@ -395,6 +395,17 @@ export function App() {
       setFuelType('EV');
     }
   }, [selectedStationId]);
+
+  // Auto-align DC/AC mode & map camera once EV chargers finish loading for a selected ev- station
+  useEffect(() => {
+    if (!selectedStationId?.startsWith('ev-') || !evChargersLoaded) return;
+    const ev = evChargerStations.find((s) => s.id === selectedStationId);
+    if (!ev || !evModuleRef.current) return;
+    if (!evModuleRef.current.supportsEvChargeMode(ev, evChargeMode)) {
+      manualEvChargeRef.current = true;
+      setEvChargeMode(evModuleRef.current.supportsEvChargeMode(ev, 'AC') ? 'AC' : 'DC');
+    }
+  }, [selectedStationId, evChargersLoaded, evChargerStations, evChargeMode]);
 
   const handleSelectFuelType = useCallback(
     (next: FuelType) => {
@@ -413,6 +424,7 @@ export function App() {
 
   const handleSelectEvChargeMode = useCallback(
     (next: EvChargeType) => {
+      manualEvChargeRef.current = true;
       if (selectedStationId?.startsWith('ev-')) {
         const cur = evChargerStations.find((s) => s.id === selectedStationId);
         if (cur && evModuleRef.current && !evModuleRef.current.supportsEvChargeMode(cur, next)) {
@@ -445,24 +457,30 @@ export function App() {
     };
   }, [fuelType, evChargerStations.length]);
 
+  const fuelStations = useMemo(
+    () =>
+      [...(allStations ?? NO_STATIONS), ...extraOsmStations].map((s) => {
+        const prices = live.prices[s.id];
+        const perks = live.perks[s.id];
+        return prices || perks ? { ...s, prices: prices ?? s.prices, perks: perks ?? s.perks } : s;
+      }),
+    [allStations, live.prices, live.perks, extraOsmStations]
+  );
+
   // All 1,800+ fuel stations (or 3,600+ official live-priced Finnish DC/AC chargers in EV mode)
   const stations = useMemo(() => {
-    const fuelStations = [...(allStations ?? NO_STATIONS), ...extraOsmStations].map((s) => {
-      const prices = live.prices[s.id];
-      const perks = live.perks[s.id];
-      return prices || perks ? { ...s, prices: prices ?? s.prices, perks: perks ?? s.perks } : s;
-    });
     if (fuelType === 'EV' && evChargerStations.length > 0 && evModuleRef.current) {
       const mergedEv = evModuleRef.current.applyEvChargeMode(
         evChargerStations,
         live.prices,
-        evChargeMode
+        evChargeMode,
+        live.perks
       );
       const communityEv = fuelStations.filter((s) => Boolean(s.prices.EV));
       return [...mergedEv, ...communityEv];
     }
     return fuelStations;
-  }, [allStations, live.prices, live.perks, extraOsmStations, fuelType, evChargerStations, evChargeMode]);
+  }, [fuelStations, live.prices, live.perks, fuelType, evChargerStations, evChargeMode]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBrands, setSelectedBrands] = useState<StationBrand[]>([]);
   const [requiredPerks, setRequiredPerks] = useState<StationPerk[]>([]);
@@ -552,7 +570,10 @@ export function App() {
   const [xpEventsLoading, setXpEventsLoading] = useState(false);
   /** Where the device really was, unlike userLocation, which can also be a guess */
   const [gpsFix, setGpsFix] = useState<GpsFix | null>(null);
-  const atStationResult = useAtStation(gpsFix, allStations ?? NO_STATIONS);
+  const atStationResult = useAtStation(
+    gpsFix,
+    fuelType === 'EV' ? stations : (allStations ?? NO_STATIONS)
+  );
   const [dismissedPrompt, setDismissedPrompt] = useState<DismissedPrompt | null>(null);
 
   const [theme, setTheme] = useState<ThemePreference>(getStoredTheme);
@@ -603,8 +624,8 @@ export function App() {
     document.documentElement.lang = lang;
     document.title =
       lang === 'fi'
-        ? 'BensaTutka — Älykäs polttoainetutka Suomeen'
-        : 'BensaTutka — Smart Fuel Radar for Finland';
+        ? 'BensaTutka – Polttoaineen ja latauksen hintatutka'
+        : 'BensaTutka – Fuel & EV charging price radar for Finland';
   }, [easyRead, lang]);
 
   // Opened from the /ilmoita PWA home-screen quick-report shortcut
@@ -638,6 +659,7 @@ export function App() {
       return;
     }
     if (isEvLink && evModuleRef.current && !evModuleRef.current.supportsEvChargeMode(station, evChargeMode)) {
+      manualEvChargeRef.current = true;
       setEvChargeMode(evModuleRef.current.supportsEvChargeMode(station, 'AC') ? 'AC' : 'DC');
     }
     viewTakenRef.current = true;
@@ -801,6 +823,19 @@ export function App() {
     const q = searchQuery.trim();
     return stations.filter((s) => {
       if (fuelType === 'RE85' && !s.prices.RE85 && !s.supportsRe85) return false;
+      if (fuelType === 'LPO' && !s.prices.LPO && !s.supportsLpo) return false;
+      if (fuelType === 'CNG' && !s.prices.CNG && !s.supportsCng) return false;
+      if (
+        fuelType === 'HVO' &&
+        !s.prices.HVO &&
+        !s.supportsHvo &&
+        s.brand !== 'Neste' &&
+        s.brand !== 'Neste Express' &&
+        s.brand !== 'St1' &&
+        s.brand !== 'ABC'
+      ) {
+        return false;
+      }
       if (selectedBrands.length > 0 && !selectedBrands.includes(s.brand)) return false;
       if (q && !matchesStationQuery(s, q)) return false;
       return true;
@@ -893,10 +928,10 @@ export function App() {
   );
 
   /** For the garage and the discounts, which follow the car and not the fuel chosen in the header */
-  const carFuelPrice = useMemo(
-    () => usualPrice(stations, activeCar.fuelType, activeOrigin),
-    [stations, activeCar.fuelType, activeOrigin]
-  );
+  const carFuelPrice = useMemo(() => {
+    const pool = activeCar.fuelType === 'EV' ? stations : fuelStations;
+    return usualPrice(pool, activeCar.fuelType, activeOrigin);
+  }, [stations, fuelStations, activeCar.fuelType, activeOrigin]);
 
   const alertsFor = useCallback(
     (settings: AlertSettings) =>
@@ -1258,14 +1293,17 @@ export function App() {
     }, 500);
   }, []);
 
+  const searchAreaSeqRef = useRef(0);
   const handleSearchThisArea = async () => {
     if (!mapViewCenter) return;
+    const seq = ++searchAreaSeqRef.current;
     const center = mapViewCenter;
     viewTakenRef.current = true;
     setSearchAreaOverride(center);
     setUserLocation(center);
     setSearchQuery('');
     const place = await reverseGeocodeFinland(center.lat, center.lng);
+    if (seq !== searchAreaSeqRef.current) return;
     setLocationPlace(place);
     localStore.write(STORAGE_KEYS.lastLocation, {
       lat: Number(center.lat.toFixed(5)),
@@ -1329,13 +1367,26 @@ export function App() {
     }
   };
 
+  const syncAppToCar = (car: CarProfile) => {
+    manualFuelRef.current = false;
+    manualEvChargeRef.current = false;
+    if (
+      selectedStationId &&
+      ((car.fuelType !== 'EV' && selectedStationId.startsWith('ev-')) ||
+        (car.fuelType === 'EV' && !selectedStationId.startsWith('ev-')))
+    ) {
+      go({ stationId: null });
+    }
+    setFuelType(car.fuelType);
+    setEvChargeMode(car.evChargeType ?? 'DC');
+  };
+
   const handleSelectCar = (id: string) => {
     const car = cars.find((c) => c.id === id);
     if (!car) return;
-    manualFuelRef.current = false;
     updateGarage({ activeCarId: id });
-    setFuelType(car.fuelType);
-    showToast(`${carTitle(car, lang)} · ${FUEL_LABELS[car.fuelType].short}`);
+    syncAppToCar(car);
+    showToast(`${carTitle(car, lang)} · ${fuelShortLabel(car.fuelType, lang)}`);
   };
 
   const handleSelectStation = (id: string) => {
@@ -1494,7 +1545,12 @@ export function App() {
         sayServerError('station_not_found');
         return;
       }
-      setReportStationId(stationId);
+      const isFeedEv =
+        stationId !== null &&
+        stations.some(
+          (s) => s.id === stationId && s.isEvFeed && s.prices.EV?.source === 'station_feed'
+        );
+      setReportStationId(isFeedEv ? null : stationId);
       setReportOpen(true);
       if (gpsFix) {
         // The app may have been opened at home, before the drive to the station
@@ -1511,7 +1567,7 @@ export function App() {
         );
       }
     },
-    [requireVerifiedAuth, extraOsmStations, gpsFix, sayServerError]
+    [extraOsmStations, stations, gpsFix, sayServerError]
   );
 
   // Go on with the report that needed the sign-in
@@ -1529,6 +1585,7 @@ export function App() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''))) return;
+      if (e.key === '/') e.preventDefault();
       if (!modPromise) modPromise = import('./engine/shortcuts');
       void modPromise.then((mod) => {
         if (!mod.shouldHandleShortcutEvent(e)) return;
@@ -1596,7 +1653,7 @@ export function App() {
     const title = tookCrown
       ? lang === 'fi'
         ? 'Olet nyt aseman kuningas!'
-        : 'King of the Pump claimed!'
+        : 'Station crown claimed!'
       : progress.promotedLabel
       ? lang === 'fi'
         ? `Ylennys: ${progress.promotedLabel}!`
@@ -1644,7 +1701,7 @@ export function App() {
   const handleShareDeal = async (item: EvaluatedStation) => {
     const url = stationLink(window.location.origin, item.station.id, item.fuelType);
     const name = getCleanStationTitle(item.station);
-    const fuelLabel = FUEL_LABELS[item.fuelType].short;
+    const fuelLabel = fuelShortLabel(item.fuelType, lang);
     // The price on the sign: the driver's own discounts do not apply to the receiver
     const price = formatPriceNum(item.pumpPrice, lang);
     const unit = item.fuelType === 'EV' ? '€/kWh' : '€/L';
@@ -1666,10 +1723,7 @@ export function App() {
     }
     try {
       await navigator.clipboard.writeText(`${text} ${url}`);
-      say(
-        'Tarjouslinkki kopioitu (WhatsApp / Telegram)!',
-        'Deal link copied — ready for WhatsApp / Telegram!'
-      );
+      say('Hintalinkki kopioitu', 'Price link copied');
     } catch {
       say('Linkkiä ei voitu kopioida', 'The link could not be copied');
     }
@@ -1681,7 +1735,7 @@ export function App() {
       driverStore.updateAccount({ avatarDataUrl: await saveAvatar(account.id, image) });
     } catch {
       say(
-        'Kuvaa ei voitu tallentaa. Tarkista yhteytesi ja yritä uudelleen.',
+        'Kuvaa ei voitu tallentaa. Tarkista yhteys ja yritä uudelleen.',
         'The photo could not be saved. Check your connection and try again.'
       );
       return;
@@ -1759,7 +1813,7 @@ export function App() {
       await driverStore.removeFillUp(id);
     } catch {
       say(
-        'Merkintää ei voitu poistaa. Tarkista yhteytesi ja yritä uudelleen.',
+        'Merkintää ei voitu poistaa. Tarkista yhteys ja yritä uudelleen.',
         'The entry could not be deleted. Check your connection and try again.'
       );
     }
@@ -1913,7 +1967,7 @@ export function App() {
       return {
         message:
           lang === 'fi'
-            ? '"Kaikki oikein" lasketaan vain asemalla.'
+            ? '”Kaikki oikein” lasketaan vain asemalla.'
             : '"All are right" only counts at the station.',
       };
     }
@@ -1928,6 +1982,7 @@ export function App() {
     if (activeTab === 'points') void loadXpEvents().catch(() => {});
 
     const stationLabel = getCleanStationTitle(meta.station);
+    const { summarizeEarned } = await import('./engine/points');
     const pointLines = summarizeEarned(answer.earned, lang);
     const hasSummary = answer.points > 0 || answer.waiting > 0 || answer.dailyLimit;
     if (!hasSummary) {
@@ -2167,7 +2222,7 @@ export function App() {
             <div
               role="group"
               data-scroll-x
-              aria-label={lang === 'fi' ? 'Polttoaine' : 'Fuel grade'}
+              aria-label={lang === 'fi' ? 'Polttoaine tai lataus' : 'Fuel or charging'}
               className="flex-1 min-w-0 flex items-center gap-0.5 lg:gap-1 h-full overflow-x-auto no-scrollbar"
             >
               {headerFuels.map((f) => {
@@ -2639,7 +2694,9 @@ export function App() {
                                   {
                                     id: 'full',
                                     label: isEv
-                                      ? `20→80% (${fullAmt} kWh)`
+                                      ? lang === 'fi'
+                                        ? `20–80 % (${fullAmt} kWh)`
+                                        : `20–80% (${fullAmt} kWh)`
                                       : lang === 'fi'
                                       ? `Täysi (${fullAmt} ${unit})`
                                       : `Full (${fullAmt} ${unit})`,
@@ -2648,7 +2705,7 @@ export function App() {
                                     id: 'half',
                                     label: isEv
                                       ? lang === 'fi'
-                                        ? `Pikalataus (${halfAmt} kWh)`
+                                        ? `Puoli (${halfAmt} kWh)`
                                         : `Quick (${halfAmt} kWh)`
                                       : lang === 'fi'
                                       ? `Puoli (${halfAmt} ${unit})`
@@ -2696,7 +2753,7 @@ export function App() {
                                     ? 'Vain sähkö'
                                     : 'Energy only'
                                   : lang === 'fi'
-                                  ? 'Vain bensa'
+                                  ? 'Vain polttoaine'
                                   : 'Fuel only'}
                               </span>
                             </button>
@@ -2902,11 +2959,11 @@ export function App() {
                     <section className="px-4 py-5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/45 space-y-3">
                       <div>
                         <div className="text-xs font-bold text-[var(--accent-text)]">
-                          {FUEL_LABELS[fuelType].short} · {locationLabel}
+                          {fuelShortLabel(fuelType, lang)} · {locationLabel}
                         </div>
                         <h2 className="text-[18px] font-bold tracking-tight text-[var(--text-primary)] mt-1 leading-snug">
                           {lang === 'fi'
-                            ? 'Ei vielä ilmoitettuja live-hintoja lähelläsi'
+                            ? 'Lähellä ei ole vielä ilmoitettuja hintoja'
                             : 'No live prices reported nearby yet'}
                         </h2>
                         <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
@@ -2929,7 +2986,9 @@ export function App() {
                         <span>
                           {lang === 'fi'
                             ? 'Ilmoita lähimmän aseman hinta'
-                            : 'Report nearest pump price'}
+                            : fuelType === 'EV'
+                            ? 'Report nearest charging price'
+                            : 'Report nearest station price'}
                         </span>
                       </button>
                     </section>
@@ -3282,6 +3341,19 @@ export function App() {
 
             {hasWhatItNeeds && activeTab === 'route' && (
               <div>
+                {fuelType === 'EV' && (
+                  <div className="px-4 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[var(--text-secondary)]">
+                      {lang === 'fi' ? 'Lataustapa' : 'Charging'}
+                    </span>
+                    <EvChargeModeBar
+                      mode={evChargeMode}
+                      lang={lang}
+                      onChange={handleSelectEvChargeMode}
+                      compact
+                    />
+                  </div>
+                )}
                 <LazyTab
                   page={PAGES.route}
                   lang={lang}
@@ -3318,10 +3390,13 @@ export function App() {
                         key={item.station.id}
                         item={item}
                         isSelected={selectedStationId === item.station.id}
+                        isFavorite={favoriteStationIds.includes(item.station.id)}
                         onSelect={() => handleSelectStation(item.station.id)}
                         onHoverChange={setHoveredStationId}
                         routeMode
                         showInlineNav={item.isBestDeal}
+                        hideSuspiciousPrices={hideSuspectedTrolls}
+                        evChargeMode={evChargeMode}
                         navApp={navApp}
                         lang={lang}
                         t={t}
@@ -3369,7 +3444,7 @@ export function App() {
                 lang={lang}
                 props={{
                   fuelType,
-                  car: activeCar,
+                  car: effectiveCar,
                   radar: radarAnalysis,
                   history: priceHistory,
                   nearbyEvaluated: allEvaluated,
@@ -3443,6 +3518,8 @@ export function App() {
                 props={{
                   townSlug,
                   fuelType,
+                  evChargeMode,
+                  onChangeEvChargeMode: handleSelectEvChargeMode,
                   allEvaluated,
                   lang,
                   onChangeFuelType: handleSelectFuelType,
@@ -3517,26 +3594,27 @@ export function App() {
                   userLocation: activeOrigin,
                   lang,
                   onSelectCar: handleSelectCar,
-                  onUpdateCar: (updated) =>
+                  onUpdateCar: (updated) => {
                     updateGarage((g) => ({
                       cars: g.cars.map((c) => (c.id === updated.id ? updated : c)),
-                    })),
+                    }));
+                    if (updated.id === activeCar.id) syncAppToCar(updated);
+                  },
                   onAddCar: (newCar) => {
                     updateGarage((g) => ({ cars: [...g.cars, newCar], activeCarId: newCar.id }));
+                    syncAppToCar(newCar);
                     say(
                       `Lisätty: ${newCar.make} ${newCar.model}`,
                       `Added ${newCar.make} ${newCar.model}`
                     );
                   },
-                  onDeleteCar: (id) =>
-                    updateGarage((g) => {
-                      const left = g.cars.filter((c) => c.id !== id);
-                      if (left.length === 0) return {};
-                      return {
-                        cars: left,
-                        activeCarId: g.activeCarId === id ? left[0].id : g.activeCarId,
-                      };
-                    }),
+                  onDeleteCar: (id) => {
+                    const left = cars.filter((c) => c.id !== id);
+                    if (left.length === 0) return;
+                    const nextActive = activeCar.id === id ? left[0] : activeCar;
+                    updateGarage({ cars: left, activeCarId: nextActive.id });
+                    if (activeCar.id === id) syncAppToCar(nextActive);
+                  },
                   onAddFillUpLog: handleAddFillUpLog,
                   onDeleteFillUpLog: handleDeleteFillUpLog,
                 }}
@@ -3633,7 +3711,15 @@ export function App() {
 
         {/* Full-Bleed MapLibre Vector Map */}
         <section
-          aria-label={lang === 'fi' ? 'Polttoaineiden hintakartta' : 'Fuel price map of Finland'}
+          aria-label={
+            fuelType === 'EV'
+              ? lang === 'fi'
+                ? 'Latauspisteiden hintakartta'
+                : 'EV charging price map of Finland'
+              : lang === 'fi'
+              ? 'Polttoaineiden hintakartta'
+              : 'Fuel price map of Finland'
+          }
           className={
             layout === 'phone'
               ? showsMap

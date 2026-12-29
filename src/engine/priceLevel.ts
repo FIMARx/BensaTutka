@@ -12,9 +12,14 @@ const GONE_HOURS = 14 * 24;
 const FEWEST_TO_COMPARE = 6;
 /** Less than a cent from the middle is neither cheap nor expensive. */
 const CLEAR_DIFFERENCE = 0.01 - 1e-9;
+/** Spatial bucket (~38 km lat, ~19 km lng in southern Finland) for fast O(1) neighbor scans. */
+const GRID_CELL_DEG = 0.35;
 
 const ageHours = (item: EvaluatedStation, now: number) =>
   (now - Date.parse(item.priceEntry?.checkedAt ?? item.priceEntry?.updatedAt ?? '')) / HOUR_MS;
+
+const isLiveEvFeed = (item: EvaluatedStation) =>
+  Boolean(item.station.isEvFeed && item.priceEntry?.source === 'station_feed');
 
 export function priceLevels(items: EvaluatedStation[], now: number): Map<string, PriceLevel> {
   const fresh = items.filter(
@@ -22,16 +27,35 @@ export function priceLevels(items: EvaluatedStation[], now: number): Map<string,
       e.hasPrice &&
       e.priceEntry?.status !== 'disputed' &&
       e.antiTroll.status !== 'suspected_troll' &&
-      ageHours(e, now) <= OLD_HOURS
+      (isLiveEvFeed(e) || ageHours(e, now) <= OLD_HOURS)
   );
+
+  const grid = new Map<string, EvaluatedStation[]>();
+  for (const e of fresh) {
+    const key = `${Math.floor(e.station.lat / GRID_CELL_DEG)}:${Math.floor(e.station.lng / GRID_CELL_DEG)}`;
+    const list = grid.get(key);
+    if (list) list.push(e);
+    else grid.set(key, [e]);
+  }
 
   const compared = (item: EvaluatedStation): PriceLevel => {
     const { lat, lng } = item.station;
-    const prices = fresh
-      .filter((e) => estimateRoadKm(lat, lng, e.station.lat, e.station.lng) <= LOCAL_RADIUS_KM)
-      .map((e) => e.effectivePrice)
-      .sort((a, b) => a - b);
+    const baseLat = Math.floor(lat / GRID_CELL_DEG);
+    const baseLng = Math.floor(lng / GRID_CELL_DEG);
+    const prices: number[] = [];
+    for (let dLat = -1; dLat <= 1; dLat++) {
+      for (let dLng = -2; dLng <= 2; dLng++) {
+        const bucket = grid.get(`${baseLat + dLat}:${baseLng + dLng}`);
+        if (!bucket) continue;
+        for (const e of bucket) {
+          if (estimateRoadKm(lat, lng, e.station.lat, e.station.lng) <= LOCAL_RADIUS_KM) {
+            prices.push(e.effectivePrice);
+          }
+        }
+      }
+    }
     if (prices.length < FEWEST_TO_COMPARE) return 'normal';
+    prices.sort((a, b) => a - b);
     const quarter = Math.floor(prices.length / 4);
     const half = prices.length / 2;
     const middle = (prices[Math.ceil(half) - 1] + prices[Math.floor(half)]) / 2;
@@ -44,12 +68,13 @@ export function priceLevels(items: EvaluatedStation[], now: number): Map<string,
   const comparable = new Set(fresh);
   return new Map(
     items.map((item) => {
+      const feed = isLiveEvFeed(item);
       const age = ageHours(item, now);
       let level: PriceLevel = 'normal';
-      if (!item.hasPrice || !(age <= GONE_HOURS)) level = 'none';
+      if (!item.hasPrice || (!feed && !(age <= GONE_HOURS))) level = 'none';
       else if (item.priceEntry?.status === 'disputed') level = 'old';
       else if (item.isBestDeal) level = 'best';
-      else if (age > OLD_HOURS) level = 'old';
+      else if (!feed && age > OLD_HOURS) level = 'old';
       else if (comparable.has(item)) level = compared(item);
       return [item.station.id, level];
     })

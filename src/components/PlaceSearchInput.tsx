@@ -73,7 +73,7 @@ export const PlaceSearchInput: React.FC<PlaceSearchInputProps> = ({
   const problem =
     field.status === 'unknown'
       ? fi
-        ? `Paikkaa "${field.typed}" ei löytynyt. Tarkista kirjoitus tai valitse luettelosta.`
+        ? `Paikkaa ”${field.typed}” ei löytynyt. Tarkista kirjoitusasu tai valitse paikka listalta.`
         : `"${field.typed}" was not found. Check the spelling or pick a place from the list.`
       : field.status === 'offline'
       ? fi

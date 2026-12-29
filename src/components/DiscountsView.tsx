@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import {
-  FUEL_LABELS,
+  fuelShortLabel,
   type CarProfile,
   type EvaluatedStation,
   type LoyaltyWallet,
@@ -89,7 +89,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
   onSelectStation,
 }) => {
   const fi = lang === 'fi';
-  const isEv = car.fuelType === 'EV' || nearbyEvaluated[0]?.fuelType === 'EV';
+  const isEv = car.fuelType === 'EV';
   const centsUnit = isEv ? (fi ? 'snt/kWh' : 'c/kWh') : fi ? 'snt/L' : 'c/L';
   const priceUnit = isEv ? '€/kWh' : '€/L';
   const unitShort = isEv ? 'kWh' : 'L';
@@ -97,11 +97,19 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
   const annualKm = wallet.annualKm || 18_000;
   const annualLiters = Math.round((annualKm / 100) * getEffectiveConsumption(car));
 
-  const abcBreakdown = calculateAbcBonusCents(
-    usualPrice > 0 ? usualPrice : isEv ? 0.3 : 1.8,
-    wallet.sBonusPercent,
-    wallet.sMaksutapaetu
-  );
+  const basePrice = usualPrice > 0 ? usualPrice : isEv ? 0.3 : 1.8;
+  const abcBreakdown = isEv
+    ? (() => {
+        const sPct = Math.max(0, Math.min(5, wallet.sBonusPercent));
+        const tankkausCents = Number((basePrice * sPct).toFixed(2));
+        const maksutapaCents = wallet.sMaksutapaetu ? Number((basePrice * 0.5).toFixed(2)) : 0;
+        return {
+          tankkausCents,
+          maksutapaCents,
+          totalCents: Number((tankkausCents + maksutapaCents).toFixed(2)),
+        };
+      })()
+    : calculateAbcBonusCents(basePrice, wallet.sBonusPercent, wallet.sMaksutapaetu);
 
   const activeNesteCents = isEv
     ? 0
@@ -232,7 +240,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
         if (gainCents >= 0.3) {
           whatIfCandidates.push({
             chain: 'Neste',
-            cardLabelFi: 'Neste-apilla (-2,5 snt)',
+            cardLabelFi: 'Neste-sovelluksella (-2,5 snt)',
             cardLabelEn: 'Neste App (-2.5 c)',
             projectedPrice: projected,
             gainCents,
@@ -244,8 +252,8 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
       const topTip = whatIfCandidates[0];
       if (topTip) {
         insight = fi
-          ? `${topTip.cardLabelFi} ${topTip.chain} laskisi ${formatPriceNum(topTip.projectedPrice, lang)} ${priceUnit}:aan — ${formatDecimal(topTip.gainCents, 1, lang)} ${centsUnit} halvempi kuin ${winnerKey}.`
-          : `With ${topTip.cardLabelEn}, ${topTip.chain} would drop to ${formatPriceNum(topTip.projectedPrice, lang)} ${priceUnit} — ${formatDecimal(topTip.gainCents, 1, lang)} ${centsUnit} below ${winnerKey}.`;
+          ? `${topTip.cardLabelFi} ${topTip.chain} laskisi hintaan ${formatPriceNum(topTip.projectedPrice, lang)} ${priceUnit} (${formatDecimal(topTip.gainCents, 1, lang)} ${centsUnit} halvempi kuin ${winnerKey}).`
+          : `With ${topTip.cardLabelEn}, ${topTip.chain} would drop to ${formatPriceNum(topTip.projectedPrice, lang)} ${priceUnit} (${formatDecimal(topTip.gainCents, 1, lang)} ${centsUnit} below ${winnerKey}).`;
       } else if (ranked.length >= 2) {
         const [runnerUpKey, runnerUp] = ranked[1];
         const marginCents = (runnerUp.effectivePrice - winner.effectivePrice) * 100;
@@ -331,7 +339,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-[17px] font-bold tracking-tight">
-              {fi ? 'Kanta-asiakasedut' : 'Loyalty Discounts'}
+              {fi ? 'Kanta-asiakasedut' : 'Loyalty discounts'}
             </h2>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
               {fi
@@ -358,7 +366,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
         {/* Editable Annual km/yr selector */}
         <div className="flex items-center justify-between gap-2">
           <div className="text-[12px] text-[var(--text-muted)] font-telemetry truncate">
-            {carTitle(car, lang)} · {FUEL_LABELS[car.fuelType].short} · ~
+            {carTitle(car, lang)} · {fuelShortLabel(car.fuelType, lang)} · ~
             {annualLiters.toLocaleString(fi ? 'fi-FI' : 'en-US')} {unitShort}/{fi ? 'v' : 'yr'}
           </div>
           <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shrink-0">
@@ -593,7 +601,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold">
-                    {fi ? 'Neste-appi / kortti' : 'Neste App / Card'}
+                    {fi ? 'Neste-sovellus / kortti' : 'Neste App / Card'}
                   </span>
                   {activeNesteCents > 0 && (
                     <span className="font-telemetry text-[12px] font-bold text-[var(--signal-best)]">
@@ -675,9 +683,13 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                     ? fi
                       ? 'Ohitettu (vain suorat alennukset)'
                       : 'Paused (instant discounts only)'
+                    : isEv
+                    ? fi
+                      ? 'Vain polttoaineostoihin (ei sähköauton lataukseen)'
+                      : 'Fuel purchases only (does not apply to EV charging)'
                     : wallet.nesteAppEnabled && wallet.kPlussaEnabled
                     ? fi
-                      ? `Yhdistyy Neste-appiin = yhteensä -${formatDecimal(activeNesteCents, 1, lang)} snt/L`
+                      ? `Yhdistyy Neste-sovellukseen = yhteensä -${formatDecimal(activeNesteCents, 1, lang)} snt/L`
                       : `Stacks with Neste App = -${formatDecimal(activeNesteCents, 1, lang)} c/L total`
                     : fi
                     ? `+${formatDecimal(wallet.kPlussaCentsPerLiter, 1, lang)} snt/L piste-etu (toimii myös yksin)`
@@ -716,9 +728,13 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                     ? fi
                       ? 'Kuukausibonus ohitettu (vain suora alennus)'
                       : 'Monthly cashback paused (instant only)'
+                    : isEv
+                    ? fi
+                      ? 'Vaatii S-Etukortin tai ABC-mobiilin ABC-latauksen S-Bonukseen'
+                      : 'Requires S-Etukortti or ABC-mobiili for ABC charging S-Bonus'
                     : fi
                     ? 'Vaatii S-Etukortin tai ABC-mobiilin Tankkausbonukseen'
-                    : 'Requires S-Etukortti or ABC-mobiili for Tankkausbonus'}
+                    : 'Requires S-Etukortti or ABC-mobiili for refuel bonus'}
                 </div>
               </div>
             </div>
@@ -734,7 +750,13 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
               <fieldset className="border-0 p-0">
                 <div className="flex items-center justify-between mb-1.5 gap-2">
                   <legend className="text-xs text-[var(--text-secondary)]">
-                    {fi ? 'Bonustaso (snt/L)' : 'Bonus tier (c/L)'}
+                    {isEv
+                      ? fi
+                        ? 'Bonustaso (%)'
+                        : 'Bonus tier (%)'
+                      : fi
+                      ? 'Bonustaso (snt/L)'
+                      : 'Bonus tier (c/L)'}
                   </legend>
                   <span className="font-telemetry text-[12px] font-bold text-[var(--signal-best)] whitespace-nowrap">
                     {formatDecimal(abcBreakdown.tankkausCents, 1, lang)}
@@ -746,7 +768,15 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                 </div>
                 <div
                   role="radiogroup"
-                  aria-label={fi ? 'Bonustaso (snt/L)' : 'Bonus tier (c/L)'}
+                  aria-label={
+                    isEv
+                      ? fi
+                        ? 'Bonustaso (%)'
+                        : 'Bonus tier (%)'
+                      : fi
+                      ? 'Bonustaso (snt/L)'
+                      : 'Bonus tier (c/L)'
+                  }
                   className="grid grid-cols-5 p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
                 >
                   {[1, 2, 3, 4, 5].map((pct) => (
@@ -762,10 +792,15 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                           : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      <span className="text-xs font-bold font-telemetry leading-none">{pct}%</span>
-                      <span className="text-[12px] text-[var(--text-muted)] font-telemetry mt-0.5 leading-none">
-                        {pct} {fi ? 'snt' : 'c'}
+                      <span className="text-xs font-bold font-telemetry leading-none">
+                        {pct}
+                        {fi ? ' %' : '%'}
                       </span>
+                      {!isEv && (
+                        <span className="text-[12px] text-[var(--text-muted)] font-telemetry mt-0.5 leading-none">
+                          {pct} {fi ? 'snt' : 'c'}
+                        </span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -791,7 +826,13 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                       {fi ? 'Muu kortti + S-Etu' : 'Other card + S-Card'}
                     </span>
                     <span className="text-[12px] text-[var(--text-muted)] leading-tight mt-0.5">
-                      {fi ? 'Vain Tankkausbonus' : 'Tankkausbonus only'}
+                      {isEv
+                        ? fi
+                          ? 'Vain S-Bonus'
+                          : 'S-Bonus only'
+                        : fi
+                        ? 'Vain Tankkausbonus'
+                        : 'Refuel bonus only'}
                     </span>
                   </button>
 
@@ -809,15 +850,19 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
                       S-Etukortti Visa
                     </span>
                     <span className="text-[12px] text-[var(--signal-best)] font-semibold leading-tight mt-0.5">
-                      {fi ? '+0,5 % Maksutapaetu' : '+0.5% Maksutapaetu'}
+                      {fi ? '+0,5 % Maksutapaetu' : '+0.5% payment bonus'}
                     </span>
                   </button>
                 </div>
 
                 <p className="text-[12px] text-[var(--text-muted)] leading-snug">
-                  {fi
-                    ? 'Näytä S-Etukortti tai maksa ABC-mobiililla — muulla kortilla yksinään bonusta ei kerry (0 snt/L).'
-                    : 'Swipe S-Etukortti or pay in ABC-mobiili at the pump — without it, 1–5% Tankkausbonus is not counted.'}
+                  {isEv
+                    ? fi
+                      ? 'Maksa ABC-mobiililla tai näytä S-Etukortti, jotta S-Bonus kertyy latauksesta.'
+                      : 'Pay in ABC-mobiili or scan S-Etukortti to earn 1–5% S-Bonus on ABC charging.'
+                    : fi
+                    ? 'Näytä S-Etukortti tai maksa ABC-mobiililla. Muulla kortilla yksinään bonusta ei kerry (0 snt/L).'
+                    : 'Scan S-Etukortti or pay in ABC-mobiili at the pump — without it, 1–5% refuel bonus is not counted.'}
                 </p>
               </div>
             </div>
