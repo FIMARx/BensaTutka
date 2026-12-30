@@ -23,6 +23,53 @@ import { AGE_MIN_ZOOM, createPinButton, createRouteEndpoint } from './mapPins';
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
+// Work around an upstream MapLibre v6 bug where GeoJSONSource.onRemove() and unloadTile()
+// call `actor.sendAsync(...)` without checking if `actorPromise` resolved to undefined during
+// teardown, style switches, or background tab worker eviction.
+interface GeoJsonProtoInternal {
+  actorPromise?: Promise<{ sendAsync?: (...args: unknown[]) => Promise<unknown> } | undefined>;
+  onRemove?: () => void;
+  unloadTile?: (tile: unknown) => Promise<void>;
+  __btPatched?: boolean;
+}
+const geoJsonProto = maplibregl.GeoJSONSource?.prototype as unknown as
+  | GeoJsonProtoInternal
+  | undefined;
+if (geoJsonProto && !geoJsonProto.__btPatched) {
+  geoJsonProto.__btPatched = true;
+  const noopActor = { sendAsync: () => Promise.resolve() };
+  const safeActor = (
+    promise: Promise<{ sendAsync?: (...args: unknown[]) => Promise<unknown> } | undefined> | undefined
+  ) =>
+    Promise.resolve(promise).then(
+      (actor) => (actor && typeof actor.sendAsync === 'function' ? actor : noopActor),
+      () => noopActor
+    );
+
+  const origOnRemove = geoJsonProto.onRemove;
+  if (typeof origOnRemove === 'function') {
+    geoJsonProto.onRemove = function onRemoveSafe(this: GeoJsonProtoInternal) {
+      this.actorPromise = safeActor(this.actorPromise);
+      return origOnRemove.call(this);
+    };
+  }
+
+  const origUnloadTile = geoJsonProto.unloadTile;
+  if (typeof origUnloadTile === 'function') {
+    geoJsonProto.unloadTile = async function unloadTileSafe(
+      this: GeoJsonProtoInternal,
+      tile: unknown
+    ) {
+      this.actorPromise = safeActor(this.actorPromise);
+      try {
+        return await origUnloadTile.call(this, tile);
+      } catch {
+        // Ignore teardown race when worker already stopped
+      }
+    };
+  }
+}
+
 interface VectorMapProps extends MapEngineProps {
   onUnavailable: (reason: RasterFallbackReason) => void;
 }
@@ -269,6 +316,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
   hoveredStationId = null,
   onSelectStation,
   userLocation,
+  initialZoom,
   showUserLocation,
   focusTarget,
   activeRoute,
@@ -852,7 +900,7 @@ export const VectorMap: React.FC<VectorMapProps> = ({
         container,
         style: mapLayerMode === 'satellite' ? buildSatelliteStyle() : STYLE_URLS[resolvedTheme],
         center: start ? [start.lng, start.lat] : [userLocation.lng, userLocation.lat],
-        zoom: start?.zoom ?? 11.4,
+        zoom: start?.zoom ?? initialZoom ?? 11.4,
         minZoom: 4.5,
         maxZoom: 18,
         attributionControl: false,
@@ -951,8 +999,9 @@ export const VectorMap: React.FC<VectorMapProps> = ({
       syncViewportMarkers();
       syncSelectedBuildingHighlight(map);
       const c = map.getCenter();
-      memory.current.view = { lat: c.lat, lng: c.lng, zoom: map.getZoom() };
-      onViewportMovedRef.current?.({ lat: c.lat, lng: c.lng });
+      const z = map.getZoom();
+      memory.current.view = { lat: c.lat, lng: c.lng, zoom: z };
+      onViewportMovedRef.current?.({ lat: c.lat, lng: c.lng, zoom: z });
     });
 
     map.on('sourcedata', (e) => {
@@ -1039,41 +1088,6 @@ export const VectorMap: React.FC<VectorMapProps> = ({
       userMarkerRef.current?.remove();
       userMarkerRef.current = null;
       styleReadyRef.current = false;
-      // Work around MapLibre v6 GeoJSONSource.onRemove() unhandled rejection when worker actor
-      // resolves to undefined during teardown (e.g. after WebGL context loss or tab switches).
-      try {
-        const caches = (
-          map as unknown as {
-            style?: {
-              sourceCaches?: Record<
-                string,
-                { _source?: { actorPromise?: Promise<unknown>; onRemove?: () => void } }
-              >;
-            };
-          }
-        ).style?.sourceCaches;
-        if (caches) {
-          for (const cache of Object.values(caches)) {
-            const src = cache?._source;
-            if (src && src.actorPromise && typeof src.onRemove === 'function') {
-              const origRemove = src.onRemove.bind(src);
-              src.onRemove = () => {
-                try {
-                  src.actorPromise = Promise.resolve(src.actorPromise).then(
-                    (actor) => actor ?? { sendAsync: () => Promise.resolve() },
-                    () => ({ sendAsync: () => Promise.resolve() })
-                  );
-                  origRemove();
-                } catch {
-                  // Ignore source teardown errors
-                }
-              };
-            }
-          }
-        }
-      } catch {
-        // Ignore internal MapLibre structure differences
-      }
       try {
         map.remove();
       } catch {

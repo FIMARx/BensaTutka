@@ -113,6 +113,11 @@ export const LegalView: React.FC<LegalViewProps> = ({ doc, lang, onBack, onSwitc
                   ? 'Push-ilmoitukset (valinnainen): selaimen push-tilausosoite vain, jos otat ilmoitukset käyttöön.'
                   : 'Push notifications (optional): browser push subscription endpoint only if you explicitly enable alerts.'}
               </li>
+              <li>
+                {fi
+                  ? 'Hintataulukuvat (valinnainen): kuva pienennetään laitteellasi ilman EXIF- ja GPS-tietoja ja luetaan kertaluonteisesti muistissa Cloudflare Workers AI:lla (Zero Data Retention) tai paikallisesti selaimessa. Kuvia ei tallenneta.'
+                  : 'Price sign photos (optional): resized on your device with EXIF/GPS metadata stripped and processed ephemerally in memory via Cloudflare Workers AI (Zero Data Retention) with an on-device fallback. Photos are never stored.'}
+              </li>
             </ul>
           </section>
 

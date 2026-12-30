@@ -74,7 +74,7 @@ Station lists are audited against official Finnish chain directories and statuto
 
 Drivers can report prices as a guest without creating an account, or sign in to earn XP, streaks, Station Crowns, and weekly league promotions. Every live community price displays who updated it right beside the timestamp: signed-in reports link to the driver's clickable `@handle` profile, and anonymous updates are marked **Vieras** (FI) or **Guest** (EN).
 
-The reporting flow supports one-hand cent steppers (`−5 / −1 / +1 / +5`), 4-digit auto-formatting (`1899 → 1,899`), bilingual Finnish/English voice dictation (`"diesel kaksi euroa viisitoista senttiä"` → `2.150`), and on-device pylon photo OCR via `Tesseract.js` (images never leave the browser). Fresh-peer-aware anti-troll scoring filters impossible entries and extreme outliers without quarantining normal weekly price drops, and an in-app **"+ Suggest missing station"** flow pre-fills from search.
+The reporting flow supports one-hand cent steppers (`−5 / −1 / +1 / +5`), 4-digit auto-formatting (`1899 → 1,899`), bilingual Finnish/English voice dictation (`"diesel kaksi euroa viisitoista senttiä"` → `2.150`), and hybrid pylon photo OCR using Cloudflare Workers AI vision (EXIF-stripped, zero data retention) with an on-device LED auto-crop + `Tesseract.js` fallback. Fresh-peer-aware anti-troll scoring filters impossible entries and extreme outliers without quarantining normal weekly price drops, and an in-app **"+ Suggest missing station"** flow pre-fills from search.
 
 ### Garage, community, and customization
 
@@ -87,7 +87,7 @@ Signed-in drivers also get **Bensabaari** (Realtime community chat with presence
 ```text
 Browser / Installable PWA (React 19 · TypeScript 5 · Vite 8 · Tailwind CSS 4)
  ├── Vector Map (MapLibre GL · OpenFreeMap 3D · Satellite) + Leaflet Fallback
- ├── On-Device OCR (Tesseract.js 7) & Bilingual Web Speech Parser
+ ├── Hybrid Vision AI (Zero Retention) + On-Device LED OCR & Bilingual Web Speech Parser
  ├── Service Worker (cache-first hashed assets, network-first HTML + stale-hash recovery)
  │
  ├── Cloudflare Workers Edge (worker/index.ts)

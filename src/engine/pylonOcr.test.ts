@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { extractPricesFromLine, parseFinnishPylonText } from './pylonOcr';
+import {
+  extractLedDigitSlots,
+  extractPricesFromLine,
+  mergeMultiPassDigitSlots,
+  parseFinnishPylonText,
+  parseLedCropOutput,
+} from './pylonOcr';
 
 describe('Finnish Pylon OCR Parser', () => {
   it('parses standard Finnish multi-grade pylon text with dot and comma decimals', () => {
@@ -76,5 +82,45 @@ describe('Finnish Pylon OCR Parser', () => {
   it('ignores non-price numbers like octane labels and years', () => {
     expect(extractPricesFromLine('95E10 2026')).toEqual([]);
     expect(extractPricesFromLine('98E5 1.829')).toEqual([1.829]);
+  });
+
+  it('pairs auto-cropped 7-segment LED digits with left-column Finnish labels', () => {
+    const res = parseLedCropOutput(
+      '2044\n2144\n2374',
+      'Futura\n95\nFutura\n98\nFutura\nD',
+      78
+    );
+    expect(res.passUsed).toBe('led_crop');
+    expect(res.prices).toEqual({
+      '95E10': 2.044,
+      '98E5': 2.144,
+      diesel: 2.374,
+    });
+  });
+
+  it('reads 2.026 €/L from an LED digit crop without confusing it with a calendar year', () => {
+    const res = parseLedCropOutput('2026\n2126\n2249', '', 70);
+    expect(res.prices).toEqual({
+      '95E10': 2.026,
+      '98E5': 2.126,
+      diesel: 2.249,
+    });
+  });
+
+  it('ignores car wash time ranges and percentage promos like "klo 21-06" and "-50%"', () => {
+    expect(extractPricesFromLine('Yöpesut klo 21-06 -50%', undefined, true)).toEqual([]);
+    expect(extractPricesFromLine('21-06', undefined, true)).toEqual([]);
+  });
+
+  it('merges multi-pass LED slots without shifting rows when one pass drops a row', () => {
+    const p1 = extractLedDigitSlots('204,\n2.144\n2374'); // [null, 2.144, 2.374]
+    const p2 = extractLedDigitSlots('2044\n2.14\n23'); // [2.044, 2.140, null]
+    const p3 = [2.044, 2.144, 2.374]; // 7-segment voter
+    const consensus = mergeMultiPassDigitSlots([p1, p2, p3], 3);
+    expect(consensus).toEqual([2.044, 2.144, 2.374]);
+
+    // If Row 0 stays unreadable (null), Row 1 & Row 2 stay locked to 98E5 & diesel (never shifted to 95E10!)
+    const partial = parseLedCropOutput('', '', 80, ['Futura 95', 'Futura 98', 'Futura D'], [null, 2.144, 2.374]);
+    expect(partial.prices).toEqual({ '98E5': 2.144, diesel: 2.374 });
   });
 });

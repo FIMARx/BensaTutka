@@ -2,6 +2,7 @@ import { createRateLimit } from './rateLimit';
 
 export interface Env {
   ASSETS: Fetcher;
+  AI?: Ai;
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
 }
@@ -58,6 +59,284 @@ interface SeoCitySnapshot {
 const UPSTREAM_TIMEOUT_MS = 2500;
 const allowApiRequest = createRateLimit(120, 60_000);
 const allowOgRequest = createRateLimit(60, 60_000);
+const allowPylonScanRequest = createRateLimit(12, 60_000);
+
+const SCAN_FUEL_MIN: Record<string, number> = {
+  '95E10': 1.5,
+  '98E5': 1.5,
+  diesel: 1.5,
+  RE85: 1.05,
+  HVO: 1.5,
+  CNG: 0.8,
+  LPO: 0.8,
+  EV: 0.05,
+};
+const SCAN_FUEL_MAX = 2.95;
+const ALLOWED_SCAN_BRANDS = new Set([
+  'Neste',
+  'Neste Express',
+  'St1',
+  'ABC',
+  'SEO',
+  'Shell',
+  'Teboil',
+  'Gasum',
+  'Ingo',
+  'OKQ8',
+  'Preem',
+]);
+const DATA_IMAGE_URI_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_SCAN_IMAGE_CHARS = 1_500_000;
+
+export interface VisionPylonParsed {
+  prices: Record<string, number>;
+  detectedBrand?: string;
+  rawText: string;
+}
+
+function normalizeVisionFuelKey(rawKey: string): string | null {
+  const k = rawKey.trim().toLowerCase().replace(/[^a-z0-9äö]/g, '');
+  if (!k) return null;
+  if (k === '95e10' || k === '95' || k === 'e10' || k === 'futura95' || k === 'smart95') return '95E10';
+  if (k === '98e5' || k === '98' || k === 'e5' || k === 'futura98' || k === 'smart98' || k === 'vpower') return '98E5';
+  if (k === 're85' || k === 'e85' || k === 'ekoe85' || k === 'flexfuel') return 'RE85';
+  if (k === 'hvo' || k === 'hvo100' || k === 'nestemy' || k === 'mydiesel' || k === 'biodiesel') return 'HVO';
+  if (k === 'cng' || k === 'cbg' || k === 'biokaasu' || k === 'kaasu') return 'CNG';
+  if (k === 'lpo' || k === 'mpö' || k === 'mpo' || k === 'polttoöljy' || k === 'polttooljy' || k === 'pö') return 'LPO';
+  if (k === 'ev' || k === 'kwh' || k === 'dc' || k === 'ac' || k === 'lataus' || k === 'sähkö' || k === 'sahko') return 'EV';
+  if (k === 'diesel' || k === 'd' || k === 'futurad' || k === 'prodiesel' || k === 'smartd') return 'diesel';
+  return null;
+}
+
+function parsePriceNumber(val: unknown): number | null {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string') {
+    const cleaned = val.trim().replace(',', '.').replace(/[^0-9.]/g, '');
+    if (!cleaned) return null;
+    const n = Number.parseFloat(cleaned);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+/** Parses and strictly validates the JSON string returned by the vision model. */
+export function parseVisionPylonResponse(text: string): VisionPylonParsed {
+  const trimmed = text.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = (fenced ? fenced[1] : trimmed).trim();
+  const firstBrace = candidate.indexOf('{');
+  const lastBrace = candidate.lastIndexOf('}');
+  const jsonStr =
+    firstBrace >= 0 && lastBrace > firstBrace ? candidate.slice(firstBrace, lastBrace + 1) : candidate;
+
+  let parsed: Record<string, unknown> | null = null;
+  try {
+    const obj = JSON.parse(jsonStr);
+    if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+      parsed = obj as Record<string, unknown>;
+    }
+  } catch {
+    return { prices: {}, rawText: trimmed.slice(0, 400) };
+  }
+
+  if (!parsed) return { prices: {}, rawText: trimmed.slice(0, 400) };
+
+  const rawPrices =
+    parsed.prices && typeof parsed.prices === 'object' && !Array.isArray(parsed.prices)
+      ? (parsed.prices as Record<string, unknown>)
+      : parsed;
+
+  const prices: Record<string, number> = {};
+  for (const [key, value] of Object.entries(rawPrices)) {
+    const fuel = normalizeVisionFuelKey(key);
+    if (!fuel) continue;
+    const min = SCAN_FUEL_MIN[fuel];
+    if (min === undefined) continue;
+    const num = parsePriceNumber(value);
+    if (num === null) continue;
+    // Handle occasional 4-digit integer output like 2044 -> 2.044
+    const normalized = num >= 800 && num <= 2950 ? num / 1000 : num;
+    if (normalized >= min && normalized <= SCAN_FUEL_MAX) {
+      prices[fuel] = Number(normalized.toFixed(3));
+    }
+  }
+
+  let detectedBrand: string | undefined;
+  if (typeof parsed.brand === 'string') {
+    const b = parsed.brand.trim();
+    if (ALLOWED_SCAN_BRANDS.has(b)) {
+      detectedBrand = b;
+    }
+  }
+
+  const rawField = typeof parsed.raw === 'string' ? parsed.raw.trim() : '';
+  const fallbackRaw = Object.entries(prices)
+    .map(([k, v]) => `${k} ${v.toFixed(3)}`)
+    .join('\n');
+
+  return {
+    prices,
+    detectedBrand,
+    rawText: (rawField || fallbackRaw || trimmed).slice(0, 400),
+  };
+}
+
+function isAllowedScanOrigin(request: Request): boolean {
+  const origin = request.headers.get('Origin');
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase();
+    if (parsed.protocol === 'https:' && (host === 'bensatutka.fi' || host === 'www.bensatutka.fi')) {
+      return true;
+    }
+    if (host === 'localhost' || host === '127.0.0.1') return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+const PYLON_VISION_SYSTEM_PROMPT =
+  'You read Finnish fuel station price signs and EV charger price displays from photos. ' +
+  'Return ONLY a compact JSON object with keys "prices", "brand", and "raw". ' +
+  'Allowed keys inside "prices": "95E10", "98E5", "diesel", "RE85", "HVO", "CNG", "LPO", "EV". ' +
+  'Label mapping: Futura 95 / Smart 95 / 95 / E10 -> "95E10"; Futura 98 / Smart 98 / 98 / E5 / V-Power -> "98E5"; ' +
+  'Futura D / Pro Diesel / Smart D / D / Diesel -> "diesel"; Eko E85 / E85 / RE85 -> "RE85"; ' +
+  'Neste MY / MY Diesel / HVO / HVO100 -> "HVO"; Biokaasu / CNG / CBG / Gasum -> "CNG"; ' +
+  'MPÖ / Polttoöljy / LPO -> "LPO"; EV / €/kWh / kWh -> "EV". ' +
+  'Finnish fuel prices are in EUR with 3 decimals (e.g. 2.044, 1.899, 2.374); read every LED digit carefully and never round to 2 decimals if 3 decimals are shown. ' +
+  'Ignore car wash ads (e.g. Yöpesut, -50%, klo 21-06), percentages, times, phone numbers, and years. ' +
+  'Never guess unreadable digits; omit any row you cannot read clearly. ' +
+  'If no fuel or charging prices are visible, return {"prices":{},"brand":"","raw":""}.';
+
+async function runVisionModel(
+  ai: Ai,
+  model: '@cf/google/gemma-4-26b-a4b-it' | '@cf/meta/llama-4-scout-17b-16e-instruct',
+  imageDataUri: string
+): Promise<string> {
+  const messages = [
+    { role: 'system' as const, content: PYLON_VISION_SYSTEM_PROMPT },
+    {
+      role: 'user' as const,
+      content: [
+        { type: 'text' as const, text: 'Read all fuel or EV prices shown on the sign and reply with JSON only.' },
+        { type: 'image_url' as const, image_url: { url: imageDataUri } },
+      ],
+    },
+  ];
+
+  if (model === '@cf/google/gemma-4-26b-a4b-it') {
+    const output = await ai.run('@cf/google/gemma-4-26b-a4b-it', {
+      messages,
+      temperature: 0,
+      max_tokens: 256,
+      store: false,
+      chat_template_kwargs: { enable_thinking: false },
+    });
+    return output?.choices?.[0]?.message?.content ?? '';
+  }
+
+  const output = await ai.run('@cf/meta/llama-4-scout-17b-16e-instruct', {
+    messages,
+    temperature: 0,
+    max_tokens: 256,
+  });
+  return typeof output?.response === 'string' ? output.response : '';
+}
+
+async function handleScanPylon(env: Env, request: Request, clientIp: string): Promise<Response> {
+  const jsonHeaders = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  };
+
+  if (!isAllowedScanOrigin(request)) {
+    return new Response(JSON.stringify({ ok: false, error: 'forbidden_origin' }), {
+      status: 403,
+      headers: jsonHeaders,
+    });
+  }
+
+  if (!allowPylonScanRequest(clientIp)) {
+    return new Response(JSON.stringify({ ok: false, error: 'rate_limited' }), {
+      status: 429,
+      headers: { ...jsonHeaders, 'Retry-After': '60' },
+    });
+  }
+
+  if (!env.AI) {
+    return new Response(JSON.stringify({ ok: false, error: 'ai_unavailable' }), {
+      status: 503,
+      headers: jsonHeaders,
+    });
+  }
+
+  const contentLength = Number(request.headers.get('Content-Length') ?? '0');
+  if (Number.isFinite(contentLength) && contentLength > MAX_SCAN_IMAGE_CHARS + 16_384) {
+    return new Response(JSON.stringify({ ok: false, error: 'image_too_large' }), {
+      status: 413,
+      headers: jsonHeaders,
+    });
+  }
+
+  let body: { image?: unknown };
+  try {
+    body = (await request.json()) as { image?: unknown };
+  } catch {
+    return new Response(JSON.stringify({ ok: false, error: 'invalid_json' }), {
+      status: 400,
+      headers: jsonHeaders,
+    });
+  }
+
+  const image = typeof body?.image === 'string' ? body.image.trim() : '';
+  if (!image || image.length > MAX_SCAN_IMAGE_CHARS || !DATA_IMAGE_URI_RE.test(image)) {
+    return new Response(JSON.stringify({ ok: false, error: 'invalid_image' }), {
+      status: 400,
+      headers: jsonHeaders,
+    });
+  }
+
+  let text = '';
+  let modelUsed = 'gemma4';
+  try {
+    text = await runVisionModel(env.AI, '@cf/google/gemma-4-26b-a4b-it', image);
+  } catch {
+    text = '';
+  }
+
+  let parsed = text ? parseVisionPylonResponse(text) : { prices: {}, rawText: '' };
+
+  if (Object.keys(parsed.prices).length === 0) {
+    try {
+      const fallbackText = await runVisionModel(
+        env.AI,
+        '@cf/meta/llama-4-scout-17b-16e-instruct',
+        image
+      );
+      const fallbackParsed = fallbackText ? parseVisionPylonResponse(fallbackText) : null;
+      if (fallbackParsed && Object.keys(fallbackParsed.prices).length > 0) {
+        parsed = fallbackParsed;
+        modelUsed = 'llama4';
+      }
+    } catch {
+      // Fall through cleanly; client will run upgraded local OCR fallback
+    }
+  }
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      prices: parsed.prices,
+      detectedBrand: parsed.detectedBrand,
+      rawText: parsed.rawText,
+      confidence: Object.keys(parsed.prices).length > 0 ? 96 : 0,
+      model: modelUsed,
+    }),
+    { status: 200, headers: jsonHeaders }
+  );
+}
 
 function escapeXml(value: string): string {
   return value
@@ -768,6 +1047,10 @@ export default {
         });
       }
       return fetchMarketSnapshot(request, ctx);
+    }
+
+    if (request.method === 'POST' && pathname === '/api/scan-pylon') {
+      return handleScanPylon(env, request, clientIp);
     }
 
     if (request.method === 'GET' && pathname === '/api/prices.json') {

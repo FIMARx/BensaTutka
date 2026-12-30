@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { safeDecode, serveHtmlWithMeta } from './index';
+import { parseVisionPylonResponse, safeDecode, serveHtmlWithMeta } from './index';
 
 function loadRunWorkerFirst(): string[] {
   const raw = readFileSync('wrangler.jsonc', 'utf8')
@@ -36,6 +36,7 @@ describe('Cloudflare Worker SSR & API route sync with wrangler.jsonc', () => {
       '/api/health',
       '/api/weather',
       '/api/market',
+      '/api/scan-pylon',
       '/api/prices.json',
       '/api/og/station/fi-n-404475753',
       '/api/og/town/espoo',
@@ -127,5 +128,16 @@ describe('Cloudflare Worker SSR & API route sync with wrangler.jsonc', () => {
     expect(html).toContain('<title>Test $&amp; $&#39; &lt;script&gt;alert(1)&lt;/script&gt;</title>');
     expect(html).toContain('content="Price $` $1 &amp; &lt;tag&gt;"');
     expect(html.match(/<title>/g)).toHaveLength(1);
+  });
+
+  it('parseVisionPylonResponse validates JSON, normalizes Finnish fuel aliases, and drops impossible numbers', () => {
+    const raw = '```json\n{"prices":{"Futura 95":"2,044","Futura 98":2.144,"Futura D":2374,"Yöpesut":50,"95E10_bad":0.50},"brand":"Neste Express","raw":"95 2.044\\n98 2.144\\nD 2.374"}\n```';
+    const parsed = parseVisionPylonResponse(raw);
+    expect(parsed.prices).toEqual({
+      '95E10': 2.044,
+      '98E5': 2.144,
+      diesel: 2.374,
+    });
+    expect(parsed.detectedBrand).toBe('Neste Express');
   });
 });

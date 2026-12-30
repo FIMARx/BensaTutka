@@ -24,6 +24,8 @@ export interface FuelMapProps {
   hoveredStationId?: string | null;
   onSelectStation: (id: string) => void;
   userLocation: { lat: number; lng: number };
+  /** Saved map zoom to restore cleanly on reload (defaults to 11.4). */
+  initialZoom?: number;
   /** False while `userLocation` is only an estimate: then no "you are here" dot. */
   showUserLocation: boolean;
   focusTarget: {
@@ -38,7 +40,7 @@ export interface FuelMapProps {
   mapLayerMode: MapLayerMode;
   onChangeMapLayerMode: (mode: MapLayerMode) => void;
   onRequestGps: () => void;
-  onMapViewportMoved?: (center: { lat: number; lng: number }) => void;
+  onMapViewportMoved?: (view: { lat: number; lng: number; zoom: number }) => void;
   hideSuspiciousPrices?: boolean;
   /** What lies over the map: search, sheet or station panel. Keep it the same object while it is equal. */
   cover: MapCover;

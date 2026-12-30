@@ -84,6 +84,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
   hoveredStationId = null,
   onSelectStation,
   userLocation,
+  initialZoom,
   showUserLocation,
   focusTarget,
   activeRoute,
@@ -226,7 +227,7 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
     const container = containerRef.current;
     if (!container) return;
 
-    const start = memory.current.view ?? { ...userLocation, zoom: 11.4 };
+    const start = memory.current.view ?? { ...userLocation, zoom: initialZoom ?? 11.4 };
     const map = L.map(container, {
       center: [start.lat, start.lng],
       zoom: toRasterZoom(start.zoom),
@@ -250,8 +251,9 @@ export const RasterFallbackMap: React.FC<RasterFallbackMapProps> = ({
       const size = map.getSize();
       const middle = visibleMiddle(latest.current.cover);
       const c = map.containerPointToLatLng([size.x / 2 + middle.x, size.y / 2 + middle.y]);
-      memory.current.view = { lat: c.lat, lng: c.lng, zoom: toVectorZoom(map.getZoom()) };
-      latest.current.onMapViewportMoved?.({ lat: c.lat, lng: c.lng });
+      const z = toVectorZoom(map.getZoom());
+      memory.current.view = { lat: c.lat, lng: c.lng, zoom: z };
+      latest.current.onMapViewportMoved?.({ lat: c.lat, lng: c.lng, zoom: z });
     });
 
     const ro = new ResizeObserver(() => {

@@ -312,16 +312,23 @@ export function App() {
   const [sheetStop, setSheetStop] = useState<SheetStop>(readSheetStop);
   useEffect(() => localStore.write(STORAGE_KEYS.sheet, sheetStop), [sheetStop]);
   const [stationStop, setStationStop] = useState<SheetStop>('half');
-  const savedLocation = useMemo(
-    () =>
-      localStore.read<{ lat: number; lng: number; place?: ResolvedPlace; manual?: boolean } | null>(
-        STORAGE_KEYS.lastLocation,
-        null
-      ),
-    []
-  );
+  const savedLocation = useMemo(() => {
+    const raw = localStore.read<{
+      lat: number;
+      lng: number;
+      zoom?: number;
+      place?: ResolvedPlace;
+      manual?: boolean;
+    } | null>(STORAGE_KEYS.lastLocation, null);
+    if (!raw || !Number.isFinite(raw.lat) || !Number.isFinite(raw.lng)) return null;
+    const validZoom =
+      typeof raw.zoom === 'number' && Number.isFinite(raw.zoom) && raw.zoom >= 4.5 && raw.zoom <= 18
+        ? raw.zoom
+        : undefined;
+    return { ...raw, zoom: validZoom };
+  }, []);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number }>(() =>
-    savedLocation && Number.isFinite(savedLocation.lat) && Number.isFinite(savedLocation.lng)
+    savedLocation
       ? { lat: savedLocation.lat, lng: savedLocation.lng }
       : { lat: FINLAND_HUBS[0].lat, lng: FINLAND_HUBS[0].lng }
   );
@@ -330,6 +337,7 @@ export function App() {
     lng: number;
   } | null>(null);
   const [mapViewCenter, setMapViewCenter] = useState<{ lat: number; lng: number } | null>(null);
+  const mapViewZoomRef = useRef<number>(savedLocation?.zoom ?? 11.4);
   const [hoveredStationId, setHoveredStationId] = useState<string | null>(null);
   const [locationPlace, setLocationPlace] = useState<ResolvedPlace | null>(
     () => savedLocation?.place ?? null
@@ -348,7 +356,7 @@ export function App() {
   } | null>(null);
 
   /** The user chose what the map shows, so a position found later must not pull it away. */
-  const viewTakenRef = useRef(false);
+  const viewTakenRef = useRef(Boolean(savedLocation?.manual));
 
   const activeCar = useMemo(
     () => cars.find((c) => c.id === garage.activeCarId) ?? cars[0],
@@ -1139,11 +1147,18 @@ export function App() {
           setLocationError(null);
           setGpsFix({ lat, lng, at: Date.now(), accuracyM });
           setLocationMode('gps');
+          mapViewZoomRef.current = 12.2;
           useAsOrigin({ lat, lng }, 12.2);
           const place = await reverseGeocodeFinland(lat, lng);
           if (!active) return;
           setLocationPlace(place);
-          localStore.write(STORAGE_KEYS.lastLocation, { lat, lng, place });
+          localStore.write(STORAGE_KEYS.lastLocation, {
+            lat,
+            lng,
+            zoom: 12.2,
+            place,
+            manual: false,
+          });
           if (interactive) {
             say(`Sijainti: ${placeLabel(place, 'fi')}`, `Location: ${placeLabel(place, 'en')}`);
           }
@@ -1158,17 +1173,27 @@ export function App() {
             : reason;
           setLocationError(diagnostic);
 
+          // On silent startup, never let a coarse IP fallback (often the ISP hub in Espoo)
+          // overwrite an existing saved place or pull the map away from what the driver chose.
+          if (!interactive && (savedLocation || viewTakenRef.current)) {
+            setLocationMode((prev) => (prev === 'locating' ? 'approx' : prev));
+            return;
+          }
+
           // Always try to keep a real area estimate instead of stranding the driver in Helsinki
           const approx = await fetchApproximateFinlandLocation();
           if (!active || hasGps) return;
           if (approx) {
             setLocationMode('approx');
             setLocationPlace(approx.place);
+            mapViewZoomRef.current = 11.6;
             useAsOrigin({ lat: approx.lat, lng: approx.lng }, 11.6);
             localStore.write(STORAGE_KEYS.lastLocation, {
               lat: approx.lat,
               lng: approx.lng,
+              zoom: 11.6,
               place: approx.place,
+              manual: false,
             });
           } else {
             setLocationMode((prev) => (prev === 'locating' ? 'fallback' : prev));
@@ -1222,6 +1247,12 @@ export function App() {
       const perm = await queryLocationPermission(navigator.permissions);
       locationPermRef.current = perm;
       if (cancelled) return;
+      // Respect an explicitly chosen town/area (search or manual map pan) on reload:
+      // do not let startup geolocation or a 10s IP fallback jump the map elsewhere.
+      if (savedLocation?.manual) {
+        void ensureLocalStationsNear(savedLocation.lat, savedLocation.lng);
+        return;
+      }
       if (perm === 'granted') {
         locateUser(false, 'granted');
         return;
@@ -1236,10 +1267,13 @@ export function App() {
         setLocationMode('approx');
         setLocationPlace(approx.place);
         setUserLocation({ lat: approx.lat, lng: approx.lng });
+        mapViewZoomRef.current = 11.6;
         localStore.write(STORAGE_KEYS.lastLocation, {
           lat: approx.lat,
           lng: approx.lng,
+          zoom: 11.6,
           place: approx.place,
+          manual: false,
         });
         if (!viewTakenRef.current) {
           setFocusTarget({ lat: approx.lat, lng: approx.lng, zoom: 11.6, ts: Date.now() });
@@ -1275,25 +1309,29 @@ export function App() {
     };
   }, []);
 
-  const handleMapViewportMoved = useCallback((center: { lat: number; lng: number }) => {
-    setMapViewCenter(center);
+  const handleMapViewportMoved = useCallback((view: { lat: number; lng: number; zoom: number }) => {
+    setMapViewCenter({ lat: view.lat, lng: view.lng });
+    mapViewZoomRef.current = view.zoom;
     if (mapPanSaveTimerRef.current !== null) {
       window.clearTimeout(mapPanSaveTimerRef.current);
     }
     mapPanSaveTimerRef.current = window.setTimeout(() => {
-      const prev = localStore.read<{ lat: number; lng: number; place?: ResolvedPlace } | null>(
-        STORAGE_KEYS.lastLocation,
-        null
-      );
-      const keepPlace =
-        prev?.place && haversineKm(prev.lat, prev.lng, center.lat, center.lng) < 4
-          ? prev.place
-          : undefined;
+      const prev = localStore.read<{
+        lat: number;
+        lng: number;
+        zoom?: number;
+        place?: ResolvedPlace;
+        manual?: boolean;
+      } | null>(STORAGE_KEYS.lastLocation, null);
+      const movedKm = prev ? haversineKm(prev.lat, prev.lng, view.lat, view.lng) : 999;
+      const keepPlace = prev?.place && movedKm < 4 ? prev.place : undefined;
+      const isManualMove = Boolean(prev?.manual) || movedKm > 0.35;
       localStore.write(STORAGE_KEYS.lastLocation, {
-        lat: Number(center.lat.toFixed(5)),
-        lng: Number(center.lng.toFixed(5)),
+        lat: Number(view.lat.toFixed(5)),
+        lng: Number(view.lng.toFixed(5)),
+        zoom: Number(view.zoom.toFixed(2)),
         ...(keepPlace ? { place: keepPlace } : {}),
-        manual: true,
+        manual: isManualMove,
       });
     }, 500);
   }, []);
@@ -1303,6 +1341,7 @@ export function App() {
     if (!mapViewCenter) return;
     const seq = ++searchAreaSeqRef.current;
     const center = mapViewCenter;
+    const zoom = Number(mapViewZoomRef.current.toFixed(2));
     viewTakenRef.current = true;
     setSearchAreaOverride(center);
     setUserLocation(center);
@@ -1313,6 +1352,7 @@ export function App() {
     localStore.write(STORAGE_KEYS.lastLocation, {
       lat: Number(center.lat.toFixed(5)),
       lng: Number(center.lng.toFixed(5)),
+      zoom,
       place,
       manual: true,
     });
@@ -1327,6 +1367,7 @@ export function App() {
     setSheetStop((stop) => (stop === 'full' ? 'half' : stop));
     const coords = { lat: place.lat, lng: place.lng };
     const resolved: ResolvedPlace = { label: place.name, city: place.name };
+    mapViewZoomRef.current = 12.2;
     setSearchAreaOverride(coords);
     setUserLocation(coords);
     setLocationPlace(resolved);
@@ -1334,6 +1375,7 @@ export function App() {
     localStore.write(STORAGE_KEYS.lastLocation, {
       lat: place.lat,
       lng: place.lng,
+      zoom: 12.2,
       place: resolved,
       manual: true,
     });
@@ -3751,6 +3793,7 @@ export function App() {
             hoveredStationId={hoveredStationId}
             onSelectStation={handleSelectStation}
             userLocation={userLocation}
+            initialZoom={savedLocation?.zoom}
             showUserLocation={locationMode === 'gps'}
             focusTarget={focusTarget}
             activeRoute={activeRoute}
