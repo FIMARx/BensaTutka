@@ -472,6 +472,26 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                     <span className="truncate">{compactDiscountLabels(loyalty.labels, lang)}</span>
                   </span>
                 )}
+
+                {item.fuelType === 'EV' && item.evStartFeeEur && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[var(--signal-warn-bg)] border border-[var(--signal-warn-border)] text-[12px] font-semibold text-[var(--signal-warn)]">
+                    {lang === 'fi'
+                      ? `Aloitusmaksu ${formatEur(item.evStartFeeEur, lang)}`
+                      : `Start fee ${formatEur(item.evStartFeeEur, lang)}`}
+                  </span>
+                )}
+
+                {item.fuelType === 'EV' && item.evTimeFeeEurMin && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[12px] font-semibold text-[var(--text-secondary)]">
+                    {item.evTimeFreeMin
+                      ? lang === 'fi'
+                        ? `Aikamaksu ${formatDecimal(item.evTimeFeeEurMin, 2, lang)} €/min (${item.evTimeFreeMin} min jälk.)`
+                        : `Overtime €${formatDecimal(item.evTimeFeeEurMin, 2, lang)}/min (after ${item.evTimeFreeMin}m)`
+                      : lang === 'fi'
+                      ? `Aikamaksu ${formatDecimal(item.evTimeFeeEurMin, 2, lang)} €/min`
+                      : `Time fee €${formatDecimal(item.evTimeFeeEurMin, 2, lang)}/min`}
+                  </span>
+                )}
               </div>
 
               {isTroll && (
@@ -780,14 +800,61 @@ export const StationDetailPanel: React.FC<StationDetailPanelProps> = ({
                 <dt className="text-[var(--text-secondary)] min-w-0">
                   {item.fuelType === 'EV'
                     ? lang === 'fi'
-                      ? `Lataus (${car.typicalFillLiters} kWh × ${formatPriceNum(item.effectivePrice, lang)} €)`
-                      : `Charging (${car.typicalFillLiters} kWh × ${formatPriceNum(item.effectivePrice, lang)} €)`
+                      ? `Lataus (${car.typicalFillLiters} kWh × ${formatPriceNum(item.effectivePrice, lang)} €${
+                          item.evChargeMinutes ? ` · ~${item.evChargeMinutes} min` : ''
+                        })`
+                      : `Charging (${car.typicalFillLiters} kWh × ${formatPriceNum(item.effectivePrice, lang)} €${
+                          item.evChargeMinutes ? ` · ~${item.evChargeMinutes} min` : ''
+                        })`
                     : t.fuelCostRow(car.typicalFillLiters, formatPriceNum(item.effectivePrice, lang))}
                 </dt>
                 <dd className="font-telemetry font-semibold shrink-0 whitespace-nowrap">
-                  {formatEur(item.fillCostEur, lang)}
+                  {formatEur(
+                    item.fuelType === 'EV' && item.evExtraFeesEur
+                      ? Number((item.effectivePrice * car.typicalFillLiters).toFixed(2))
+                      : item.fillCostEur,
+                    lang
+                  )}
                 </dd>
               </div>
+              {item.fuelType === 'EV' && item.evStartFeeEur && (
+                <div className="flex justify-between gap-2 py-0.5">
+                  <dt className="text-[var(--text-secondary)] min-w-0">
+                    {lang === 'fi' ? 'Aloitusmaksu' : 'Start fee'}
+                  </dt>
+                  <dd className="font-telemetry font-semibold text-[var(--signal-warn)] shrink-0 whitespace-nowrap">
+                    +{formatEur(item.evStartFeeEur, lang)}
+                  </dd>
+                </div>
+              )}
+              {item.fuelType === 'EV' && item.evTimeFeeCostEur && item.evTimeFeeEurMin ? (
+                <div className="flex justify-between gap-2 py-0.5">
+                  <dt className="text-[var(--text-secondary)] min-w-0">
+                    {item.evTimeFreeMin
+                      ? lang === 'fi'
+                        ? `Aikamaksu (${formatDecimal(item.evTimeFeeEurMin, 2, lang)} €/min, ${item.evTimeFreeMin} min jälk.)`
+                        : `Time fee (€${formatDecimal(item.evTimeFeeEurMin, 2, lang)}/min after ${item.evTimeFreeMin}m)`
+                      : lang === 'fi'
+                      ? `Aikamaksu (~${item.evChargeMinutes ?? 0} min × ${formatDecimal(item.evTimeFeeEurMin, 2, lang)} €/min)`
+                      : `Time fee (~${item.evChargeMinutes ?? 0}m × €${formatDecimal(item.evTimeFeeEurMin, 2, lang)}/min)`}
+                  </dt>
+                  <dd className="font-telemetry font-semibold text-[var(--signal-warn)] shrink-0 whitespace-nowrap">
+                    +{formatEur(item.evTimeFeeCostEur, lang)}
+                  </dd>
+                </div>
+              ) : null}
+              {item.fuelType === 'EV' && item.evTimeFeeEurMin && !item.evTimeFeeCostEur && item.evTimeFreeMin ? (
+                <div className="flex justify-between gap-2 py-0.5 text-[12px] text-[var(--text-muted)]">
+                  <dt className="min-w-0">
+                    {lang === 'fi'
+                      ? `Aikamaksu vasta ${item.evTimeFreeMin} min jälkeen (${formatDecimal(item.evTimeFeeEurMin, 2, lang)} €/min)`
+                      : `Overtime fee only after ${item.evTimeFreeMin} min (€${formatDecimal(item.evTimeFeeEurMin, 2, lang)}/min)`}
+                  </dt>
+                  <dd className="font-telemetry shrink-0 whitespace-nowrap">
+                    {formatEur(0, lang)}
+                  </dd>
+                </div>
+              ) : null}
               <div className="flex justify-between gap-2 py-0.5">
                 <dt className="text-[var(--text-secondary)] min-w-0">
                   {item.fuelType === 'EV'

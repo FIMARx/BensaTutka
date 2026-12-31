@@ -149,6 +149,13 @@ export interface Station {
   evOperator?: string;
   evDcPriceEur?: number;
   evAcPriceEur?: number;
+  evDcStartFeeEur?: number;
+  evDcTimeFeeEurMin?: number;
+  evDcTimeFreeMin?: number;
+  evAcStartFeeEur?: number;
+  evAcTimeFeeEurMin?: number;
+  evAcTimeFreeMin?: number;
+  evActiveMode?: EvChargeType;
   evSyncedAt?: string;
   isEvFeed?: boolean;
 }
@@ -182,6 +189,11 @@ export interface LoyaltyWallet {
   seoCentsPerLiter: number;
   includeCashbackAndPoints: boolean;
   annualKm: number;
+  /** Optional EV charging campaign / promo discount (e.g. Lidl Plus -30% coupon, Ionity Passport). */
+  evPromoEnabled?: boolean;
+  evPromoOperator?: string;
+  evPromoDiscountPercent?: number;
+  evPromoLabel?: string;
 }
 
 export interface AlertSettings {
@@ -236,6 +248,14 @@ export interface EvaluatedStation {
   detourFuelCostEur: number;
   detourTimeCostEur: number;
   trueTotalCostEur: number;
+  /** EV charging power & fee breakdown for the active charging mode (DC or AC). */
+  evPowerKw?: number;
+  evChargeMinutes?: number;
+  evStartFeeEur?: number;
+  evTimeFeeEurMin?: number;
+  evTimeFreeMin?: number;
+  evTimeFeeCostEur?: number;
+  evExtraFeesEur?: number;
   netSavingsVsLocalMedianEur: number;
   netSavingsVsNearestEur: number;
   isDetourTrap: boolean;

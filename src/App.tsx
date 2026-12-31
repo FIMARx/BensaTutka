@@ -130,8 +130,6 @@ import { NOT_COVERED, type MapCover } from './engine/mapCover';
 import { sheetHeights, type SheetStop } from './engine/sheetSnap';
 import {
   fetchApproximateFinlandLocation,
-  fetchOsmStationsNear,
-  fetchRoadRoute,
   placeLabel,
   reverseGeocodeFinland,
   type ResolvedPlace,
@@ -1112,6 +1110,7 @@ export function App() {
       ).length;
       if (nearbyCount >= 3) return;
       try {
+        const { fetchOsmStationsNear } = await import('./services/routeAndOsm');
         addOsmStations(await fetchOsmStationsNear(lat, lng, 15_000));
       } catch {
         // Silent background enrichment
@@ -1488,6 +1487,7 @@ export function App() {
       viewTakenRef.current = true;
       const request = ++routeRequest.current;
       setIsLoadingRoute(true);
+      const { fetchRoadRoute } = await import('./services/routeAndOsm');
       const route = await fetchRoadRoute(from, to, maxDetourKm);
       // Only the route that was asked for last counts
       if (request !== routeRequest.current) return;
@@ -1528,6 +1528,7 @@ export function App() {
   const handleSyncOsmArea = async (lat: number, lng: number) => {
     setIsSyncingOsm(true);
     try {
+      const { fetchOsmStationsNear } = await import('./services/routeAndOsm');
       const found = await fetchOsmStationsNear(lat, lng, 14_000);
       const known = [...((await stationList.load()) ?? NO_STATIONS), ...extraOsmStations];
       const added = found.filter((osm) => !known.some((s) => isSameStation(s, osm)));

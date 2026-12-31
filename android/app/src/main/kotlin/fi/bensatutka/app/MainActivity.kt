@@ -2,12 +2,15 @@ package fi.bensatutka.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import android.view.View
 import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -25,6 +28,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 class MainActivity : AppCompatActivity() {
@@ -101,6 +106,16 @@ class MainActivity : AppCompatActivity() {
       }
     }
 
+  private val speechRecognizerLauncher =
+    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      if (result.resultCode == Activity.RESULT_OK) {
+        val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
+        deliverAndroidVoiceResult(matches)
+      } else {
+        deliverAndroidVoiceError("cancelled")
+      }
+    }
+
   @SuppressLint("SetJavaScriptEnabled")
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -133,6 +148,8 @@ class MainActivity : AppCompatActivity() {
       allowContentAccess = true
       userAgentString = "$userAgentString BensaTutkaAndroid/1.0"
     }
+
+    webView.addJavascriptInterface(AndroidVoiceBridge(), "BensaTutkaAndroidVoice")
 
     webView.webViewClient = object : WebViewClient() {
       override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -324,6 +341,62 @@ class MainActivity : AppCompatActivity() {
 
   private fun isTrustedOrigin(origin: String): Boolean =
     origin.startsWith("https://bensatutka.fi") || origin.startsWith("https://www.bensatutka.fi")
+
+  private fun hasNativeSpeechRecognizer(): Boolean {
+    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+    return intent.resolveActivity(packageManager) != null
+  }
+
+  private fun deliverAndroidVoiceResult(matches: List<String>) {
+    runOnUiThread {
+      if (!isTrustedOrigin(webView.url.orEmpty())) return@runOnUiThread
+      val json = JSONArray(matches).toString()
+      webView.evaluateJavascript("window.__btAndroidVoiceResult && window.__btAndroidVoiceResult($json);", null)
+    }
+  }
+
+  private fun deliverAndroidVoiceError(code: String) {
+    runOnUiThread {
+      if (!isTrustedOrigin(webView.url.orEmpty())) return@runOnUiThread
+      val quoted = JSONObject.quote(code)
+      webView.evaluateJavascript("window.__btAndroidVoiceError && window.__btAndroidVoiceError($quoted);", null)
+    }
+  }
+
+  private inner class AndroidVoiceBridge {
+    @JavascriptInterface
+    fun isAvailable(): Boolean = hasNativeSpeechRecognizer()
+
+    @JavascriptInterface
+    fun startListening(langTag: String?) {
+      runOnUiThread {
+        if (!isTrustedOrigin(webView.url.orEmpty())) return@runOnUiThread
+        val safeLang = if (langTag == "en-US") "en-US" else "fi-FI"
+        val prompt = if (safeLang == "fi-FI") {
+          "Sano polttoaine ja hinta (esim. diesel 2 euroa 15 senttiä)"
+        } else {
+          "Say fuel and price (e.g. diesel 2.15 or 95 1.899)"
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+          putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+          putExtra(RecognizerIntent.EXTRA_LANGUAGE, safeLang)
+          putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, safeLang)
+          putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+          putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+        }
+        runCatching {
+          speechRecognizerLauncher.launch(intent)
+        }.onFailure {
+          deliverAndroidVoiceError("not-allowed")
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun stopListening() {
+      // RecognizerIntent finishes automatically when the driver pauses or dismisses the system sheet.
+    }
+  }
 
   private fun resolveStartUrl(intent: Intent?): String {
     val deepUrl = intent?.getStringExtra(EXTRA_URL)

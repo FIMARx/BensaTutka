@@ -53,6 +53,10 @@ export const DEFAULT_LOYALTY_WALLET: LoyaltyWallet = {
   seoCentsPerLiter: 1.5,
   includeCashbackAndPoints: true,
   annualKm: 18_000,
+  evPromoEnabled: false,
+  evPromoOperator: 'Lidl',
+  evPromoDiscountPercent: 30,
+  evPromoLabel: 'Lidl Plus',
 };
 
 export const DEFAULT_ALERT_SETTINGS: AlertSettings = {

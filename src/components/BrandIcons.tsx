@@ -9,209 +9,85 @@ export interface StationLogoSpec {
   pinFullBleed?: boolean;
 }
 
+const mkLogo = (
+  file: string,
+  alt: string,
+  padClass = 'p-0.5',
+  bg = '#FFFFFF',
+  pinFullBleed?: boolean
+): StationLogoSpec => ({
+  src: `/logos/${file}`,
+  alt,
+  padClass,
+  bg,
+  ...(pinFullBleed ? { pinFullBleed: true } : {}),
+});
+
 export const BRAND_LOGO_MAP: Record<StationBrand, StationLogoSpec> = {
-  St1: { src: '/logos/st1.svg', alt: 'St1', padClass: 'p-1', bg: '#FFFFFF' },
-  Neste: { src: '/logos/neste.svg', alt: 'Neste', padClass: 'px-1.5 py-1', bg: '#FFFFFF' },
-  'Neste Express': { src: '/logos/neste.svg', alt: 'Neste Express', padClass: 'px-1.5 py-1', bg: '#FFFFFF' },
-  ABC: { src: '/logos/abc.svg', alt: 'ABC', padClass: 'p-0.5', bg: '#FFFFFF' },
-  SEO: { src: '/logos/seo.png', alt: 'SEO', padClass: 'px-1.5 py-1', bg: '#FFFFFF' },
+  St1: mkLogo('st1.svg', 'St1', 'p-1'),
+  Neste: mkLogo('neste.svg', 'Neste', 'px-1.5 py-1'),
+  'Neste Express': mkLogo('neste.svg', 'Neste Express', 'px-1.5 py-1'),
+  ABC: mkLogo('abc.svg', 'ABC'),
+  SEO: mkLogo('seo.png', 'SEO', 'px-1.5 py-1'),
   Other: { src: '', alt: 'Other', padClass: 'p-0.5', bg: '#272C36' },
 };
 
-const NAMED_CHAIN_LOGOS: Array<{ match: RegExp; logo: StationLogoSpec }> = [
-  {
-    match: /\bokq8\b/i,
-    logo: { src: '/logos/okq8.svg', alt: 'OKQ8', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bpreem\b/i,
-    logo: { src: '/logos/preem.svg', alt: 'Preem', padClass: 'p-0', bg: '#FFAC3A', pinFullBleed: true },
-  },
-  {
-    match: /\bingo\b/i,
-    logo: { src: '/logos/ingo.svg', alt: 'INGO', padClass: 'p-0', bg: '#FF7000', pinFullBleed: true },
-  },
-  {
-    match: /\bcircle\s*k\b/i,
-    logo: { src: '/logos/circlek.svg', alt: 'Circle K', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bgasum\b/i,
-    logo: { src: '/logos/gasum.png', alt: 'Gasum', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bgulf\b/i,
-    logo: { src: '/logos/gulf.svg', alt: 'Gulf', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bbig(?:\b|-)/i,
-    logo: { src: '/logos/big-biokaasu.png', alt: 'BIG Biokaasu', padClass: 'p-0.5', bg: '#12161E' },
-  },
-  {
-    match: /kärkkäinen|karkkainen/i,
-    logo: { src: '/logos/karkkainen.svg', alt: 'Kärkkäinen', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\britoil\b/i,
-    logo: { src: '/logos/ritoil.svg', alt: 'Ritoil', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bese\b/i,
-    logo: { src: '/logos/ese.png', alt: 'ESE', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\btarmo\b/i,
-    logo: { src: '/logos/tarmo.png', alt: 'Tarmo', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bgt\b/i,
-    logo: { src: '/logos/gt.svg', alt: 'GT', padClass: 'p-0', bg: '#E6007E', pinFullBleed: true },
-  },
-  {
-    match: /\bysi5\b/i,
-    logo: { src: '/logos/ysi5.svg', alt: 'Ysi5', padClass: 'p-0', bg: '#112240', pinFullBleed: true },
-  },
-  {
-    match: /\bunion\b/i,
-    logo: { src: '/logos/union.svg', alt: 'Union', padClass: 'p-0', bg: '#003580', pinFullBleed: true },
-  },
-  {
-    match: /\bk-(?:market|kauppa|mäkeläisen|makelaisen)/i,
-    logo: { src: '/logos/k-market.svg', alt: 'K-Market', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bm\s*plus\b/i,
-    logo: { src: '/logos/mplus.png', alt: 'M Plus', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bcefmof\b/i,
-    logo: { src: '/logos/cefmof.png', alt: 'Cefmof Hydrogen', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bsnellman\b/i,
-    logo: { src: '/logos/snellman.png', alt: 'Snellman', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bmustankorkea\b/i,
-    logo: { src: '/logos/mustankorkea.svg', alt: 'Mustankorkea', padClass: 'p-0.5', bg: '#181C24' },
-  },
-  {
-    match: /lempäälän\s*lämpö|lempaalan\s*lampo/i,
-    logo: { src: '/logos/lempaalanlampo.svg', alt: 'Lempäälän Lämpö', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bmetener\b/i,
-    logo: { src: '/logos/metener.svg', alt: 'Metener', padClass: 'px-1 py-0.5', bg: '#0E5A36' },
-  },
-  {
-    match: /\bwega\b/i,
-    logo: { src: '/logos/wega.svg', alt: 'Wega Fuels', padClass: 'px-1 py-0.5', bg: '#102438' },
-  },
-  {
-    match: /\bdemeca\b/i,
-    logo: { src: '/logos/demeca.png', alt: 'Demeca', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bjep(?:uan|po)\b/i,
-    logo: { src: '/logos/jeppobiogas.png', alt: 'Jeppo Biogas', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /ruskon\s*biokaasu/i,
-    logo: { src: '/logos/kiertokaari.png', alt: 'Kiertokaari', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /auran\s*keidas/i,
-    logo: { src: '/logos/aurankeidas.png', alt: 'Auran Keidas', padClass: 'px-1 py-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /onnenliekki/i,
-    logo: { src: '/logos/tuuri.png', alt: 'Onnenliekki Tuuri', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /suomutuntur/i,
-    logo: { src: '/logos/suomu.png', alt: 'Suomutunturi', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /martinselko/i,
-    logo: { src: '/logos/martinselkonen.png', alt: 'Martinselkonen', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /napapiirin\s*järvilomat|napapiirin\s*jarvilomat/i,
-    logo: { src: '/logos/napapiirin.png', alt: 'Napapiirin Järvilomat', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
+const NAMED_CHAIN_LOGOS: Array<[RegExp, StationLogoSpec]> = [
+  [/\bokq8\b/i, mkLogo('okq8.svg', 'OKQ8', 'px-1 py-0.5')],
+  [/\bpreem\b/i, mkLogo('preem.svg', 'Preem', 'p-0', '#FFAC3A', true)],
+  [/\bingo\b/i, mkLogo('ingo.svg', 'INGO', 'p-0', '#FF7000', true)],
+  [/\bcircle\s*k\b/i, mkLogo('circlek.svg', 'Circle K')],
+  [/\bgasum\b/i, mkLogo('gasum.png', 'Gasum', 'px-1 py-0.5')],
+  [/\bgulf\b/i, mkLogo('gulf.svg', 'Gulf')],
+  [/\bbig(?:\b|-)/i, mkLogo('big-biokaasu.png', 'BIG Biokaasu', 'p-0.5', '#12161E')],
+  [/kärkkäinen|karkkainen/i, mkLogo('karkkainen.svg', 'Kärkkäinen')],
+  [/\britoil\b/i, mkLogo('ritoil.svg', 'Ritoil')],
+  [/\bese\b/i, mkLogo('ese.png', 'ESE', 'px-1 py-0.5')],
+  [/\btarmo\b/i, mkLogo('tarmo.png', 'Tarmo')],
+  [/\bgt\b/i, mkLogo('gt.svg', 'GT', 'p-0', '#E6007E', true)],
+  [/\bysi5\b/i, mkLogo('ysi5.svg', 'Ysi5', 'p-0', '#112240', true)],
+  [/\bunion\b/i, mkLogo('union.svg', 'Union', 'p-0', '#003580', true)],
+  [/\bk-(?:market|kauppa|mäkeläisen|makelaisen)/i, mkLogo('k-market.svg', 'K-Market', 'px-1 py-0.5')],
+  [/\bm\s*plus\b/i, mkLogo('mplus.png', 'M Plus', 'px-1 py-0.5')],
+  [/\bcefmof\b/i, mkLogo('cefmof.png', 'Cefmof Hydrogen')],
+  [/\bsnellman\b/i, mkLogo('snellman.png', 'Snellman')],
+  [/\bmustankorkea\b/i, mkLogo('mustankorkea.svg', 'Mustankorkea', 'p-0.5', '#181C24')],
+  [/lempäälän\s*lämpö|lempaalan\s*lampo/i, mkLogo('lempaalanlampo.svg', 'Lempäälän Lämpö', 'px-1 py-0.5')],
+  [/\bmetener\b/i, mkLogo('metener.svg', 'Metener', 'px-1 py-0.5', '#0E5A36')],
+  [/\bwega\b/i, mkLogo('wega.svg', 'Wega Fuels', 'px-1 py-0.5', '#102438')],
+  [/\bdemeca\b/i, mkLogo('demeca.png', 'Demeca', 'px-1 py-0.5')],
+  [/\bjep(?:uan|po)\b/i, mkLogo('jeppobiogas.png', 'Jeppo Biogas', 'px-1 py-0.5')],
+  [/ruskon\s*biokaasu/i, mkLogo('kiertokaari.png', 'Kiertokaari')],
+  [/auran\s*keidas/i, mkLogo('aurankeidas.png', 'Auran Keidas', 'px-1 py-0.5')],
+  [/onnenliekki/i, mkLogo('tuuri.png', 'Onnenliekki Tuuri')],
+  [/suomutuntur/i, mkLogo('suomu.png', 'Suomutunturi')],
+  [/martinselko/i, mkLogo('martinselkonen.png', 'Martinselkonen')],
+  [/napapiirin\s*järvilomat|napapiirin\s*jarvilomat/i, mkLogo('napapiirin.png', 'Napapiirin Järvilomat')],
   // EV fast-charging networks (Finland)
-  {
-    match: /\blidl\b/i,
-    logo: { src: '/logos/lidl.svg', alt: 'Lidl', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bk-lataus\b|\bk auto\b/i,
-    logo: { src: '/logos/klataus.png', alt: 'K-Lataus', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\btesla\b/i,
-    logo: { src: '/logos/tesla.png', alt: 'Tesla', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\brecharge\b/i,
-    logo: { src: '/logos/recharge.webp', alt: 'Recharge', padClass: 'p-0', bg: '#EB690B', pinFullBleed: true },
-  },
-  {
-    match: /\bionity\b/i,
-    logo: { src: '/logos/ionity.png', alt: 'IONITY', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bvirta\b/i,
-    logo: { src: '/logos/virta.png', alt: 'Virta', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bhelen\b/i,
-    logo: { src: '/logos/helen.png', alt: 'Helen', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bplugit\b/i,
-    logo: { src: '/logos/plugit.ico', alt: 'Plugit', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\beparking\b/i,
-    logo: { src: '/logos/eparking.webp', alt: 'eParking', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bwolttinen\b/i,
-    logo: { src: '/logos/wolttinen.png', alt: 'Wolttinen', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bwattery\b/i,
-    logo: { src: '/logos/wattery.png', alt: 'Wattery', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\baimo\b/i,
-    logo: { src: '/logos/aimo.png', alt: 'Aimo Charge', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\ballego\b/i,
-    logo: { src: '/logos/allego.png', alt: 'Allego', padClass: 'p-0', bg: '#BCE27F', pinFullBleed: true },
-  },
-  {
-    match: /\bevenli\b/i,
-    logo: { src: '/logos/evenli.jpg', alt: 'Evenli', padClass: 'p-0.5', bg: '#FFFFFF' },
-  },
-  {
-    match: /\bfutura\b/i,
-    logo: BRAND_LOGO_MAP.Neste,
-  },
-  {
-    match: /^st\s*1\b|^st$/i,
-    logo: BRAND_LOGO_MAP.St1,
-  },
+  [/\blidl\b/i, mkLogo('lidl.svg', 'Lidl')],
+  [/\bk-lataus\b|\bk auto\b/i, mkLogo('klataus.png', 'K-Lataus')],
+  [/\btesla\b/i, mkLogo('tesla.png', 'Tesla')],
+  [/\brecharge\b/i, mkLogo('recharge.webp', 'Recharge', 'p-0', '#EB690B', true)],
+  [/\bionity\b/i, mkLogo('ionity.png', 'IONITY')],
+  [/\bvirta\b/i, mkLogo('virta.png', 'Virta')],
+  [/\bhelen\b/i, mkLogo('helen.png', 'Helen')],
+  [/\bplugit\b/i, mkLogo('plugit.ico', 'Plugit')],
+  [/\beparking\b/i, mkLogo('eparking.webp', 'eParking')],
+  [/\bwolttinen\b/i, mkLogo('wolttinen.png', 'Wolttinen')],
+  [/\bwattery\b/i, mkLogo('wattery.png', 'Wattery')],
+  [/\baimo\b/i, mkLogo('aimo.png', 'Aimo Charge')],
+  [/\ballego\b/i, mkLogo('allego.png', 'Allego', 'p-0', '#BCE27F', true)],
+  [/\bevenli\b/i, mkLogo('evenli.jpg', 'Evenli')],
+  [/\bfutura\b/i, BRAND_LOGO_MAP.Neste],
+  [/^st\s*1\b|^st$/i, BRAND_LOGO_MAP.St1],
 ];
 
 /** Resolves the real official brand logo for any station, including Swedish & Finnish chains under brand='Other'. */
 export function getStationLogo(brand: StationBrand, stationName?: string): StationLogoSpec {
   if (brand !== 'Other') return BRAND_LOGO_MAP[brand];
   if (stationName) {
-    for (const entry of NAMED_CHAIN_LOGOS) {
-      if (entry.match.test(stationName)) return entry.logo;
+    for (const [match, logo] of NAMED_CHAIN_LOGOS) {
+      if (match.test(stationName)) return logo;
     }
   }
   return BRAND_LOGO_MAP.Other;

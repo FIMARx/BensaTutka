@@ -1,4 +1,5 @@
 import { haversineKm } from '../engine/fuelMath';
+import { formatDecimal, formatEur, type Language } from '../i18n/translations';
 import type { Station, StationBrand, StationPerk } from '../types/fuel';
 
 /**
@@ -119,12 +120,31 @@ export function getPlainLoyaltyName(labels: string[]): string {
   const names = labels.map((l) => {
     if (l.startsWith('S-Bonus')) return 'S-Bonus';
     if (l.startsWith('St1 Way')) return 'St1 Way';
-    if (l.startsWith('Neste App')) return 'Neste';
+    if (l.startsWith('Neste App') || l.startsWith('Neste-sovellus')) return 'Neste';
     if (l.startsWith('K-Plussa')) return 'Plussa';
     if (l.startsWith('SEO')) return 'SEO';
-    return l.split(' ')[0];
+    return l.replace(/\s+-.*$/, '').trim() || l.split(' ')[0];
   });
   return names.join(' + ');
+}
+
+/** Short EV start/time fee summary for cards and hero rows (empty string when none). */
+export function formatEvFeeSummary(
+  item: { evStartFeeEur?: number; evTimeFeeEurMin?: number; evTimeFreeMin?: number },
+  lang: Language
+): string {
+  const fi = lang === 'fi';
+  const parts: string[] = [];
+  if (item.evStartFeeEur) {
+    parts.push(`${fi ? 'aloitus' : 'start'} ${formatEur(item.evStartFeeEur, lang)}`);
+  }
+  if (item.evTimeFeeEurMin) {
+    const rate = fi
+      ? `${formatDecimal(item.evTimeFeeEurMin, 2, lang)} €/min`
+      : `€${formatDecimal(item.evTimeFeeEurMin, 2, lang)}/min`;
+    parts.push(item.evTimeFreeMin ? `${rate} >${item.evTimeFreeMin}${fi ? ' min' : 'm'}` : rate);
+  }
+  return parts.join(' · ');
 }
 
 /**

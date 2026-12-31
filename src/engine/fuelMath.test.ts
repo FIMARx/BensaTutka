@@ -538,4 +538,78 @@ describe('EV fast-charging evaluation (Digitraffic AFIR feed)', () => {
     });
     expect(lpoStations.length).toBeGreaterThan(400);
   });
+
+  it('includes EV start/time fees in true session cost and applies EV promo codes per operator', () => {
+    const evCar = {
+      ...DEFAULT_CARS[0],
+      fuelType: 'EV' as const,
+      evChargeType: 'DC' as const,
+      consumptionPer100km: 18,
+      tankLiters: 75,
+      typicalFillLiters: 40,
+    };
+
+    const lidlHub: Station = {
+      ...evCharger('ev-lidl', 2, 0.30, 'Other'),
+      name: 'Lidl Kamppi',
+      evOperator: 'Lidl',
+      evMaxKw: 60,
+    };
+    const feeHub: Station = {
+      ...evCharger('ev-fee', 2, 0.25, 'Other'),
+      name: 'eParking City',
+      evOperator: 'eParking',
+      evMaxKw: 50,
+      evDcStartFeeEur: 1.5,
+      evDcTimeFeeEurMin: 0.08,
+      evDcTimeFreeMin: 0,
+    };
+    const overtimeOnlyHub: Station = {
+      ...evCharger('ev-neste-dc', 2, 0.29, 'Neste'),
+      name: 'Neste Lataus',
+      evOperator: 'Neste Lataus',
+      evMaxKw: 200,
+      evDcTimeFeeEurMin: 0.2,
+      evDcTimeFreeMin: 45,
+    };
+
+    // 1. Without promo: overtimeOnlyHub (~18 min DC < 45 min grace => 0 € extra fee) beats feeHub (1.50 € start + ~67 min * 0.08 €)!
+    const noPromo = evaluateStations({
+      stations: [lidlHub, feeHub, overtimeOnlyHub],
+      fuelType: 'EV',
+      car: evCar,
+      wallet: DEFAULT_LOYALTY_WALLET,
+      userLocation: HELSINKI,
+    });
+    const feeEval = noPromo.find((e) => e.station.id === 'ev-fee')!;
+    const nesteEval = noPromo.find((e) => e.station.id === 'ev-neste-dc')!;
+    expect(feeEval.evStartFeeEur).toBe(1.5);
+    expect(feeEval.evTimeFeeCostEur).toBeGreaterThan(0);
+    expect(feeEval.fillCostEur).toBeGreaterThan(0.25 * 40 + 1.5);
+    expect(nesteEval.evPowerKw).toBe(200);
+    expect(nesteEval.evTimeFeeCostEur).toBeUndefined();
+    expect(nesteEval.fillCostEur).toBeCloseTo(0.29 * 40, 2);
+    expect(noPromo[0].station.id).toBe('ev-neste-dc');
+
+    // 2. With Lidl Plus -30% promo enabled: Lidl drops from 0.30 -> 0.21 €/kWh and wins #1 without affecting Neste
+    const withLidlPromo = evaluateStations({
+      stations: [lidlHub, feeHub, overtimeOnlyHub],
+      fuelType: 'EV',
+      car: evCar,
+      wallet: {
+        ...DEFAULT_LOYALTY_WALLET,
+        evPromoEnabled: true,
+        evPromoOperator: 'Lidl',
+        evPromoDiscountPercent: 30,
+        evPromoLabel: 'Lidl Plus',
+      },
+      userLocation: HELSINKI,
+    });
+    const lidlEval = withLidlPromo.find((e) => e.station.id === 'ev-lidl')!;
+    const nestePromoEval = withLidlPromo.find((e) => e.station.id === 'ev-neste-dc')!;
+    expect(lidlEval.effectivePrice).toBeCloseTo(0.21, 3);
+    expect(lidlEval.loyalty.labels[0]).toContain('Lidl Plus -30%');
+    expect(nestePromoEval.loyalty.totalDiscountEurPerLiter).toBe(0);
+    expect(withLidlPromo[0].station.id).toBe('ev-lidl');
+  });
 });

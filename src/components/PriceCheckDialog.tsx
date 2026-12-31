@@ -28,6 +28,8 @@ import { evaluateInlinePrice, validateInlinePrice } from '../engine/pylonInput';
 import type { OcrProgressUpdate } from '../engine/pylonOcr';
 import { getCleanStationTitle } from '../engine/stationDisplay';
 import {
+  collectSpeechCandidates,
+  getAndroidVoiceBridge,
   getSpeechRecognitionCtor,
   isVoiceRecognitionSupported,
   parseVoicePricesBest,
@@ -187,6 +189,9 @@ const PriceCheckFlow: React.FC<
   const voiceSupported = useMemo(() => isVoiceRecognitionSupported(), []);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const voiceTimerRef = useRef<number | null>(null);
+  const voiceBaseChangesRef = useRef<Partial<Record<FuelType, number>>>({});
+  const voiceBaseDraftsRef = useRef<Partial<Record<FuelType, string>>>({});
+  const androidVoiceActiveRef = useRef(false);
 
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -206,6 +211,13 @@ const PriceCheckFlow: React.FC<
   useEffect(() => {
     return () => {
       clearVoiceTimer();
+      androidVoiceActiveRef.current = false;
+      const w = window as unknown as {
+        __btAndroidVoiceResult?: (alts: string[]) => void;
+        __btAndroidVoiceError?: (code: string) => void;
+      };
+      delete w.__btAndroidVoiceResult;
+      delete w.__btAndroidVoiceError;
       try {
         recognitionRef.current?.abort();
       } catch {
@@ -539,10 +551,124 @@ const PriceCheckFlow: React.FC<
     setChangedHighlight([]);
   };
 
+  const applyParsedVoiceCandidates = (
+    candidates: ReadonlyArray<string>,
+    fallbackTranscript: string
+  ): boolean => {
+    const parsed = parseVoicePricesBest(candidates, activeStepFuel);
+    setVoiceTranscript(parsed.chosenTranscript || fallbackTranscript);
+
+    if (parsed.matchedFuels.length === 0) return false;
+
+    const baseChanges = voiceBaseChangesRef.current;
+    const baseDrafts = voiceBaseDraftsRef.current;
+    setVoiceMatched(true);
+    setChanges({ ...baseChanges, ...parsed.prices });
+    const nextDrafts: Partial<Record<FuelType, string>> = { ...baseDrafts };
+    for (const f of parsed.matchedFuels) {
+      if (parsed.prices[f] !== undefined) {
+        nextDrafts[f] = formatPriceNum(parsed.prices[f]!, lang);
+      }
+    }
+    setDrafts(nextDrafts);
+    setProblems({});
+    if (parsed.prices.RE85 !== undefined) setShowRe85(true);
+    if (parsed.prices.HVO !== undefined) setShowHvo(true);
+    if (parsed.prices.LPO !== undefined) setShowLpo(true);
+    if (parsed.prices.EV !== undefined) setShowEv(true);
+    if (parsed.matchedFuels.some((f) => f !== 'EV')) setShowFuelGradesInEv(true);
+    const summary = parsed.matchedFuels
+      .map((f) => `${fuelShortLabel(f, lang)} ${formatPriceNum(parsed.prices[f]!, lang)} €`)
+      .join(', ');
+    setVoiceFeedback(fi ? `Täytetty: ${summary}` : `Filled: ${summary}`);
+    return true;
+  };
+
+  const describeVoiceError = (code?: string): string => {
+    if (code === 'not-allowed' || code === 'service-not-allowed') {
+      return fi
+        ? 'Mikrofonin käyttö estettiin. Salli mikrofoni selaimen tai puhelimen asetuksista.'
+        : 'Microphone access was blocked. Allow the microphone in browser or phone settings.';
+    }
+    if (code === 'no-speech') {
+      return fi
+        ? 'Puhetta ei kuulunut. Napauta uudelleen ja puhu selkeästi.'
+        : 'No speech detected. Tap again and speak clearly.';
+    }
+    if (code === 'network') {
+      return fi
+        ? 'Puheentunnistus vaatii verkkoyhteyden tai selain esti palvelun.'
+        : 'Voice recognition needs a connection, or this browser blocked the speech service.';
+    }
+    return evOnlyView
+      ? fi
+        ? 'Puhetta ei tunnistettu. Sano esim. ”sähkö 0,35” tai ”lataus 35 senttiä”.'
+        : 'Could not recognize speech. Try saying e.g. “EV 0.35”.'
+      : fi
+      ? 'Puhetta ei tunnistettu. Sano esim. ”diesel 2 euroa 15 senttiä” tai ”ysiviis 1,899”.'
+      : 'Could not recognize speech. Try saying e.g. “diesel 2.15” or “95 1.899”.';
+  };
+
   const startVoiceInLang = (targetLang: 'fi-FI' | 'en-US') => {
+    clearVoiceTimer();
+    voiceBaseChangesRef.current = { ...changes };
+    voiceBaseDraftsRef.current = { ...drafts };
+    setVoiceTranscript('');
+    setVoiceFeedback(null);
+    setVoiceMatched(false);
+    setNotice(null);
+
+    // 1. Native Android speech bridge (inside BensaTutka Android APK WebView)
+    const androidBridge = getAndroidVoiceBridge();
+    if (androidBridge) {
+      const w = window as unknown as {
+        __btAndroidVoiceResult?: (alts: string[]) => void;
+        __btAndroidVoiceError?: (code: string) => void;
+      };
+      androidVoiceActiveRef.current = true;
+      setListening(true);
+
+      w.__btAndroidVoiceResult = (alts) => {
+        if (!androidVoiceActiveRef.current) return;
+        androidVoiceActiveRef.current = false;
+        setListening(false);
+        const list = Array.isArray(alts) ? alts.filter((s): s is string => typeof s === 'string') : [];
+        const matched = applyParsedVoiceCandidates(list, list[0] ?? '');
+        if (!matched) {
+          setVoiceFeedback(
+            list.length > 0
+              ? fi
+                ? 'Hintaa ei tunnistettu kuullusta tekstistä. Puhu rauhallisesti tai vaihda FI/EN.'
+                : 'No price matched what was heard. Speak slowly, or switch FI/EN.'
+              : describeVoiceError('no-speech')
+          );
+        }
+      };
+
+      w.__btAndroidVoiceError = (code) => {
+        if (!androidVoiceActiveRef.current) return;
+        androidVoiceActiveRef.current = false;
+        setListening(false);
+        if (code !== 'cancelled') {
+          setVoiceFeedback(describeVoiceError(code));
+        }
+      };
+
+      try {
+        androidBridge.startListening(targetLang);
+      } catch {
+        androidVoiceActiveRef.current = false;
+        setListening(false);
+        setVoiceFeedback(
+          fi ? 'Puheentunnistusta ei voitu käynnistää.' : 'Could not start voice recognition.'
+        );
+      }
+      return;
+    }
+
+    // 2. Standard Web Speech API (Chrome, Safari, Edge)
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) return;
-    clearVoiceTimer();
     try {
       recognitionRef.current?.abort();
     } catch {
@@ -555,10 +681,6 @@ const PriceCheckFlow: React.FC<
       rec.continuous = true;
       rec.interimResults = true;
       rec.maxAlternatives = 5;
-      setVoiceTranscript('');
-      setVoiceFeedback(null);
-      setVoiceMatched(false);
-      setNotice(null);
 
       let latestMatched = false;
       let latestHeard = '';
@@ -582,62 +704,12 @@ const PriceCheckFlow: React.FC<
       rec.onresult = (event) => {
         if (recognitionRef.current !== rec) return;
 
-        // Deduplicate cumulative segments (Android Chrome continuous mode sometimes repeats prior prefix)
-        const topSegments: string[] = [];
-        for (let i = 0; i < event.results.length; i++) {
-          const seg = event.results[i][0]?.transcript?.trim() ?? '';
-          if (!seg) continue;
-          const prev = topSegments[topSegments.length - 1];
-          if (prev && seg.toLowerCase().startsWith(prev.toLowerCase())) {
-            topSegments[topSegments.length - 1] = seg;
-          } else {
-            topSegments.push(seg);
-          }
-        }
-        const combinedTop = topSegments.join(' ').trim();
+        const { combinedTop, candidates } = collectSpeechCandidates(event.results);
         latestHeard = combinedTop;
 
-        // Build candidate list: full combined transcript + every alternative for the latest segment
-        const candidates: string[] = [];
-        if (combinedTop) candidates.push(combinedTop);
-        if (event.results.length > 0) {
-          const lastIdx = event.results.length - 1;
-          const lastRes = event.results[lastIdx];
-          const prefixBeforeLast = topSegments.slice(0, -1).join(' ').trim();
-          for (let alt = 0; alt < lastRes.length; alt++) {
-            const altText = lastRes[alt]?.transcript?.trim() ?? '';
-            if (!altText) continue;
-            const fullAlt = prefixBeforeLast ? `${prefixBeforeLast} ${altText}` : altText;
-            if (!candidates.includes(fullAlt)) candidates.push(fullAlt);
-            if (!candidates.includes(altText)) candidates.push(altText);
-          }
-        }
-
-        const parsed = parseVoicePricesBest(candidates, activeStepFuel);
-        setVoiceTranscript(parsed.chosenTranscript || combinedTop);
-
-        if (parsed.matchedFuels.length > 0) {
+        const matched = applyParsedVoiceCandidates(candidates, combinedTop);
+        if (matched) {
           latestMatched = true;
-          setVoiceMatched(true);
-          setChanges((prev) => ({ ...prev, ...parsed.prices }));
-          setDrafts((prev) => {
-            const next = { ...prev };
-            for (const f of parsed.matchedFuels) {
-              if (parsed.prices[f] !== undefined) {
-                next[f] = formatPriceNum(parsed.prices[f]!, lang);
-              }
-            }
-            return next;
-          });
-          setProblems({});
-          if (parsed.prices.RE85 !== undefined) setShowRe85(true);
-          if (parsed.prices.HVO !== undefined) setShowHvo(true);
-          if (parsed.prices.EV !== undefined) setShowEv(true);
-          if (parsed.matchedFuels.some((f) => f !== 'EV')) setShowFuelGradesInEv(true);
-          const summary = parsed.matchedFuels
-            .map((f) => `${fuelShortLabel(f, lang)} ${formatPriceNum(parsed.prices[f]!, lang)} €`)
-            .join(', ');
-          setVoiceFeedback(fi ? `Täytetty: ${summary}` : `Filled: ${summary}`);
           // Auto-stop smoothly 2.4s after user stops adding more fuels
           scheduleAutoStop(2400);
         } else {
@@ -649,35 +721,17 @@ const PriceCheckFlow: React.FC<
       rec.onerror = (ev) => {
         if (recognitionRef.current !== rec) return;
         clearVoiceTimer();
+        recognitionRef.current = null;
         setListening(false);
-        if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
-          setVoiceFeedback(
-            fi
-              ? 'Mikrofonin käyttö estettiin. Salli mikrofoni selaimen asetuksista.'
-              : 'Microphone access was blocked. Allow the microphone in browser settings.'
-          );
-        } else if (ev?.error === 'no-speech') {
-          setVoiceFeedback(
-            fi
-              ? 'Puhetta ei kuulunut. Napauta uudelleen ja puhu selkeästi.'
-              : 'No speech detected. Tap again and speak clearly.'
-          );
-        } else if (ev?.error !== 'aborted') {
-          setVoiceFeedback(
-            evOnlyView
-              ? fi
-                ? 'Puhetta ei tunnistettu. Sano esim. ”sähkö 0,35” tai ”lataus 35 senttiä”.'
-                : 'Could not recognize speech. Try saying e.g. “EV 0.35”.'
-              : fi
-              ? 'Puhetta ei tunnistettu. Sano esim. ”diesel 2 euroa 15 senttiä” tai ”ysiviis 1,899”.'
-              : 'Could not recognize speech. Try saying e.g. “diesel 2.15” or “95 1.899”.'
-          );
+        if (ev?.error !== 'aborted') {
+          setVoiceFeedback(describeVoiceError(ev?.error));
         }
       };
 
       rec.onend = () => {
         if (recognitionRef.current !== rec) return;
         clearVoiceTimer();
+        recognitionRef.current = null;
         setListening(false);
         if (!latestMatched) {
           setVoiceFeedback((prev) =>
@@ -712,14 +766,34 @@ const PriceCheckFlow: React.FC<
   const toggleVoiceInput = () => {
     if (listening) {
       clearVoiceTimer();
-      const activeRec = recognitionRef.current;
-      recognitionRef.current = null;
-      try {
-        activeRec?.stop();
-      } catch {
-        // ignore stop error
+      if (androidVoiceActiveRef.current) {
+        androidVoiceActiveRef.current = false;
+        try {
+          getAndroidVoiceBridge()?.stopListening?.();
+        } catch {
+          // ignore stop error
+        }
+        setListening(false);
+        return;
       }
-      setListening(false);
+      const activeRec = recognitionRef.current;
+      // Keep recognitionRef intact until onend fires so the final onresult triggered by stop() is never dropped!
+      if (activeRec) {
+        voiceTimerRef.current = window.setTimeout(() => {
+          if (recognitionRef.current === activeRec) {
+            recognitionRef.current = null;
+            setListening(false);
+          }
+        }, 1500);
+        try {
+          activeRec.stop();
+        } catch {
+          recognitionRef.current = null;
+          setListening(false);
+        }
+      } else {
+        setListening(false);
+      }
       return;
     }
     startVoiceInLang(voiceLang);

@@ -12,6 +12,7 @@ import {
 } from '../i18n/translations';
 import {
   estimateOneWayMinutes,
+  formatEvFeeSummary,
   getCleanStationTitle,
   getPlainLoyaltyName,
   getReadableStationLocation,
@@ -261,6 +262,25 @@ export const StationCard: React.FC<StationCardProps> = ({
                       : `Too far · loses ${formatEur(item.detourTrapLossEur, lang)}`
                     : t.tooFar}
                 </span>
+              ) : station.isEvFeed && item.fuelType === 'EV' ? (
+                <span className="text-[var(--text-muted)]">
+                  {[
+                    `${evChargeMode}${
+                      (evChargeMode === 'AC' ? station.evAcMaxKw : station.evMaxKw)
+                        ? ` ${evChargeMode === 'AC' ? station.evAcMaxKw : station.evMaxKw} kW`
+                        : ''
+                    }`,
+                    (evChargeMode === 'AC' ? station.evAcConnectors ?? station.evConnectors : station.evConnectors)
+                      ? `${evChargeMode === 'AC' ? station.evAcConnectors ?? station.evConnectors : station.evConnectors} ${lang === 'fi' ? 'pist.' : 'pts'}`
+                      : null,
+                    plainLoyalty && discountCents > 0
+                      ? t.withDiscount(plainLoyalty, String(discountCents))
+                      : null,
+                    formatEvFeeSummary(item, lang) || null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
               ) : plainLoyalty && discountCents > 0 ? (
                 <span className="text-[var(--text-muted)]">
                   {t.withDiscount(plainLoyalty, String(discountCents))}
@@ -269,33 +289,6 @@ export const StationCard: React.FC<StationCardProps> = ({
                     : routeMode && station.perks.includes('ev_fast')
                     ? ` · ${t.perkShorts.ev_fast}`
                     : ''}
-                </span>
-              ) : station.isEvFeed && item.fuelType === 'EV' ? (
-                <span className="text-[var(--text-muted)]">
-                  {(evChargeMode === 'AC'
-                    ? [
-                        station.evAcMaxKw ? `AC ${station.evAcMaxKw} kW` : 'AC',
-                        (station.evAcConnectors ?? station.evConnectors)
-                          ? `${station.evAcConnectors ?? station.evConnectors} ${
-                              lang === 'fi' ? 'pist.' : 'pts'
-                            }`
-                          : null,
-                        station.evDcPriceEur
-                          ? `DC ${formatPriceNum(station.evDcPriceEur, lang)} €`
-                          : null,
-                      ]
-                    : [
-                        station.evMaxKw ? `DC ${station.evMaxKw} kW` : 'DC',
-                        station.evConnectors
-                          ? `${station.evConnectors} ${lang === 'fi' ? 'pist.' : 'pts'}`
-                          : null,
-                        station.evAcPriceEur
-                          ? `AC ${formatPriceNum(station.evAcPriceEur, lang)} €`
-                          : null,
-                      ]
-                  )
-                    .filter(Boolean)
-                    .join(' · ')}
                 </span>
               ) : (
                 <span className="text-[var(--text-muted)] bt-hide-easy">

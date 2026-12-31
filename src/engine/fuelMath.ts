@@ -4,6 +4,7 @@ import {
   type AntiTrollAssessment,
   type CarProfile,
   type CycleDayPoint,
+  type EvChargeType,
   type EvaluatedStation,
   type FuelType,
   type HikeRadarAnalysis,
@@ -161,8 +162,49 @@ export function calculateAbcBonusCents(
   };
 }
 
+export function matchesEvPromoOperator(
+  promoOperator: string | undefined,
+  brand: StationBrand,
+  evOperator?: string,
+  stationName?: string
+): boolean {
+  const target = (promoOperator ?? '').trim().toLowerCase();
+  if (!target) return false;
+  if (target === 'all') return true;
+  const hay = `${evOperator ?? ''} ${stationName ?? ''} ${brand !== 'Other' ? brand : ''}`.toLowerCase();
+  if (!hay.trim()) return false;
+  const needle = target.replace(/\s+(?:lataus|supercharger)$/, '').replace(/^abc-lataus$/, 'abc');
+  return hay.includes(needle) || (needle === 'k-lataus' && hay.includes('k auto'));
+}
+
 /**
- * Calculates exact per-liter Finnish loyalty & app discounts.
+ * Calculates realistic EV charging duration plus any session start fee or per-minute time fee
+ * published in Fintraffic Digitraffic AFIR tariffs.
+ */
+export function calculateEvSessionFees(
+  station: Station,
+  chargeKwh: number,
+  mode: EvChargeType = 'DC'
+) {
+  const ac = mode === 'AC';
+  const powerKw = ac ? station.evAcMaxKw : station.evMaxKw;
+  const startFeeEur = (ac ? station.evAcStartFeeEur : station.evDcStartFeeEur) ?? 0;
+  const timeFeeEurMin = (ac ? station.evAcTimeFeeEurMin : station.evDcTimeFeeEurMin) ?? 0;
+  const timeFreeMin = (ac ? station.evAcTimeFreeMin : station.evDcTimeFreeMin) ?? 0;
+  let chargeMinutes: number | undefined;
+  if (chargeKwh > 0 && (powerKw || timeFeeEurMin > 0)) {
+    const kw = powerKw && powerKw > 0 ? powerKw : ac ? 11 : 100;
+    const avgKw = ac ? Math.min(kw, 11) : Math.min(kw * 0.72, 130);
+    chargeMinutes = Math.max(1, Math.round((chargeKwh / Math.max(3, avgKw)) * 60));
+  }
+  const billable = timeFeeEurMin > 0 && chargeMinutes ? Math.max(0, chargeMinutes - timeFreeMin) : 0;
+  const timeFeeCostEur = Number((billable * timeFeeEurMin).toFixed(2));
+  const extraFeesEur = Number((startFeeEur + timeFeeCostEur).toFixed(2));
+  return { powerKw, chargeMinutes, startFeeEur, timeFeeEurMin, timeFreeMin, timeFeeCostEur, extraFeesEur };
+}
+
+/**
+ * Calculates exact per-liter Finnish loyalty & app discounts (plus EV S-Bonus and EV promo/campaign codes).
  * Covers active Finnish chains: St1, Neste / Neste Express (+ stackable K-Plussa), ABC (Tankkausbonus + Maksutapaetu), and SEO.
  * Honors `includeCashbackAndPoints`: when false, only instant pump-price discounts are applied.
  */
@@ -171,7 +213,9 @@ export function calculateLoyaltyDiscount(
   pumpPrice: number,
   wallet: LoyaltyWallet,
   fuelType?: FuelType,
-  lang: Language = 'en'
+  lang: Language = 'en',
+  evOperator?: string,
+  stationName?: string
 ): LoyaltyBreakdown {
   let totalCents = 0;
   const labels: string[] = [];
@@ -182,7 +226,11 @@ export function calculateLoyaltyDiscount(
   const unitKwh = fi ? 'snt/kWh' : 'c/kWh';
 
   if (fuelType === 'EV') {
-    if (includeCashback && brand === 'ABC' && wallet.abcMobileEnabled) {
+    if (
+      includeCashback &&
+      (brand === 'ABC' || (evOperator ?? '').toLowerCase().includes('abc')) &&
+      wallet.abcMobileEnabled
+    ) {
       const bonusPct = Math.max(0, Math.min(5, wallet.sBonusPercent)) + (wallet.sMaksutapaetu ? 0.5 : 0);
       const abcCents = pumpPrice * bonusPct;
       if (abcCents > 0) {
@@ -190,6 +238,28 @@ export function calculateLoyaltyDiscount(
         labels.push(`S-Bonus ${fmt(bonusPct)}${fi ? ' %' : '%'} (-${fmt(abcCents)} ${unitKwh})`);
       }
     }
+
+    const promoPct = Math.max(0, Math.min(50, wallet.evPromoDiscountPercent ?? 0));
+    if (
+      wallet.evPromoEnabled &&
+      promoPct > 0 &&
+      matchesEvPromoOperator(wallet.evPromoOperator, brand, evOperator, stationName)
+    ) {
+      const promoCents = pumpPrice * promoPct;
+      if (promoCents > 0) {
+        totalCents += promoCents;
+        const rawLabel = (wallet.evPromoLabel ?? '').trim();
+        const opName =
+          wallet.evPromoOperator && wallet.evPromoOperator !== 'ALL'
+            ? wallet.evPromoOperator
+            : fi
+            ? 'Kampanja'
+            : 'Promo';
+        const tag = rawLabel || opName;
+        labels.push(`${tag} -${Math.round(promoPct)}${fi ? ' %' : '%'} (-${fmt(promoCents)} ${unitKwh})`);
+      }
+    }
+
     return {
       totalDiscountEurPerLiter: Number((totalCents / 100).toFixed(4)),
       labels,
@@ -661,7 +731,15 @@ export function evaluateStations(params: {
     }
 
     const pumpPrice = priceEntry.price;
-    const loyalty = calculateLoyaltyDiscount(station.brand, pumpPrice, wallet, fuelType, lang);
+    const loyalty = calculateLoyaltyDiscount(
+      station.brand,
+      pumpPrice,
+      wallet,
+      fuelType,
+      lang,
+      station.evOperator,
+      station.name
+    );
     const effectivePrice = Math.max(
       LOWEST_PRICE[fuelType],
       Number((pumpPrice - loyalty.totalDiscountEurPerLiter).toFixed(4))
@@ -677,7 +755,17 @@ export function evaluateStations(params: {
     );
 
     const effectiveConsumption = getEffectiveConsumption(car);
-    const fillCostEur = Number((effectivePrice * car.typicalFillLiters).toFixed(2));
+    const evSession =
+      fuelType === 'EV'
+        ? calculateEvSessionFees(
+            station,
+            car.typicalFillLiters,
+            station.evActiveMode ?? car.evChargeType ?? 'DC'
+          )
+        : null;
+    const fillCostEur = Number(
+      (effectivePrice * car.typicalFillLiters + (evSession?.extraFeesEur ?? 0)).toFixed(2)
+    );
     const detourFuelLiters = (detourDistanceKm / 100) * effectiveConsumption;
     const detourFuelCostEur = Number((detourFuelLiters * effectivePrice).toFixed(2));
     const detourTimeCostEur = pureWalletMath
@@ -707,6 +795,17 @@ export function evaluateStations(params: {
       detourFuelCostEur,
       detourTimeCostEur,
       trueTotalCostEur,
+      ...(evSession
+        ? {
+            evPowerKw: evSession.powerKw,
+            evChargeMinutes: evSession.chargeMinutes,
+            evStartFeeEur: evSession.startFeeEur || undefined,
+            evTimeFeeEurMin: evSession.timeFeeEurMin || undefined,
+            evTimeFreeMin: evSession.timeFreeMin || undefined,
+            evTimeFeeCostEur: evSession.timeFeeCostEur || undefined,
+            evExtraFeesEur: evSession.extraFeesEur || undefined,
+          }
+        : {}),
       netSavingsVsLocalMedianEur: 0,
       netSavingsVsNearestEur: 0,
       isDetourTrap: false,

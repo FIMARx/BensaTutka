@@ -12,6 +12,7 @@ import {
 } from '../i18n/translations';
 import {
   estimateOneWayMinutes,
+  formatEvFeeSummary,
   getCleanStationTitle,
   getPlainLoyaltyName,
   getReadableStationLocation,
@@ -91,6 +92,7 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
 
   // Plain-language proof of why #1 beat cheaper prices further away
   const isEv = item.fuelType === 'EV';
+  const evFeeSummary = isEv ? formatEvFeeSummary(item, lang) : '';
   const unitPriceLbl = isEv ? '€/kWh' : '€/L';
   const proofText = beatenCheaper
     ? isFi
@@ -170,11 +172,35 @@ export const TopPickHero: React.FC<TopPickHeroProps> = ({
             <span className="font-telemetry text-[var(--text-secondary)]">
               {formatKm(item.distanceKm, lang)}
             </span>
+            {isEv && item.evPowerKw && (
+              <>
+                <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
+                <span className="font-telemetry font-semibold text-[var(--accent-text)]">
+                  {evChargeMode} {item.evPowerKw} kW
+                </span>
+              </>
+            )}
+            {isEv && item.evChargeMinutes && (
+              <>
+                <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
+                <span className="font-telemetry text-[var(--text-secondary)]">
+                  ~{item.evChargeMinutes} min
+                </span>
+              </>
+            )}
             {plainLoyalty && discountCents > 0 && (
               <>
                 <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
                 <span className="text-[var(--signal-best)] font-semibold">
                   {t.withDiscount(plainLoyalty, String(discountCents))}
+                </span>
+              </>
+            )}
+            {evFeeSummary && (
+              <>
+                <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
+                <span className="font-telemetry text-[var(--signal-warn)] font-semibold">
+                  {evFeeSummary}
                 </span>
               </>
             )}

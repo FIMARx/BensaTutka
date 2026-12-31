@@ -16,6 +16,12 @@ export interface EvChargerSnapshotRow {
   acConnectors?: number;
   dcPrice: number | null;
   acPrice: number | null;
+  dcStartFee?: number | null;
+  dcTimeFee?: number | null;
+  dcTimeFreeMin?: number | null;
+  acStartFee?: number | null;
+  acTimeFee?: number | null;
+  acTimeFreeMin?: number | null;
   is247: boolean;
   updatedAt: string;
 }
@@ -45,6 +51,10 @@ export function evChargerRowToStation(row: EvChargerSnapshotRow): Station {
     typeof row.acPrice === 'number' && Number.isFinite(row.acPrice) && row.acPrice >= 0.05
       ? Number(row.acPrice.toFixed(3))
       : undefined;
+  const positiveFee = (v: number | null | undefined, max: number) =>
+    typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max ? Number(v.toFixed(3)) : undefined;
+  const positiveMin = (v: number | null | undefined) =>
+    typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : undefined;
   const initialPrice = dcPrice ?? acPrice;
 
   return {
@@ -82,6 +92,12 @@ export function evChargerRowToStation(row: EvChargerSnapshotRow): Station {
     evOperator: row.operator,
     evDcPriceEur: dcPrice,
     evAcPriceEur: acPrice,
+    evDcStartFeeEur: positiveFee(row.dcStartFee, 15),
+    evDcTimeFeeEurMin: positiveFee(row.dcTimeFee, 3),
+    evDcTimeFreeMin: positiveMin(row.dcTimeFreeMin),
+    evAcStartFeeEur: positiveFee(row.acStartFee, 15),
+    evAcTimeFeeEurMin: positiveFee(row.acTimeFee, 3),
+    evAcTimeFreeMin: positiveMin(row.acTimeFreeMin),
     evSyncedAt: updatedAt,
     isEvFeed: true,
   };
@@ -113,6 +129,7 @@ export function applyEvChargeMode(
       out.push({
         ...s,
         perks,
+        evActiveMode: mode,
         prices: {
           EV: {
             price: feedPrice,
@@ -133,7 +150,11 @@ export function applyEvChargeMode(
       // Avoid leaking a community DC price into AC mode on a hub that already has a live DC price
       const otherModeHasFeed = mode === 'AC' ? s.evDcPriceEur !== undefined : s.evAcPriceEur !== undefined;
       const reportedEv = otherModeHasFeed ? undefined : livePrices[s.id]?.EV;
-      out.push(reportedEv ? { ...s, perks, prices: { EV: reportedEv } } : { ...s, perks, prices: {} });
+      out.push(
+        reportedEv
+          ? { ...s, perks, evActiveMode: mode, prices: { EV: reportedEv } }
+          : { ...s, perks, evActiveMode: mode, prices: {} }
+      );
     }
   }
   return out;

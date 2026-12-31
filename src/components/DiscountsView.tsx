@@ -25,6 +25,20 @@ interface DiscountsViewProps {
 
 const ANNUAL_KM_OPTIONS = [10_000, 18_000, 30_000] as const;
 
+const EV_PROMO_OPERATORS = [
+  'Lidl',
+  'ABC-lataus',
+  'K-Lataus',
+  'Virta',
+  'Recharge',
+  'IONITY',
+  'Tesla Supercharger',
+  'Helen',
+  'Neste Lataus',
+  'St1 Lataus',
+  'ALL',
+] as const;
+
 type ChainGroupKey = 'Neste' | 'St1' | 'ABC' | 'SEO';
 const CHAIN_GROUPS: Array<{ key: ChainGroupKey; badgeBrand: StationBrand; label: string }> = [
   { key: 'Neste', badgeBrand: 'Neste', label: 'Neste' },
@@ -119,6 +133,11 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
     includeCashback && wallet.abcMobileEnabled ? abcBreakdown.totalCents : 0;
   const activeSt1Cents = isEv ? 0 : wallet.st1WayEnabled ? wallet.st1WayCentsPerLiter : 0;
   const activeSeoCents = isEv ? 0 : wallet.seoCardEnabled ? wallet.seoCentsPerLiter : 0;
+  const evPromoPct = Math.max(5, Math.min(50, Math.round(wallet.evPromoDiscountPercent ?? 30)));
+  const evPromoOperator = wallet.evPromoOperator || 'Lidl';
+  const evPromoLabel = (wallet.evPromoLabel ?? '').trim();
+  const activeEvPromoCents =
+    isEv && wallet.evPromoEnabled ? Number((basePrice * evPromoPct).toFixed(2)) : 0;
 
   const chainActiveCents: Record<ChainGroupKey, number> = {
     Neste: activeNesteCents,
@@ -134,6 +153,12 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
       { label: 'Neste', cents: activeNesteCents },
       { label: 'ABC S-Bonus', cents: activeAbcCents },
       { label: 'SEO', cents: activeSeoCents },
+      {
+        label:
+          evPromoLabel ||
+          (evPromoOperator === 'ALL' ? (fi ? 'Kampanja' : 'EV promo') : evPromoOperator),
+        cents: activeEvPromoCents,
+      },
     ] as const
   )
     .filter((entry) =>
@@ -153,7 +178,8 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
     wallet.nesteAppEnabled ||
     wallet.kPlussaEnabled ||
     wallet.abcMobileEnabled ||
-    wallet.seoCardEnabled;
+    wallet.seoCardEnabled ||
+    Boolean(wallet.evPromoEnabled);
 
   const activePreset = detectActivePreset(wallet);
 
@@ -327,10 +353,199 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
       kPlussaEnabled: false,
       abcMobileEnabled: false,
       seoCardEnabled: false,
+      evPromoEnabled: false,
     });
   };
 
+  const evOperatorRanking = useMemo(() => {
+    if (!isEv) return [];
+    const limitKm = nearbyLimitKm(nearbyEvaluated);
+    const pool = nearbyEvaluated.filter(
+      (e) => e.hasPrice && e.distanceKm <= limitKm && e.antiTroll.status !== 'suspected_troll'
+    );
+    const bestByOp = new Map<string, EvaluatedStation>();
+    for (const item of pool) {
+      const op = item.station.evOperator || (item.station.brand !== 'Other' ? item.station.brand : '');
+      if (!op) continue;
+      const cur = bestByOp.get(op);
+      if (!cur || item.effectivePrice < cur.effectivePrice) {
+        bestByOp.set(op, item);
+      }
+    }
+    return Array.from(bestByOp.entries())
+      .map(([op, best]) => ({ op, best }))
+      .sort((a, b) => a.best.effectivePrice - b.best.effectivePrice)
+      .slice(0, 4);
+  }, [isEv, nearbyEvaluated]);
+
   const activeRowClass = 'bg-[var(--bg-elevated)]/40 border-l-2 border-l-[var(--signal-best)]';
+
+  const evPromoCard = (
+    <div className={`px-4 py-3.5 space-y-3 transition-colors ${wallet.evPromoEnabled ? activeRowClass : ''}`}>
+      <label className="flex items-center justify-between gap-3 cursor-pointer">
+        <div className="flex items-center gap-3 min-w-0">
+          <ChainBadge
+            brand={evPromoOperator === 'ABC-lataus' ? 'ABC' : evPromoOperator === 'Neste Lataus' ? 'Neste' : evPromoOperator === 'St1 Lataus' ? 'St1' : 'Other'}
+            stationName={evPromoOperator === 'ALL' ? 'EV' : evPromoOperator}
+            size="md"
+          />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-sm font-semibold">
+                {fi ? 'Kampanja-alennus / etukoodi' : 'EV promo / campaign code'}
+              </span>
+              {wallet.evPromoEnabled && (
+                <span className="font-telemetry text-[12px] font-bold text-[var(--signal-best)]">
+                  -{evPromoPct}
+                  {fi ? ' %' : '%'}
+                </span>
+              )}
+            </div>
+            <div className="text-xs text-[var(--text-muted)]">
+              {fi
+                ? 'Sähköauton latauskampanjat ja sovelluskupongit (esim. Lidl Plus)'
+                : 'Temporary EV charging campaigns & app coupons (e.g. Lidl Plus)'}
+            </div>
+          </div>
+        </div>
+        <ToggleSwitch
+          name="evPromoEnabled"
+          checked={Boolean(wallet.evPromoEnabled)}
+          onChange={(checked) =>
+            onChangeWallet({
+              ...wallet,
+              evPromoEnabled: checked,
+              evPromoOperator: wallet.evPromoOperator || 'Lidl',
+              evPromoDiscountPercent: wallet.evPromoDiscountPercent || 30,
+              evPromoLabel: wallet.evPromoLabel ?? 'Lidl Plus',
+            })
+          }
+        />
+      </label>
+
+      {/* Active verified Finnish EV campaign quick-apply pill */}
+      <div className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
+            Lidl Plus {fi ? '-30 % latauskuponki' : '-30% charging coupon'}
+          </div>
+          <div className="text-[12px] text-[var(--text-muted)] leading-snug">
+            {fi
+              ? 'Voimassa 17.12.–3.1. (4 latauskertaa Lidl Plus -sovelluksessa)'
+              : 'Valid Dec 17 – Jan 3 (4 charges in the Lidl Plus app)'}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            onChangeWallet({
+              ...wallet,
+              evPromoEnabled: true,
+              evPromoOperator: 'Lidl',
+              evPromoDiscountPercent: 30,
+              evPromoLabel: 'Lidl Plus',
+            })
+          }
+          className={`shrink-0 px-2.5 h-8 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+            wallet.evPromoEnabled && evPromoOperator === 'Lidl' && evPromoPct === 30
+              ? 'bg-[var(--signal-best-bg)] text-[var(--signal-best)] border-[var(--signal-best)]/50'
+              : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--border-strong)]'
+          }`}
+        >
+          {wallet.evPromoEnabled && evPromoOperator === 'Lidl' && evPromoPct === 30
+            ? fi
+              ? 'Käytössä'
+              : 'Active'
+            : fi
+            ? 'Aktivoi'
+            : 'Apply'}
+        </button>
+      </div>
+
+      {wallet.evPromoEnabled && (
+        <div className="space-y-2.5 pt-0.5">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="space-y-1">
+              <span className="block text-[12px] text-[var(--text-secondary)]">
+                {fi ? 'Latausverkko' : 'Charging network'}
+              </span>
+              <select
+                value={evPromoOperator}
+                onChange={(e) => {
+                  const nextOp = e.target.value;
+                  onChangeWallet({
+                    ...wallet,
+                    evPromoOperator: nextOp,
+                    evPromoLabel: nextOp === 'Lidl' ? 'Lidl Plus' : nextOp === 'ALL' ? '' : nextOp,
+                  });
+                }}
+                className="w-full h-9 px-2.5 rounded-lg text-xs font-semibold bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-[var(--text-primary)]"
+              >
+                {EV_PROMO_OPERATORS.map((op) => (
+                  <option key={op} value={op}>
+                    {op === 'ALL' ? (fi ? 'Kaikki laturit' : 'All chargers') : op}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="space-y-1">
+              <span className="block text-[12px] text-[var(--text-secondary)]">
+                {fi ? 'Etukoodi tai nimi' : 'Code or label'}
+              </span>
+              <input
+                type="text"
+                maxLength={28}
+                value={wallet.evPromoLabel ?? ''}
+                onChange={(e) =>
+                  onChangeWallet({ ...wallet, evPromoLabel: e.target.value.slice(0, 28) })
+                }
+                placeholder={fi ? 'esim. Lidl Plus' : 'e.g. Lidl Plus'}
+                className="w-full h-9 px-2.5 rounded-lg text-xs bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-[var(--text-primary)]"
+              />
+            </label>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="ev-promo-pct" className="text-xs text-[var(--text-secondary)]">
+                {fi ? 'Alennus (%)' : 'Discount (%)'}
+              </label>
+              <div className="inline-flex gap-1">
+                {[10, 20, 30, 40].map((val) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => onChangeWallet({ ...wallet, evPromoDiscountPercent: val })}
+                    className={`px-2 h-7 rounded-md font-telemetry text-[12px] font-bold border transition-colors cursor-pointer ${
+                      evPromoPct === val
+                        ? 'bg-[var(--bg-surface)] text-[var(--signal-best)] border-[var(--signal-best)]/50'
+                        : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    -{val}
+                    {fi ? ' %' : '%'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input
+              id="ev-promo-pct"
+              type="range"
+              min={5}
+              max={50}
+              step={5}
+              value={evPromoPct}
+              onChange={(e) =>
+                onChangeWallet({ ...wallet, evPromoDiscountPercent: Number(e.target.value) })
+              }
+              className="bt-slider"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="divide-y divide-[var(--border-subtle)]">
@@ -445,6 +660,44 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
           </span>
         </div>
 
+        {isEv && evOperatorRanking.length > 0 ? (
+          <div className="grid grid-cols-4 gap-1.5">
+            {evOperatorRanking.map(({ op, best }, idx) => {
+              const isWinner =
+                idx === 0 || Math.abs(best.effectivePrice - evOperatorRanking[0].best.effectivePrice) < 0.0005;
+              const discCents = best.loyalty.totalDiscountEurPerLiter * 100;
+              return (
+                <button
+                  key={op}
+                  type="button"
+                  onClick={() => onSelectStation(best.station.id)}
+                  className={`flex flex-col items-center gap-1 px-1.5 py-2 rounded-xl border text-center transition-colors cursor-pointer ${
+                    isWinner
+                      ? 'bg-[var(--signal-best-bg)] border-[var(--signal-best)]/50'
+                      : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  <ChainBadge brand={best.station.brand} stationName={best.station.name} size="sm" />
+                  <div className="font-telemetry text-[13px] font-extrabold leading-none text-[var(--text-primary)] mt-0.5">
+                    {formatPriceNum(best.effectivePrice, lang)}
+                  </div>
+                  <div
+                    className={`text-[12px] font-semibold leading-none truncate max-w-full ${
+                      isWinner ? 'text-[var(--signal-best)]' : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {isWinner ? (fi ? 'Halvin' : 'Lowest') : op.split(' ')[0]}
+                  </div>
+                  {discCents >= 0.1 && (
+                    <div className="font-telemetry text-[12px] font-bold text-[var(--signal-best)] leading-none">
+                      -{formatDecimal(discCents, 1, lang)}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
         <div className="grid grid-cols-4 gap-1.5">
           {CHAIN_GROUPS.map(({ key, badgeBrand, label }) => {
             const best = chainComparison.bestByGroup[key];
@@ -485,6 +738,7 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
             );
           })}
         </div>
+        )}
 
         {chainComparison.insight && (
           <p className="text-[12px] text-[var(--text-secondary)] leading-snug bg-[var(--bg-elevated)]/70 border border-[var(--border-subtle)] rounded-lg px-2.5 py-2">
@@ -521,6 +775,8 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
       </section>
 
       <form onSubmit={(e) => e.preventDefault()} className="divide-y divide-[var(--border-subtle)]">
+        {isEv && evPromoCard}
+
         {/* St1 Way */}
         <div className={`px-4 py-3.5 space-y-3 transition-colors ${wallet.st1WayEnabled ? activeRowClass : ''}`}>
           <label className="flex items-center justify-between gap-3 cursor-pointer">
@@ -938,6 +1194,8 @@ export const DiscountsView: React.FC<DiscountsViewProps> = ({
             </div>
           )}
         </div>
+
+        {!isEv && evPromoCard}
       </form>
 
       <div className="px-4 py-3 text-[12px] text-[var(--text-muted)]">
