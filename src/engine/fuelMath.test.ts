@@ -363,7 +363,7 @@ describe('trust in a reported price', () => {
 
   it('accepts every price that the server accepts', () => {
     const around = (price: number) => [1, 2, 3].map((km) => stationAt(`n${km}`, km, { price }));
-    expect(assess({ price: 2.95, gpsVerified: true }, around(2.94)).status).toBe('verified');
+    expect(assess({ price: 3.49, gpsVerified: true }, around(3.48)).status).toBe('verified');
     expect(assess({ price: 1.5, gpsVerified: true }, around(1.51)).status).toBe('verified');
     expect(assess({ price: 1.499, gpsVerified: true }, around(1.51)).status).toBe('suspected_troll');
   });

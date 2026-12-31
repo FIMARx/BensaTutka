@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   extractLedDigitSlots,
   extractPricesFromLine,
+  hasForeignTwoDigitCurrency,
   mergeMultiPassDigitSlots,
   parseFinnishPylonText,
   parseLedCropOutput,
@@ -70,8 +71,50 @@ describe('Finnish Pylon OCR Parser', () => {
   });
 
   it('drops a misread price that no pump shows, which would cost the driver a warning', () => {
-    const labelled = parseFinnishPylonText('95E10 1.349\n98E5 2.189\nDIESEL 2.990', 80);
+    const labelled = parseFinnishPylonText('95E10 1.349\n98E5 2.189\nDIESEL 3.990', 80);
     expect(labelled.prices).toEqual({ '98E5': 2.189 });
+  });
+
+  it('accepts legitimate Finnish high-price spikes up to 3.49 €/L while rejecting 3.888 glitches', () => {
+    const spike = parseFinnishPylonText('95E 2.999\n98E 2.959\nDI 2.584', 86);
+    expect(spike.prices).toEqual({ '95E10': 2.999, '98E5': 2.959, diesel: 2.584 });
+
+    const glitch = parseFinnishPylonText('95E 3.888\n98E 1.674\nDI 3.888', 86);
+    expect(glitch.prices).toEqual({ '98E5': 1.674 });
+  });
+
+  it('rejects foreign two-digit currency signs such as Swedish SEK prices', () => {
+    const sek = 'E85 14.99\n95 14.69\nD 16.34';
+    expect(hasForeignTwoDigitCurrency(sek)).toBe(true);
+    expect(parseFinnishPylonText(sek, 90).prices).toEqual({});
+  });
+
+  it('maps Mpö/Mpc OCR labels to LPO and keeps explicit Y-aligned rows anchored', () => {
+    const res = parseLedCropOutput(
+      '',
+      '95E\n98E\nMpc',
+      85,
+      ['95E', 'j 98E', 'o', 'Mpc'],
+      [2.538, 1.618, 2.438, 1.998]
+    );
+    expect(res.prices).toEqual({
+      '95E10': 2.538,
+      '98E5': 1.618,
+      diesel: 2.438,
+      LPO: 1.998,
+    });
+  });
+
+  it('rejects unsupported single-pass >=3.00 € glitch votes in multi-pass consensus', () => {
+    const consensus = mergeMultiPassDigitSlots(
+      [
+        [3.388, 1.674, null],
+        [null, 1.674, null],
+        [null, 1.674, null],
+      ],
+      3
+    );
+    expect(consensus).toEqual([null, 1.674, null]);
   });
 
   it('knows an unlabelled price below every petrol price as RE85', () => {

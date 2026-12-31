@@ -64,8 +64,8 @@ describe('readReport', () => {
     expect(problemOf('diesel', '1,5')).toBeNull();
     expect(problemOf('RE85', '1,05')).toBeNull();
     expect(problemOf('RE85', '1,049')).toEqual({ fuelType: 'RE85', kind: 'too-low' });
-    expect(problemOf('98E5', '2,95')).toBeNull();
-    expect(problemOf('98E5', '2,951')).toEqual({ fuelType: '98E5', kind: 'too-high' });
+    expect(problemOf('98E5', '3,49')).toBeNull();
+    expect(problemOf('98E5', '3,491')).toEqual({ fuelType: '98E5', kind: 'too-high' });
     expect(problemOf('98E5', '2,0x')).toEqual({ fuelType: '98E5', kind: 'unreadable' });
   });
 });
@@ -74,7 +74,7 @@ describe('describePriceProblem', () => {
   it('names the fuel and the limit, written the way the reader writes prices', () => {
     expect(describePriceProblem({ fuelType: '95E10', kind: 'too-low' }, 'fi')).toContain('1,500 €/L');
     expect(describePriceProblem({ fuelType: 'RE85', kind: 'too-low' }, 'en')).toContain('1.050 €/L');
-    expect(describePriceProblem({ fuelType: 'diesel', kind: 'too-high' }, 'en')).toContain('2.950 €/L');
+    expect(describePriceProblem({ fuelType: 'diesel', kind: 'too-high' }, 'en')).toContain('3.490 €/L');
     for (const kind of ['unreadable', 'too-low', 'too-high'] as const) {
       expect(describePriceProblem({ fuelType: 'diesel', kind }, 'en')).toMatch(/^Diesel/);
     }

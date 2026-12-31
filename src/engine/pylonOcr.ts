@@ -5,7 +5,7 @@ import {
   applySauvolaThreshold,
   buildLedCropVariants,
   findPylonLedClusters,
-  readSevenSegmentPriceSlots,
+  readSevenSegmentPriceSlotsDetailed,
   type GrayImage,
   type LedCropVariants,
   type RgbaBuffer,
@@ -40,7 +40,7 @@ const FUEL_LABEL_PATTERNS: Array<{ fuel: FuelType; re: RegExp }> = [
   { fuel: 'RE85', re: /\b(?:r?e\s*[8b][5s]+|eko\s*e?\s*[8b][5s]+|bio\s*85|flexfuel)\b/i },
   { fuel: 'HVO', re: /\b(?:neste\s*my|my\s*d[1il]esel|hvo\s*100|hvo|biod[1il]esel|uusiutuva)\b/i },
   { fuel: 'CNG', re: /\b(?:b[1il]okaasu|cng|cbg|kaasu|gasum)\b/i },
-  { fuel: 'LPO', re: /\b(?:mp[öo]|poltto[öo]ljy|moottoripoltto[öo]ljy|lpo)\b/i },
+  { fuel: 'LPO', re: /\b(?:mp[öo0c]|mp\s*[öo0c]?|poltto[öo]ljy|moottoripoltto[öo]ljy|lpo)\b/i },
   { fuel: '98E5', re: /\b(?:98\s*e?\s*[5s]+|98\s*e|e\s*5|futura\s*98|smart\s*98|v-?power|98)\b/i },
   {
     fuel: '95E10',
@@ -77,6 +77,24 @@ function normalizePriceToken(token: string): string {
     .replace(/\s+/g, '');
 }
 
+const FOREIGN_TWO_DIGIT_PRICE_RE = /(?<![0-9lI|])[12]\d[\s]*[.,][\s]*\d{2}(?!\d)/;
+
+/** Detects Scandinavian 2-digit SEK/NOK price boards (e.g. 14.99 / 14.69 / 16.34) so they are never misread as EUR. */
+export function hasForeignTwoDigitCurrency(rawText: string): boolean {
+  let foreignLines = 0;
+  for (const rawLine of rawText.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const stripped = line
+      .replace(/\b(?:klo|kl)\.?\s*\d{1,2}\s*[-–—:.]\s*\d{1,2}\b/gi, ' ')
+      .replace(/\b\d{1,2}\s*[-–—]\s*\d{2}\b/g, ' ');
+    if (FOREIGN_TWO_DIGIT_PRICE_RE.test(stripped)) {
+      foreignLines += 1;
+    }
+  }
+  return foreignLines >= 2;
+}
+
 /**
  * Extracts plausible Finnish €/L fuel prices (e.g. 1.749, 1,839, 1749 -> 1.749) from a single OCR line.
  */
@@ -96,8 +114,11 @@ export function extractPricesFromLine(
     .replace(/\b(?:95\s*e?\s*[1il][0o]+|98\s*e?\s*[5s]+|r?e\s*[8b][5s]+|eko\s*e?\s*[8b][5s]+|e\s*[1il][0o]|e\s*[5s]+)\b/gi, ' ')
     .replace(/\b(?:95|98)\b/g, ' ');
 
+  // Skip Swedish/Norwegian 2-digit kronor lines (e.g. 14.99, 16.34)
+  if (FOREIGN_TWO_DIGIT_PRICE_RE.test(cleaned)) return found;
+
   // 1. Explicit 3-decimal pattern: 1.749, 1,839, l.759, 1 . 749, 1:749
-  const explicit3 = /([0-3lI|])[\s]*[.,:;][\s]*([0-9lI|oODQS$B]{3})(?!\d)/g;
+  const explicit3 = /(?<![0-9lI|])([0-3lI|])[\s]*[.,:;][\s]*([0-9lI|oODQS$B]{3})(?!\d)/g;
   let m: RegExpExecArray | null;
   while ((m = explicit3.exec(cleaned)) !== null) {
     const fixed = `${normalizePriceToken(m[1])}.${normalizePriceToken(m[2])}`;
@@ -109,7 +130,7 @@ export function extractPricesFromLine(
   if (found.length > 0) return found;
 
   // 2. Explicit 2-decimal pattern: 1.75 or 1,84 -> 1.750
-  const explicit2 = /([0-3lI|])[\s]*[.,][\s]*([0-9lI|oODQS$B]{2})(?!\d)/g;
+  const explicit2 = /(?<![0-9lI|])([0-3lI|])[\s]*[.,][\s]*([0-9lI|oODQS$B]{2})(?!\d)/g;
   while ((m = explicit2.exec(cleaned)) !== null) {
     const fixed = `${normalizePriceToken(m[1])}.${normalizePriceToken(m[2])}`;
     const val = Number.parseFloat(fixed);
@@ -121,7 +142,7 @@ export function extractPricesFromLine(
 
   // 3. Missing-decimal 4-digit LED pattern (e.g. "1749", "2044", "2 144" -> 1.749 / 2.044 / 2.144)
   if (allowNoDecimal || fuelHint) {
-    const fourDigit = /\b([12lI|])\s*([0-9oODQS$B]{3})\b/g;
+    const fourDigit = /\b([123lI|])\s*([0-9oODQS$B]{3})\b/g;
     while ((m = fourDigit.exec(cleaned)) !== null) {
       const digits = `${normalizePriceToken(m[1])}${normalizePriceToken(m[2])}`;
       if (!/^\d{4}$/.test(digits)) continue;
@@ -201,12 +222,15 @@ export function mergeMultiPassDigitSlots(
   const consensus: Array<number | null> = [];
   for (let i = 0; i < targetLen; i++) {
     const votes = new Map<number, number>();
+    let nullVotes = 0;
     for (const slots of aligned) {
       const val = slots[i];
       if (val !== null) {
         // Slightly prefer full 3-decimal Finnish prices (e.g. 2.144) over 2-decimal truncations (2.140)
         const hasThirdDecimal = Math.round(val * 1000) % 10 !== 0;
         votes.set(val, (votes.get(val) ?? 0) + (hasThirdDecimal ? 1.15 : 1.0));
+      } else {
+        nullVotes += 1;
       }
     }
     if (votes.size === 0) {
@@ -220,6 +244,12 @@ export function mergeMultiPassDigitSlots(
         topVotes = count;
         winner = val;
       }
+    }
+    // Reject weak extreme spike readings (>= 3.00 €, e.g. a broken 3.888 sign misread once
+    // as 3.388) when more aligned passes rejected that row as out-of-range/unreadable than voted for it.
+    if (winner >= 3.0 && nullVotes >= 2 && topVotes < nullVotes * 1.15) {
+      consensus.push(null);
+      continue;
     }
     consensus.push(winner);
   }
@@ -272,23 +302,40 @@ export function parseLedCropOutput(
 
   const prices: Partial<Record<FuelType, number>> = {};
   const standardOrder: FuelType[] = ['95E10', '98E5', 'diesel', 'RE85'];
+  const slicedSlots = rowSlots.slice(0, 5);
+  const nonNullCount = slicedSlots.filter((v) => v !== null).length;
 
-  rowSlots.slice(0, 5).forEach((val, idx) => {
+  // Pass 1: Assign all rows with an EXPLICIT Y-aligned label first so an unlabeled stray row
+  // (e.g. promo banner or adjacent pylon border) can never steal a slot from "Futura 95" / "98" / "D".
+  slicedSlots.forEach((val, idx) => {
     if (val === null) return;
-    let target: FuelType | undefined = rowAlignedLabels[idx] ?? undefined;
-    if (!target) {
-      if (fullStripLabels.length === rowSlots.length) {
-        target = fullStripLabels[idx];
-      } else if (fullStripLabels[idx] && prices[fullStripLabels[idx]] === undefined) {
-        target = fullStripLabels[idx];
-      } else {
-        target =
-          val < LOWEST_PRICE['95E10']
-            ? 'RE85'
-            : standardOrder[idx] && prices[standardOrder[idx]] === undefined
-            ? standardOrder[idx]
-            : standardOrder.find((f) => prices[f] === undefined);
+    const explicit = rowAlignedLabels[idx];
+    if (explicit && prices[explicit] === undefined && isPlausibleFuelPrice(val, explicit)) {
+      prices[explicit] = val;
+    }
+  });
+
+  // Pass 2: Assign remaining unlabeled rows, skipping stray extra rows sitting above an
+  // explicitly labeled 95E10 row (e.g. banner or collage tile seam above "Futura 95").
+  const firstExplicit95 = rowAlignedLabels.indexOf('95E10');
+  const hasAnyRegularPrice =
+    slicedSlots.some((v) => v !== null && v >= LOWEST_PRICE['95E10']);
+  slicedSlots.forEach((val, idx) => {
+    if (val === null || rowAlignedLabels[idx]) return;
+    if (firstExplicit95 > 0 && idx < firstExplicit95) return;
+    let target: FuelType | undefined;
+    if (fullStripLabels.length === slicedSlots.length) {
+      target = fullStripLabels[idx];
+    } else if (val < LOWEST_PRICE['95E10']) {
+      // Never infer unlabeled RE85 unless the pylon also has at least one regular >=1.50 € grade
+      if (hasAnyRegularPrice && nonNullCount >= 2 && prices.RE85 === undefined) {
+        target = 'RE85';
       }
+    } else {
+      target =
+        standardOrder[idx] && prices[standardOrder[idx]] === undefined
+          ? standardOrder[idx]
+          : standardOrder.find((f) => prices[f] === undefined);
     }
     if (target && prices[target] === undefined && isPlausibleFuelPrice(val, target)) {
       prices[target] = val;
@@ -320,6 +367,16 @@ export function parseFinnishPylonText(
   confidence = 80,
   passUsed: 'standard' | 'sauvola' | 'led_inverted' = 'standard'
 ): PylonOcrResult {
+  if (hasForeignTwoDigitCurrency(rawText)) {
+    return {
+      prices: {},
+      confidence: 0,
+      detectedBrand: detectBrandFromText(rawText),
+      rawText: rawText.trim(),
+      passUsed,
+    };
+  }
+
   const lines = rawText
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -465,9 +522,9 @@ async function prepareScanBundle(photo: Blob): Promise<PreparedScanBundle> {
   const rawPixels = bCtx.getImageData(0, 0, w, h).data;
   const rgba: RgbaBuffer = { data: rawPixels, width: w, height: h };
 
-  // Detect top 3 glowing LED digit clusters on the fast 1280px canvas, then crop each cluster
+  // Detect top 5 glowing LED digit clusters on the fast 1280px canvas, then crop each cluster
   // directly from native camera resolution (up to 2400px) so tiny far-away digits stay sharp!
-  const clusters = findPylonLedClusters(rgba, 3);
+  const clusters = findPylonLedClusters(rgba, 5);
   const hiScale = Math.min(1, 2400 / Math.max(srcWidth, srcHeight, 1));
   const hiW = Math.max(1, Math.round(srcWidth * hiScale));
   const hiH = Math.max(1, Math.round(srcHeight * hiScale));
@@ -477,11 +534,12 @@ async function prepareScanBundle(photo: Blob): Promise<PreparedScanBundle> {
     const ratioX = hiW / w;
     const ratioY = hiH / h;
     ledCandidates = clusters.map((box) => {
-      const padLeft = Math.round((box.x1 - box.x0) * 0.65);
+      const padLeft = Math.round((box.x1 - box.x0) * 0.72);
+      const padVert = Math.round((box.y1 - box.y0) * 0.14);
       const sx0 = Math.max(0, Math.floor((box.x0 - padLeft) * ratioX));
-      const sy0 = Math.max(0, Math.floor(box.y0 * ratioY));
+      const sy0 = Math.max(0, Math.floor((box.y0 - padVert) * ratioY));
       const sx1 = Math.min(hiW, Math.ceil(box.x1 * ratioX));
-      const sy1 = Math.min(hiH, Math.ceil(box.y1 * ratioY));
+      const sy1 = Math.min(hiH, Math.ceil((box.y1 + padVert) * ratioY));
       const cw = Math.max(1, sx1 - sx0);
       const ch = Math.max(1, sy1 - sy0);
 
@@ -623,7 +681,7 @@ let activeProgressCallback: ((update: OcrProgressUpdate) => void) | null = null;
 export class PhotoReaderUnavailableError extends Error {}
 
 const READER_START_LIMIT_MS = 90_000;
-const FULL_WHITELIST = '0123456789.,ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz -/';
+const FULL_WHITELIST = '0123456789.,ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÄÖÅäöå -/';
 const DIGITS_WHITELIST = '0123456789.,';
 
 async function startOcrWorker(): Promise<TesseractWorker> {
@@ -668,24 +726,58 @@ async function recognizeLedCandidate(
   const rawDigitOutputs: string[] = [];
   let bestConf = 0;
 
-  // Pass 0 (<2ms pure JS, zero network/WASM): dedicated 7-segment LED geometric classifier!
-  // Excels on Finnish red/amber/green 7-segment pylons where Tesseract confuses "7"↔"1" or drops "44".
-  const sevenSegSlots = readSevenSegmentPriceSlots(cand.digitsNormal, 68, 0.8, HIGHEST_PRICE);
-  if (sevenSegSlots.some((v) => v !== null)) {
-    passSlots.push(sevenSegSlots);
-    rawDigitOutputs.push(sevenSegSlots.map((v) => (v !== null ? v.toFixed(3) : '—')).join('\n'));
-    bestConf = Math.max(bestConf, 84);
+  // Pass 0 (<5ms pure JS, zero network/WASM): multi-variant connected-component 7-segment reader!
+  // Reads normal, anti-bloom, and dim-boost views so geometric LED segments carry strong consensus
+  // weight even when Tesseract confuses 7-segment "9"↔"3" or "7"↔"1".
+  const segVariants = [cand.digitsNormal, cand.digitsAntiBloom, cand.digitsDimBoost, cand.digitsSmoothed];
+  let foreignSegRows = 0;
+  let bestSevenSegSlots: Array<number | null> = [];
+  const segResults = segVariants.map((variant) =>
+    readSevenSegmentPriceSlotsDetailed(variant, 95, 0.8, HIGHEST_PRICE)
+  );
+  for (const seg of segResults) {
+    foreignSegRows = Math.max(foreignSegRows, seg.foreignDecimalRows);
+    if (seg.slots.some((v) => v !== null)) {
+      passSlots.push(seg.slots);
+      // High-confidence geometric reads (>= 0.85 L1 avg per row) get an extra vote in consensus
+      // (skip single-pass boost for extreme >=3.00€ spike values so glitches need multi-pass agreement)
+      if (seg.confidences.some((c, idx) => c >= 0.85 && (seg.slots[idx] ?? 0) < 3.0)) {
+        passSlots.push(
+          seg.slots.map((v, idx) => (seg.confidences[idx] >= 0.85 && v !== null && v < 3.0 ? v : null))
+        );
+      }
+      if (seg.slots.filter((v) => v !== null).length > bestSevenSegSlots.filter((v) => v !== null).length) {
+        bestSevenSegSlots = seg.slots;
+      }
+      rawDigitOutputs.push(seg.slots.map((v) => (v !== null ? v.toFixed(3) : '—')).join('\n'));
+      bestConf = Math.max(bestConf, 88);
+    }
+  }
+  // When normal and anti-bloom 7-segment passes agree identically on a row's exact 4-digit price,
+  // reinforce that geometric lock so Tesseract "9↔3" or "7↔1" misreads cannot outvote it.
+  if (segResults[0].slots.length > 0 && segResults[0].slots.length === segResults[1].slots.length) {
+    const agreed = segResults[0].slots.map((v, idx) => (v !== null && v === segResults[1].slots[idx] ? v : null));
+    if (agreed.some((v) => v !== null)) {
+      passSlots.push(agreed);
+      passSlots.push(agreed);
+    }
+  }
+  if (foreignSegRows >= 2) {
+    return { prices: {}, confidence: 0, rawText: '', passUsed: 'led_crop' };
   }
 
+  let foreignOcrPasses = 0;
   const runDigitPass = async (img: GrayImage, psm: '4' | '6', scale: number) => {
     await worker.setParameters({
       tessedit_pageseg_mode: psm as never,
       tessedit_char_whitelist: DIGITS_WHITELIST,
     });
     const res = await worker.recognize(grayImageToPaddedCanvas(img, scale, 20));
-    const slots = extractLedDigitSlots(res.data.text ?? '');
+    const txt = res.data.text ?? '';
+    if (hasForeignTwoDigitCurrency(txt)) foreignOcrPasses += 1;
+    const slots = extractLedDigitSlots(txt);
     if (slots.some((v) => v !== null)) passSlots.push(slots);
-    if (res.data.text?.trim()) rawDigitOutputs.push(res.data.text.trim());
+    if (txt.trim()) rawDigitOutputs.push(txt.trim());
     bestConf = Math.max(bestConf, res.data.confidence ?? 0);
     return slots;
   };
@@ -696,17 +788,28 @@ async function recognizeLedCandidate(
   // Pass 2: Gaussian-smoothed LED core (bridges 7-segment LED bezel gaps, rescues "7" vs "1")
   const s2 = await runDigitPass(cand.digitsSmoothed, '6', optScale);
 
+  const sevenSegDisagrees =
+    bestSevenSegSlots.length === s1.length &&
+    bestSevenSegSlots.some((v, idx) => v !== null && s1[idx] !== null && v !== s1[idx]);
+  const hasSubRegularPrice = s1.some((v) => v !== null && v < LOWEST_PRICE['95E10']);
+
   const twoPassesAgreeFull =
+    !sevenSegDisagrees &&
+    !hasSubRegularPrice &&
     s1.length >= expectedRows &&
     s1.every((v) => v !== null) &&
     s1.length === s2.length &&
     s1.every((v, idx) => v === s2[idx]);
 
-  // Pass 3 (when Pass 1 & 2 disagree or missed a row): slightly larger scale + anti-bloom + dim boost
+  // Pass 3 (when Pass 1 & 2 disagree, 7-seg disagrees, or missed a row): higher scale + anti-bloom + dim boost
   if (!twoPassesAgreeFull) {
     await runDigitPass(cand.digitsNormal, '4', optScale * 1.35);
     await runDigitPass(cand.digitsAntiBloom, '4', optScale);
     await runDigitPass(cand.digitsDimBoost, '6', optScale);
+  }
+
+  if (foreignOcrPasses >= 1 || hasForeignTwoDigitCurrency(rawDigitOutputs.join('\n'))) {
+    return { prices: {}, confidence: 0, rawText: rawDigitOutputs.filter(Boolean).join('\n'), passUsed: 'led_crop' };
   }
 
   let consensusSlots = mergeMultiPassDigitSlots(passSlots, expectedRows);
@@ -728,6 +831,7 @@ async function recognizeLedCandidate(
         ? [...consensusSlots]
         : new Array<number | null>(cand.rowBands.length).fill(null);
 
+    let foreignRescuedRows = 0;
     for (let ri = 0; ri < cand.rowBands.length; ri++) {
       if (rescuedSlots[ri] !== null) continue;
       const band = cand.rowBands[ri];
@@ -747,8 +851,16 @@ async function recognizeLedCandidate(
       const rowRes = await worker.recognize(
         grayImageToPaddedCanvas({ data: sliceData, width: cand.digitsNormal.width, height: sh }, rowScale, 18)
       );
-      const vals = extractLedDigitRows(rowRes.data.text ?? '');
+      const rowTxt = rowRes.data.text ?? '';
+      if (FOREIGN_TWO_DIGIT_PRICE_RE.test(rowTxt)) {
+        foreignRescuedRows += 1;
+        continue;
+      }
+      const vals = extractLedDigitRows(rowTxt);
       if (vals.length > 0) rescuedSlots[ri] = vals[0];
+    }
+    if (foreignRescuedRows >= 1 && validCount(consensusSlots) === 0) {
+      return { prices: {}, confidence: 0, rawText: rawDigitOutputs.filter(Boolean).join('\n'), passUsed: 'led_crop' };
     }
     if (validCount(rescuedSlots) > validCount(consensusSlots)) {
       consensusSlots = rescuedSlots;
@@ -789,6 +901,41 @@ async function recognizeLedCandidate(
     const fullLblRes = await worker.recognize(grayImageToPaddedCanvas(cand.labelsFull, labelScale, 24));
     fullLabelsText = fullLblRes.data.text?.trim() ?? '';
     bestConf = Math.max(bestConf, fullLblRes.data.confidence ?? 0);
+  }
+
+  // If a row's consensus price is impossible for its explicitly read fuel label (e.g. Tesseract
+  // misread "1.924" as "1.324" on a "Futura D" diesel row where min is 1.50 €), check whether any
+  // aligned pass read a plausible price for that exact row and fuel grade!
+  if (rowLabelTexts.length === consensusSlots.length) {
+    const alignedPasses = passSlots.filter((r) => r.length === consensusSlots.length);
+    for (let idx = 0; idx < consensusSlots.length; idx++) {
+      const lblFuel = rowLabelTexts[idx]
+        .split(/\r?\n/)
+        .map((l) => detectFuelLabelOnLine(l.trim()))
+        .find((f): f is FuelType => f !== null);
+      const curVal = consensusSlots[idx];
+      if (lblFuel && curVal !== null && !isPlausibleFuelPrice(curVal, lblFuel)) {
+        const validVotes = new Map<number, number>();
+        for (const p of alignedPasses) {
+          const pv = p[idx];
+          if (pv !== null && isPlausibleFuelPrice(pv, lblFuel)) {
+            validVotes.set(pv, (validVotes.get(pv) ?? 0) + 1);
+          }
+        }
+        let bestValid: number | null = null;
+        let bestCount = 0;
+        for (const [val, cnt] of validVotes.entries()) {
+          if (cnt > bestCount) {
+            bestCount = cnt;
+            bestValid = val;
+          }
+        }
+        if (bestValid !== null) {
+          consensusSlots = [...consensusSlots];
+          consensusSlots[idx] = bestValid;
+        }
+      }
+    }
   }
 
   return parseLedCropOutput(

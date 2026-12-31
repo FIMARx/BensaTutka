@@ -109,7 +109,7 @@ describe('stepPrice', () => {
   it('clamps inside fuel bounds', () => {
     expect(stepPrice(1.51, '95E10', -5)).toBe(1.5);
     expect(stepPrice(1.06, 'RE85', -5)).toBe(1.05);
-    expect(stepPrice(2.94, '98E5', 5)).toBe(2.95);
+    expect(stepPrice(3.48, '98E5', 5)).toBe(3.49);
   });
 });
 

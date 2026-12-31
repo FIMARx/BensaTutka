@@ -71,7 +71,7 @@ const SCAN_FUEL_MIN: Record<string, number> = {
   LPO: 0.8,
   EV: 0.05,
 };
-const SCAN_FUEL_MAX = 2.95;
+const SCAN_FUEL_MAX = 3.49;
 const ALLOWED_SCAN_BRANDS = new Set([
   'Neste',
   'Neste Express',
@@ -155,7 +155,7 @@ export function parseVisionPylonResponse(text: string): VisionPylonParsed {
     const num = parsePriceNumber(value);
     if (num === null) continue;
     // Handle occasional 4-digit integer output like 2044 -> 2.044
-    const normalized = num >= 800 && num <= 2950 ? num / 1000 : num;
+    const normalized = num >= 800 && num <= 3490 ? num / 1000 : num;
     if (normalized >= min && normalized <= SCAN_FUEL_MAX) {
       prices[fuel] = Number(normalized.toFixed(3));
     }

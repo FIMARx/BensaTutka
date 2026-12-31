@@ -5,6 +5,7 @@ import {
   estimateDeskewAngle,
   findPylonLedClusters,
   readSevenSegmentPriceSlots,
+  readSevenSegmentPriceSlotsDetailed,
   rotateGrayImage,
   type GrayImage,
   type RgbaBuffer,
@@ -144,6 +145,46 @@ describe('Offline pylon computer-vision helpers (pylonVision)', () => {
 
     const slots = readSevenSegmentPriceSlots(img);
     expect(slots).toEqual([2.044, 2.144, 2.374]);
+  });
+
+  it('reads raised superscript 1/10th-cent 4th digits and flags foreign XX.XX decimal placement', () => {
+    const drawDot = (img: GrayImage, cx: number, cy: number, r = 3) => {
+      for (let y = cy - r; y <= cy + r; y++) {
+        for (let x = cx - r; x <= cx + r; x++) {
+          if (x >= 0 && x < img.width && y >= 0 && y < img.height) img.data[y * img.width + x] = 10;
+        }
+      }
+    };
+
+    // Finnish pylon with raised superscript 9 (2.999 / 2.179 / 2.399)
+    const finImg: GrayImage = { data: new Uint8ClampedArray(220 * 180).fill(255), width: 220, height: 180 };
+    ['2999', '2179', '2399'].forEach((digits, rIdx) => {
+      const oy = 14 + rIdx * 54;
+      digits.split('').forEach((ch, dIdx) => {
+        const ox = 16 + dIdx * 46 + (dIdx >= 1 ? 10 : 0);
+        const h = dIdx === 3 ? 26 : 42;
+        const w = dIdx === 3 ? 22 : ch === '1' ? 12 : 30;
+        drawSevenSegDigitGray(finImg, ch, ox, oy, w, h, dIdx === 3 ? 4 : 5);
+      });
+      drawDot(finImg, 51, oy + 38, 3);
+    });
+    const finRes = readSevenSegmentPriceSlotsDetailed(finImg);
+    expect(finRes.foreignDecimalRows).toBe(0);
+    expect(finRes.slots).toEqual([2.999, 2.179, 2.399]);
+
+    // Swedish SEK pylon with decimal between 2nd and 3rd digit (14.99 / 16.34)
+    const sekImg: GrayImage = { data: new Uint8ClampedArray(230 * 130).fill(255), width: 230, height: 130 };
+    ['1499', '1634'].forEach((digits, rIdx) => {
+      const oy = 14 + rIdx * 56;
+      const xs = [18, 52, 108, 152];
+      digits.split('').forEach((ch, dIdx) => {
+        drawSevenSegDigitGray(sekImg, ch, xs[dIdx], oy, ch === '1' ? 12 : 30, 42, 5);
+      });
+      drawDot(sekImg, 94, oy + 38, 3);
+    });
+    const sekRes = readSevenSegmentPriceSlotsDetailed(sekImg);
+    expect(sekRes.foreignDecimalRows).toBe(2);
+    expect(sekRes.slots).toEqual([null, null]);
   });
 
   it('estimates camera tilt angle and straightens tilted text rows', () => {

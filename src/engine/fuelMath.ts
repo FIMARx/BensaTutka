@@ -33,7 +33,7 @@ export const LOWEST_PRICE: Record<FuelType, number> = {
   LPO: 0.8,
   EV: 0.05,
 };
-export const HIGHEST_PRICE = 2.95;
+export const HIGHEST_PRICE = 3.49;
 
 export function getEffectiveConsumption(car: CarProfile): number {
   return car.winterMode
@@ -289,7 +289,7 @@ function buildSpatialPriceIndex(stations: Station[], fuelType: FuelType): Spatia
 
   for (const s of stations) {
     const entry = s.prices[fuelType];
-    if (!entry || entry.price < LOWEST_PRICE[fuelType] || entry.price >= 3.2 || entry.flags >= 2) continue;
+    if (!entry || entry.price < LOWEST_PRICE[fuelType] || entry.price > HIGHEST_PRICE || entry.flags >= 2) continue;
     const ts = Date.parse(entry.checkedAt ?? entry.updatedAt);
     const fresh =
       Boolean(s.isEvFeed && entry.source === 'station_feed') ||
